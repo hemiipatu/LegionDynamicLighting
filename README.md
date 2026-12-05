@@ -1,0 +1,275 @@
+# LegionDynamicLighting
+
+> A user-mode driver that makes the Lenovo Legion Spectrum per-key RGB keyboard a Windows Dynamic Lighting (HID LampArray) device.
+
+![GitHub issues](https://img.shields.io/github/issues/hemiipatu/LegionDynamicLighting?style=for-the-badge)
+![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/LegionDynamicLighting?style=for-the-badge)
+[![License: GPL v3](https://img.shields.io/badge/license-gplv3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/gpl-3.0)
+[![Maintenance](https://img.shields.io/badge/maintained%3f-yes-green.svg?style=for-the-badge)](https://github.com/hemiipatu/LegionDynamicLighting/graphs/commit-activity)
+![GitHub contributors](https://img.shields.io/github/contributors/hemiipatu/LegionDynamicLighting?style=for-the-badge)
+![GitHub commit activity](https://img.shields.io/github/commit-activity/m/hemiipatu/LegionDynamicLighting?style=for-the-badge)
+[![CI](https://img.shields.io/github/actions/workflow/status/hemiipatu/LegionDynamicLighting/ci.yml?branch=master&label=ci&style=for-the-badge)](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml)
+
+> **Status: early development.** Tested on a Legion 7 16IAX7 (82TD) with Windows 11 26H2: the installer works and Dynamic Lighting controls the keyboard. Other models and some behaviour are not tested yet; see [What Still Needs Testing](#-what-still-needs-testing).
+
+## 📋 Overview
+
+**LegionDynamicLighting** lets Windows Dynamic Lighting (Settings > Personalization > Dynamic Lighting) control the per-key RGB keyboard on Lenovo Legion laptops from before 2025, such as the Legion 7 16IAX7. Those keyboards use Lenovo's own lighting protocol rather than the HID LampArray standard Dynamic Lighting needs, so Windows does not list them. This driver creates a virtual LampArray device and passes the colours Windows sets on to the real keyboard.
+
+### What It Does
+
+1. **Adds a LampArray device:** a virtual HID device that Windows lists under Dynamic Lighting, with one lamp per key, placed using the keyboard's own key map and tagged with the key it lights, so games can light individual keys.
+2. **Drives the real keyboard:** each frame from Windows (or any Dynamic Lighting app) is sent to the keyboard as a per-key colour map, using its "Aurora" mode.
+3. **Hands control back:** when Windows returns the device to autonomous mode, or the laptop sleeps, the keyboard goes back to its own lighting profile.
+
+## ⚙️ Requirements
+
+### Windows
+- **Windows 11, build 22000 or later** (the driver relies on `mshidumdf.sys`, which ships with Windows 11)
+- **A Lenovo Legion laptop with a Spectrum per-key RGB keyboard** (see [Supported Keyboards](#supported-keyboards))
+- **Administrator rights** to install the driver
+- **No application control policy enforcing user-mode code integrity**, because the installer signs the driver with a certificate made on your PC (the installer checks this)
+
+### Supported Keyboards
+
+LegionDynamicLighting works only with Legion keyboards that use Lenovo's **Spectrum** per-key RGB protocol. It reads the key map from the keyboard, so different layouts and key counts are handled without changes.
+
+| Legion keyboard | Typical models | Supported |
+|-----------------|----------------|-----------|
+| **Spectrum per-key RGB** (ITE controller, USB VID `048D`, 960-byte feature reports) | Gen 6 to Gen 9 (2021 to 2024) Legion 7, and some Legion 5 Pro and 7i | ✅ Yes: tested on the Legion 7 16IAX7 (82TD); other models not tested yet |
+| **4-zone RGB** | Many Legion 5 and 5 Pro models | ❌ No: a different, 4-zone protocol (could be added later) |
+| **White backlight only** | Lower-priced configurations | ❌ No: no colour to control |
+| **Corsair iCUE lighting** | Some 2020 to 2021 Legion 7 models | ❌ No: Corsair hardware and protocol |
+| **Gen 10 and later** (2025 onwards) | Current models | ➖ Not needed: these keyboards appear to support Dynamic Lighting already |
+
+Model coverage follows Lenovo Legion Toolkit's documentation. Lamp positions assume a 16-inch keyboard deck (330 x 115 mm); on 15-inch or 17-inch models set `KeyboardWidthUm` and `KeyboardHeightUm` (see [Configuration](#️-configuration)).
+
+To check a laptop: in Device Manager, open **Human Interface Devices** and look for several **HID-compliant vendor-defined device** entries whose hardware IDs start with `HID\VID_048D`. Lenovo Legion Toolkit showing a per-key "Spectrum" lighting page is another sign.
+
+### Linux and macOS
+- Not supported. The core logic builds and is tested on Linux, but the driver is Windows-only.
+
+## 🚀 Quick Start
+
+For the full steps and what each one changes, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
+
+1. **Download** the `LegionDynamicLighting-x64-unsigned` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it.
+
+2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in the extracted folder:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1 -CheckOnly
+   ```
+
+3. **Install**, in PowerShell opened with **Run as administrator**, in the same folder:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1
+   ```
+   It lists what it will change and asks you to type `YES`.
+
+4. **Hand the keyboard over:** close Lenovo Vantage, and start Lenovo Legion Toolkit with `--force-disable-spectrumkb` so it leaves the keyboard alone.
+
+5. **Open Settings > Personalization > Dynamic Lighting.** The keyboard appears as **Legion Spectrum Keyboard (LampArray)**.
+
+To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
+
+## 🏗️ Architecture Diagram
+
+```
+Windows Dynamic Lighting (or a LampArray app)
+        ↓  HID LampArray feature reports
+hidclass.sys → mshidumdf.sys → WUDFRd
+        ↓  IOCTL_UMDF_HID_* requests
+LegionDynamicLighting.dll (UMDF 2, in WUDFHost)
+  ├── src/core/lamparray.c   lamp table, attribute reports, colour frames
+  └── src/core/spectrum.c    Spectrum packets, key map → lamp positions
+        ↓  HidD_SetFeature / HidD_GetFeature (960-byte reports, ID 7)
+Spectrum keyboard controller (ITE, VID 048D)
+```
+
+## 📁 Directory Structure
+
+```
+LegionDynamicLighting/
+├── .github/
+│   ├── ISSUE_TEMPLATE/                 (Issue forms and chooser settings)
+│   ├── workflows/                      (CI and CodeQL)
+│   └── pull_request_template.md        (Pull request checklist)
+├── docs/
+│   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
+├── scripts/                          (Install and uninstall scripts, shipped in the driver package)
+├── src/
+│   ├── core/                           (Portable C: LampArray model and Spectrum protocol)
+│   └── driver/                         (UMDF 2 HID minidriver, INF and project)
+├── tests/                              (Unit tests for src/core, run with make)
+├── CONTRIBUTING.md                     (Commit message conventions)
+├── LegionDynamicLighting.sln           (Visual Studio solution)
+├── LICENSE
+├── README.md
+├── SECURITY.md                         (Vulnerability reporting)
+└── THIRD_PARTY_NOTICES.md              (Credits and licences of referenced work)
+```
+
+## 🧩 Components
+
+### 1. **src/core/lamparray.c** - LampArray device model
+- **Platform:** Any (portable C11)
+- **Features:**
+  - The HID report descriptor (Lighting and Illumination page, report IDs 1 to 6)
+  - Answers attribute queries and collects multi-lamp and range colour updates into frames
+  - Tracks autonomous mode
+- **Best for:** anything that needs to act as a LampArray
+
+### 2. **src/core/spectrum.c** - Spectrum keyboard protocol
+- **Platform:** Any (portable C11)
+- **Features:**
+  - Builds and parses the keyboard's 960-byte feature reports
+  - Turns the keyboard's key grid into lamps with positions in micrometres
+  - Tells Windows which key each lamp is under (US, UK/ISO and Japanese layouts, detected from the keyboard), so games and apps can light individual keys
+  - Packs a frame into one Aurora bitmap (up to 191 lamps, including the logo, vents and light bar)
+- **Best for:** talking to the keyboard without the driver, for example in a test tool
+
+### 3. **src/driver/** - UMDF 2 HID minidriver
+- **Platform:** Windows 11 x64
+- **Features:**
+  - Presents the LampArray to Windows through `mshidumdf.sys`
+  - Finds and opens the keyboard the same way Lenovo Legion Toolkit does
+  - Limits updates to about 30 frames a second, and resends the frame every second while Windows has control
+- **Best for:** using Dynamic Lighting with the keyboard
+
+## ⚙️ Configuration
+
+Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `HKLM\SYSTEM\CurrentControlSet\Enum\<device instance path>\Device Parameters`, where the instance path is shown in Device Manager under **Details > Device instance path**. Disable and re-enable the device after changing them.
+
+| Value | Default | Purpose |
+|-------|---------|---------|
+| `AuroraProfile` | the profile the keyboard is showing | Lighting profile to use for Aurora mode (Lenovo's software numbers them 1 to 6) |
+| `KeyboardWidthUm` | `330000` (330 mm) | Width of the lit area, used to place lamps |
+| `KeyboardHeightUm` | `115000` (115 mm) | Depth of the lit area, front to back |
+
+## 🐛 Troubleshooting
+
+### The device has a yellow warning in Device Manager
+
+**Problem:** the device failed to start, usually with code 10.
+
+**Solutions:**
+1. **Check the keyboard is found:** the driver needs a HID collection with vendor `048D` and 960-byte feature reports. Other Legion keyboards (4-zone, single colour) are not supported.
+2. **Check the signature is trusted:** an untrusted signature stops the driver loading (code 52). Run the uninstaller, then the installer again.
+
+### Dynamic Lighting lists the keyboard but the colours do not change
+
+**Problem:** Windows sends colours, but the keyboard keeps its own effect.
+
+**Solutions:**
+1. **Stop other lighting software.** Lenovo Vantage, Legion Zone and Lenovo Legion Toolkit (without `--force-disable-spectrumkb`) send their own commands to the keyboard.
+
+## 🔒 Security
+
+- The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
+- It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
+- It has no network access and stores nothing outside its registry settings.
+- Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
+
+To report a vulnerability privately, see the [Security Policy](SECURITY.md).
+
+### Automated Checks
+
+- CI builds the driver on a Windows runner, checks the INF and the install scripts, and runs the core unit tests on Linux, on pushes and pull requests.
+- CodeQL scans the code and GitHub Actions workflows on pushes, pull requests, and weekly.
+- Dependabot keeps the GitHub Actions up to date weekly.
+
+## 🧪 What Still Needs Testing
+
+Tested on the Legion 7 16IAX7 (82TD), Windows 11 26H2, December 2026:
+
+- The installer, and the driver opening the keyboard from `WUDFHost.exe`.
+- Dynamic Lighting setting the colours of the keys, logo, vents and light bar.
+- Colours show on any lighting profile; an Aurora Sync profile is not needed.
+
+Not checked yet:
+
+- Key bindings: games or apps lighting individual keys (for example W, A, S and D). On Japanese keyboards four keys that sit in different places (codes `0x4C`, `0x4D`, `0x4E` and `0x60`) are left unbound, because the sources disagree on where they are.
+- Other Spectrum models and keyboard layouts.
+- Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
+- That Windows takes control again after sleep without the device being restarted.
+
+Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
+
+## 🛠️ Building
+
+### Requirements
+
+- **Driver:** Visual Studio 2022 with the Windows Driver Kit (WDK) 10.0.26100 and its Visual Studio extension. The CI `windows-2022` runner has both, so a build needs nothing installed locally.
+- **Core tests:** any C11 compiler and `make` (Linux, WSL or macOS).
+
+### Build
+
+```bash
+# Core unit tests (Linux or WSL)
+make -C tests
+```
+
+```powershell
+# Driver (Developer PowerShell for Visual Studio, with the WDK)
+msbuild LegionDynamicLighting.sln /p:Configuration=Release /p:Platform=x64
+```
+
+The driver package (`LegionDynamicLighting.inf`, `.dll`, `.cat`) is written under `build\x64\Release\`. The build does not sign it.
+
+## 📚 File Reference
+
+| File | Purpose | Platform |
+|------|---------|----------|
+| `src/core/lamparray.c`, `.h` | HID LampArray descriptor and report handling | All |
+| `src/core/spectrum.c`, `.h` | Spectrum keyboard protocol and lamp layout | All |
+| `src/driver/Driver.c`, `.h` | UMDF 2 HID minidriver: device setup, HID requests, frame pacing | Windows |
+| `src/driver/Keyboard.c`, `.h` | Finds and talks to the keyboard through the Win32 HID API | Windows |
+| `src/driver/LegionDynamicLighting.inx` | INF template (the build stamps it into `LegionDynamicLighting.inf`) | Windows |
+| `src/driver/LegionDynamicLighting.vcxproj` | Driver project | Windows |
+| `src/driver/LegionDynamicLighting.rc` | DLL version information | Windows |
+| `scripts/Install-LegionDynamicLighting.ps1` | Checks the PC, signs the catalog with a local certificate, creates the device and installs the driver | Windows |
+| `scripts/Uninstall-LegionDynamicLighting.ps1` | Removes the device, driver package and certificate, and checks nothing is left | Windows |
+| `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
+| `.github/workflows/ci.yml` | Builds the driver and runs the unit tests | All |
+| `.github/workflows/codeql.yml` | CodeQL security analysis | All |
+| `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
+| `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
+| `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
+| `.github/pull_request_template.md` | Pull request checklist | All |
+| `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
+| `CONTRIBUTING.md` | Commit message and release conventions | All |
+| `SECURITY.md` | How to report a vulnerability privately | All |
+| `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
+| `.editorconfig` | Line endings, indentation and encoding for editors | All |
+| `LICENSE` | GPL v3 License | All |
+| `README.md` | This file | All |
+
+## 📄 License
+
+This project is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) file for details. Credits for referenced work are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 🤝 Contributing
+
+To report issues or suggest improvements:
+
+1. **Check existing issues:** [https://github.com/hemiipatu/LegionDynamicLighting/issues](https://github.com/hemiipatu/LegionDynamicLighting/issues)
+2. **Submit a new issue:** [https://github.com/hemiipatu/LegionDynamicLighting/issues/new/choose](https://github.com/hemiipatu/LegionDynamicLighting/issues/new/choose)
+3. **Provide details:**
+   - Operating system and version
+   - LegionDynamicLighting version
+   - Laptop model and machine type (for example 82TD)
+   - Full error message or description of unexpected behaviour
+   - Steps to reproduce the issue
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit message conventions.
+
+## 🔗 Related Resources
+
+- [Dynamic Lighting devices (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/dynamic-lighting-devices)
+- [HID Usage Tables 1.4, Lighting and Illumination page (USB-IF)](https://www.usb.org/sites/default/files/hut1_4.pdf)
+- [Lenovo Legion Toolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit)
+- [vhidmini2 UMDF sample (Microsoft)](https://github.com/microsoft/Windows-driver-samples/tree/main/hid/vhidmini2)
+
+---
+
+**Last Updated:** December 2026

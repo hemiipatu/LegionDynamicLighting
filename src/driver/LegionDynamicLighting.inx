@@ -1,0 +1,76 @@
+;
+; LegionDynamicLighting.inf
+;
+; Installs the LegionDynamicLighting UMDF 2 HID minidriver on a root-enumerated
+; device with hardware ID root\LegionDynamicLighting. mshidumdf.sys (in the box
+; since Windows 11, build 22000) is the HID function driver and passes
+; requests to this driver through the UMDF reflector.
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ProviderString%
+DriverVer   = 01/01/2026,0.1.0.0
+CatalogFile = LegionDynamicLighting.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskDescription%,,,
+
+[SourceDisksFiles]
+LegionDynamicLighting.dll = 1
+
+[Manufacturer]
+%ManufacturerString% = LegionDynamicLighting, NT$ARCH$.10.0...22000
+
+[LegionDynamicLighting.NT$ARCH$.10.0...22000]
+%DeviceDesc% = LegionDynamicLighting_Device, root\LegionDynamicLighting
+
+[LegionDynamicLighting_Device.NT]
+CopyFiles = LegionDynamicLighting_CopyFiles
+Include   = MsHidUmdf.inf
+Needs     = MsHidUmdf.NT
+Include   = WUDFRD.inf
+Needs     = WUDFRD_LowerFilter.NT
+
+[LegionDynamicLighting_Device.NT.hw]
+Include = MsHidUmdf.inf
+Needs   = MsHidUmdf.NT.hw
+Include = WUDFRD.inf
+Needs   = WUDFRD_LowerFilter.NT.hw
+
+[LegionDynamicLighting_Device.NT.Services]
+Include = MsHidUmdf.inf
+Needs   = MsHidUmdf.NT.Services
+Include = WUDFRD.inf
+Needs   = WUDFRD_LowerFilter.NT.Services
+
+[LegionDynamicLighting_Device.NT.Filters]
+Include = WUDFRD.inf
+Needs   = WUDFRD_LowerFilter.NT.Filters
+
+[LegionDynamicLighting_Device.NT.Wdf]
+UmdfService              = "LegionDynamicLighting", LegionDynamicLighting_Install
+UmdfServiceOrder         = LegionDynamicLighting
+UmdfKernelModeClientPolicy = AllowKernelModeClients
+UmdfFileObjectPolicy     = AllowNullAndUnknownFileObjects
+UmdfMethodNeitherAction  = Copy
+UmdfFsContextUsePolicy   = CanUseFsContext2
+
+[LegionDynamicLighting_Install]
+UmdfLibraryVersion = $UMDFVERSION$
+ServiceBinary      = "%13%\LegionDynamicLighting.dll"
+
+[LegionDynamicLighting_CopyFiles]
+LegionDynamicLighting.dll
+
+[Strings]
+ProviderString     = "LegionDynamicLighting"
+ManufacturerString = "LegionDynamicLighting"
+DiskDescription    = "LegionDynamicLighting installation disk"
+DeviceDesc         = "Legion Spectrum Keyboard (LampArray)"

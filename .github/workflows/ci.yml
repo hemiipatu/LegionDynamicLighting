@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and run tests
+        run: make -C tests
+
+  driver:
+    name: Driver (Windows, x64)
+    # windows-2022 ships the Windows Driver Kit and its Visual Studio extension.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build
+        shell: pwsh
+        run: |
+          # SkipPackageVerification skips the WDK's built-in InfVerif task, which cannot load
+          # x86\InfVerif.dll on this runner; the next step runs infverif.exe instead.
+          msbuild LegionDynamicLighting.sln /m /p:Configuration=Release /p:Platform=x64 `
+            /p:SkipPackageVerification=true `
+            "/flp:errorsonly;logfile=msbuild-errors.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Some WDK tasks log errors without failing the build; treat any logged error as a failure.
+          if ((Test-Path msbuild-errors.log) -and (Get-Content msbuild-errors.log | Where-Object { $_.Trim() })) {
+            Get-Content msbuild-errors.log
+            throw "MSBuild logged errors"
+          }
+
+      - name: Check the INF
+        shell: pwsh
+        run: |
+          # The WDK keeps infverif.exe under Tools\<version>\x64 (not bin); use the newest x64 copy.
+          $infverif = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10" -Recurse -Filter infverif.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -match '\\x64$' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $infverif) { throw "infverif.exe not found under Windows Kits\10" }
+          Write-Host "Using $($infverif.FullName)"
+          & $infverif.FullName /v build\x64\Release\LegionDynamicLighting\LegionDynamicLighting.inf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the install scripts
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($script in Get-ChildItem scripts -Filter *.ps1) {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            foreach ($e in $errors) { Write-Host "$($script.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $failed++ }
+            # Windows PowerShell 5.1 misreads UTF-8 without a BOM, so the scripts stay ASCII.
+            foreach ($line in Select-String -LiteralPath $script.FullName -Pattern '[^\x00-\x7F]') {
+              Write-Host "$($script.Name):$($line.LineNumber): non-ASCII character"; $failed++
+            }
+          }
+          if ($failed) { throw "$failed problem(s) in the install scripts" }
+
+      - name: Collect driver package
+        shell: pwsh
+        run: |
+          $package = New-Item -ItemType Directory -Force -Path dist/LegionDynamicLighting
+          $files = 'LegionDynamicLighting.inf', 'LegionDynamicLighting.dll', 'LegionDynamicLighting.cat', 'LegionDynamicLighting.pdb'
+          foreach ($name in $files) {
+            $file = Get-ChildItem -Path build/x64/Release -Recurse -Filter $name | Select-Object -First 1
+            if (-not $file) { throw "Build did not produce $name" }
+            Copy-Item -Path $file.FullName -Destination $package
+          }
+          Copy-Item -Path scripts/*.ps1 -Destination $package
+          Get-ChildItem $package | Format-Table Name, Length
+
+      - name: Upload unsigned driver package
+        uses: actions/upload-artifact@v7
+        with:
+          name: LegionDynamicLighting-x64-unsigned
+          path: dist/LegionDynamicLighting
+          if-no-files-found: error
