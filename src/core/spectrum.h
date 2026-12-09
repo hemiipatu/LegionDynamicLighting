@@ -40,6 +40,13 @@ extern "C" {
 #define SP_MAX_COLS 32u
 #define SP_MAX_ROWS 16u
 
+/*
+ * Codes from here up are lamps that are not keys: the light bar (0x1F5 to 0x1FE),
+ * vents (0x3E9 to 0x3F0) and logo (0x5DD) on the Legion 7 Gen 7. The keyboard puts
+ * most of them in its key grid, beside the keys they are near.
+ */
+#define SP_FIRST_ZONE_CODE 0x100u
+
 /* Key colours that fit in one Aurora bitmap packet (5 bytes each). */
 #define SP_MAX_BITMAP_ITEMS ((SP_REPORT_LEN - SP_HEADER_LEN) / 5u)
 
