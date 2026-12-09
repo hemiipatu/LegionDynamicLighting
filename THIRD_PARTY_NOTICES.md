@@ -34,6 +34,8 @@ SOFTWARE.
 
 The Spectrum keyboard protocol (packet layouts, operation codes and how the keyboard is found) is taken from [LenovoLegionToolkit-Team/LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), licensed under the GNU General Public License v3.0. No code is copied; `src/core/spectrum.c` reimplements the protocol in C.
 
+Legion Lighting Profiles reads the Spectrum profile files LLT exports (a list of effects with colours and key codes, from [BartoszCichecki/LenovoLegionToolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit), GPL v3.0). No code is copied; `src/companion/Core/LltConverter.cs` reads the format.
+
 ## OpenRGB
 
 The key codes of the Legion 7 Gen 7 and 8 keyboard and the key each belongs to, used to tell Windows which key each lamp is under, come from `Controllers/LenovoControllers/LenovoDevices.h` in [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB), licensed under the GNU General Public License v2.0. No code is copied; `src/core/spectrum.c` holds a table of the codes and their standard HID key usages.
@@ -41,3 +43,15 @@ The key codes of the Legion 7 Gen 7 and 8 keyboard and the key each belongs to, 
 ## Microsoft Windows-driver-samples
 
 The UMDF 2 HID minidriver structure (how `mshidumdf.sys` passes HID requests, and the INF sections it needs) follows the `hid/vhidmini2` sample in [microsoft/Windows-driver-samples](https://github.com/microsoft/Windows-driver-samples), licensed under the Microsoft Public License. The sample was used as a reference; the driver and INF were written for this project.
+
+## Microsoft Windows-universal-samples
+
+How Legion Lighting Profiles declares itself a Dynamic Lighting background controller (the `com.microsoft.windows.lighting` app extension in `src/companion/Package/AppxManifest.xml`) follows the `Samples/LampArray` sample in [microsoft/Windows-universal-samples](https://github.com/microsoft/Windows-universal-samples), licensed under the MIT License. No code is copied.
+
+## Microsoft Windows SDK Build Tools
+
+`Install-LegionLightingProfiles.ps1` downloads the [Microsoft.Windows.SDK.BuildTools](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools) package from nuget.org on the user's PC, and uses `makeappx.exe` and `signtool.exe` from it to pack and sign the app's sparse package. The package is used under Microsoft's licence terms shown on nuget.org; it is not included in this repository or in the app's download.
+
+## xUnit.net
+
+The tests in `src/companion/Tests` use [xUnit.net](https://github.com/xunit/xunit), licensed under the Apache License 2.0. It is used only to run the tests and is not shipped with the app.

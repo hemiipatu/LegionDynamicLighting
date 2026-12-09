@@ -1,0 +1,64 @@
+{
+  "name": "Call of Duty: Warzone",
+  "games": [
+    "cod.exe"
+  ],
+  "priority": 0,
+  "base": "#280C00",
+  "accent": "#FF3C00",
+  "keys": [
+    {
+      "colour": "#00AAFF",
+      "keys": [
+        "Escape",
+        "Tab",
+        "CapsLock",
+        "M"
+      ]
+    },
+    {
+      "colour": "#00FF3C",
+      "keys": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    {
+      "colour": "#FF0000",
+      "keys": [
+        "Q",
+        "E",
+        "R",
+        "T",
+        "F",
+        "G",
+        "V",
+        "Z",
+        "X",
+        "B"
+      ]
+    },
+    {
+      "colour": "#FFFFFF",
+      "keys": [
+        "W",
+        "D",
+        "A",
+        "S"
+      ]
+    },
+    {
+      "colour": "#FFAA00",
+      "keys": [
+        "LeftShift",
+        "C",
+        "LeftCtrl",
+        "LeftAlt",
+        "Space"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sparse package (package with external location) for Legion Lighting Profiles.
+  It holds no program files: it gives LegionLightingProfiles.exe, wherever it was
+  extracted, the package identity Windows requires before an app may control
+  Dynamic Lighting devices in the background. Install-LegionLightingProfiles.ps1
+  packs it, signs it with the "LegionDynamicLighting Local" certificate the driver
+  installer made, and registers it with the extracted folder as the external location.
+  Identity Name, Publisher and Application Id must match App/app.manifest.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap5 uap10 rescap">
+
+  <Identity
+    Name="LegionLightingProfiles"
+    Publisher="CN=LegionDynamicLighting Local"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Legion Lighting Profiles</DisplayName>
+    <PublisherDisplayName>LegionDynamicLighting</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Resources>
+    <Resource Language="en-gb" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22621.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application
+      Id="App"
+      Executable="LegionLightingProfiles.exe"
+      uap10:TrustLevel="mediumIL"
+      uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements
+        DisplayName="Legion Lighting Profiles"
+        Description="Per-game keyboard colour layouts for the LegionDynamicLighting keyboard"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Lets Windows list this app under Dynamic Lighting, Background light control (build 23466 and later). -->
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension
+            Name="com.microsoft.windows.lighting"
+            Id="LegionLightingProfiles"
+            PublicFolder="Public"
+            DisplayName="Legion Lighting Profiles" />
+        </uap3:Extension>
+        <!-- "Start with Windows" in the tray menu; off until the user turns it on. -->
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask
+            TaskId="LegionLightingProfiles"
+            Enabled="false"
+            DisplayName="Legion Lighting Profiles" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

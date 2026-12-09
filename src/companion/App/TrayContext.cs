@@ -1,0 +1,323 @@
+using System.Diagnostics;
+using LegionLightingProfiles.Core;
+using Windows.ApplicationModel;
+
+namespace LegionLightingProfiles;
+
+/// <summary>The notification-area icon, its menu, and the loop that follows running games.</summary>
+internal sealed class TrayContext : ApplicationContext
+{
+    private const string StartupTaskId = "LegionLightingProfiles";
+
+    private readonly NotifyIcon _icon;
+    private readonly ToolStripMenuItem _status = new() { Enabled = false };
+    private readonly ToolStripMenuItem _device = new() { Enabled = false };
+    private readonly ToolStripMenuItem _pause = new("Pause") { CheckOnClick = true };
+    private readonly ToolStripMenuItem _problems = new("Show problems...");
+    private readonly ToolStripMenuItem _startup = new("Start with Windows");
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
+    private readonly FileSystemWatcher? _watcher;
+    private readonly LightingController _lighting;
+    private readonly ProfileSelector _selector = new();
+    private readonly bool _hasIdentity = HasPackageIdentity();
+
+    private List<LightingProfile> _profiles = [];
+    private List<string> _loadProblems = [];
+    private LightingProfile? _active;
+    private bool _first = true;
+    private volatile bool _reloadPending = true;
+    private string _folderSignature = "";
+    private EditorForm? _editor;
+    private LightingProfile? _preview;
+
+    public TrayContext()
+    {
+        var menu = new ContextMenuStrip();
+        menu.Items.AddRange(
+        [
+            _status,
+            _device,
+            new ToolStripSeparator(),
+            new ToolStripMenuItem("Edit profiles...", null, (_, _) => OpenEditor()) { Font = new Font(menu.Font, FontStyle.Bold) },
+            _pause,
+            new ToolStripMenuItem("Reload profiles", null, (_, _) => _reloadPending = true),
+            new ToolStripMenuItem("Open profiles folder", null, (_, _) => OpenProfilesFolder()),
+            new ToolStripMenuItem("Import LLT layout...", null, (_, _) => ImportLlt()),
+            _problems,
+            _startup,
+            new ToolStripSeparator(),
+            new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()),
+        ]);
+        _pause.CheckedChanged += (_, _) => Tick();
+        _problems.Click += (_, _) => ShowProblems();
+        _startup.Click += async (_, _) => await ToggleStartupAsync();
+        menu.Opening += async (_, _) => await RefreshStartupAsync();
+
+        using var iconStream = typeof(TrayContext).Assembly.GetManifestResourceStream("app.ico");
+        _icon = new NotifyIcon
+        {
+            Icon = iconStream is null ? SystemIcons.Application : new Icon(iconStream, SystemInformation.SmallIconSize),
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _icon.DoubleClick += (_, _) => OpenEditor();
+
+        // The menu above created the WinForms synchronisation context; device events use it.
+        _lighting = new LightingController(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
+        _lighting.Changed += UpdateMenu;
+
+        Directory.CreateDirectory(Program.ProfilesFolder);
+        try
+        {
+            _watcher = new FileSystemWatcher(Program.ProfilesFolder, "*.json")
+            {
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                EnableRaisingEvents = true,
+            };
+            _watcher.Changed += (_, _) => _reloadPending = true;
+            _watcher.Created += (_, _) => _reloadPending = true;
+            _watcher.Deleted += (_, _) => _reloadPending = true;
+            _watcher.Renamed += (_, _) => _reloadPending = true;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException)
+        {
+            Log.Write($"Not watching the profiles folder: {e.Message}");
+        }
+
+        Log.Write($"Started {Application.ProductVersion}; package identity: {_hasIdentity}; background control API: {LightingController.BackgroundControlSupported}");
+        _lighting.Start();
+        _timer.Tick += (_, _) => Tick();
+        _timer.Start();
+        Tick();
+    }
+
+    private void Tick()
+    {
+        // The folder watcher can miss changes (for example files written from WSL),
+        // so also compare the profile files' names, sizes and times every tick.
+        var signature = FolderSignature();
+        if (signature != _folderSignature)
+        {
+            _folderSignature = signature;
+            _reloadPending = true;
+        }
+
+        if (_reloadPending)
+        {
+            _reloadPending = false;
+            Reload();
+        }
+
+        LightingProfile? next = null;
+        if (_preview is not null)
+        {
+            next = _preview;
+        }
+        else if (!_pause.Checked)
+        {
+            var running = new List<string>();
+            foreach (var p in Process.GetProcesses())
+            {
+                using (p)
+                    running.Add(p.ProcessName);
+            }
+            next = _selector.Select(_profiles, running);
+        }
+
+        if (_first || !ReferenceEquals(next, _active))
+        {
+            _first = false;
+            _active = next;
+            if (!ReferenceEquals(next, _preview))
+                Log.Write(next is null ? "No profile" : $"Profile: {next.Name}");
+            _lighting.Show(next);
+        }
+        UpdateMenu();
+    }
+
+    private static string FolderSignature()
+    {
+        try
+        {
+            return string.Join("|", new DirectoryInfo(Program.ProfilesFolder).GetFiles("*.json")
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(f => $"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    private void Reload()
+    {
+        var problems = new List<string>();
+        _profiles = ProfileLoader.LoadFolder(Program.ProfilesFolder, problems);
+        _loadProblems = problems;
+        _active = null;
+        _first = true;
+        Log.Write($"Loaded {_profiles.Count} profile(s)" + (problems.Count == 0 ? "" : $"; {problems.Count} problem(s)"));
+        foreach (var p in problems)
+            Log.Write("  " + p);
+        if (problems.Count > 0)
+            _icon.ShowBalloonTip(5000, "Legion Lighting Profiles", $"{problems.Count} problem(s) in the profiles. Open the menu, Show problems.", ToolTipIcon.Warning);
+    }
+
+    private void UpdateMenu()
+    {
+        _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
+            : _pause.Checked ? "Paused"
+            : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"
+            : _active is null ? "No game running"
+            : _active.IsIdleLayout ? $"Idle layout: {_active.Name}"
+            : $"Showing: {_active.Name}";
+
+        _device.Text = !_hasIdentity ? "Not installed: run Install-LegionLightingProfiles.ps1"
+            : !LightingController.BackgroundControlSupported ? "Needs Windows 11 build 23466 or later"
+            : _lighting.DeviceCount == 0 ? "Keyboard not found (is the driver installed?)"
+            : _lighting.WaitingForControl ? "Waiting for Windows to hand over the keyboard (see the log)"
+            : "Keyboard connected";
+
+        var problemCount = _loadProblems.Count + _lighting.Unmatched.Count();
+        _problems.Enabled = problemCount > 0;
+        _problems.Text = problemCount > 0 ? $"Show problems ({problemCount})..." : "Show problems...";
+
+        var tip = $"Legion Lighting Profiles - {_status.Text}";
+        _icon.Text = tip.Length > 127 ? tip[..127] : tip;
+    }
+
+    private void ShowProblems()
+    {
+        var lines = _loadProblems.Concat(_lighting.Unmatched.Select(u => $"No lamp for these keys in {u}")).ToList();
+        MessageBox.Show(lines.Count == 0 ? "No problems." : string.Join("\n\n", lines),
+            "Legion Lighting Profiles", MessageBoxButtons.OK, lines.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
+    private void OpenEditor()
+    {
+        if (_editor is { IsDisposed: false })
+        {
+            if (_editor.WindowState == FormWindowState.Minimized)
+                _editor.WindowState = FormWindowState.Normal;
+            _editor.Activate();
+            return;
+        }
+        _editor = new EditorForm(Program.ProfilesFolder, ShowPreview);
+        _editor.FormClosed += (_, _) =>
+        {
+            _editor = null;
+            _reloadPending = true;
+        };
+        _editor.Show();
+    }
+
+    /// <summary>Shows the editor's profile on the keyboard, or with null goes back to the usual rules.</summary>
+    private void ShowPreview(LightingProfile? profile)
+    {
+        if (profile is null && _preview is null)
+            return;
+        _preview = profile;
+        Tick();
+    }
+
+    private static void OpenProfilesFolder()
+    {
+        Directory.CreateDirectory(Program.ProfilesFolder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Program.ProfilesFolder}\"") { UseShellExecute = true })?.Dispose();
+    }
+
+    private void ImportLlt()
+    {
+        using var form = new ImportForm();
+        if (form.ShowDialog() != DialogResult.OK)
+            return;
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var args = new List<string> { form.LltFile, "--game", form.Game };
+        if (form.ProfileName.Length > 0)
+            args.AddRange(["--name", form.ProfileName]);
+        if (form.Replace)
+            args.Add("--force");
+        var code = ImportCommand.RunSafely(args, Program.ProfilesFolder, output, error);
+
+        var message = (output + "\n" + error).Trim();
+        var cut = message.IndexOf("Usage:", StringComparison.Ordinal);
+        if (cut > 0)
+            message = message[..cut].Trim();
+        MessageBox.Show(message, "Import LLT layout", MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+        _reloadPending = true;
+    }
+
+    private async Task RefreshStartupAsync()
+    {
+        _startup.Enabled = _hasIdentity;
+        if (!_hasIdentity)
+            return;
+        try
+        {
+            var task = await StartupTask.GetAsync(StartupTaskId);
+            _startup.Checked = task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
+            _startup.Enabled = task.State is StartupTaskState.Enabled or StartupTaskState.Disabled;
+        }
+        catch (Exception e)
+        {
+            _startup.Enabled = false;
+            Log.Write($"Startup task unavailable: {e.Message}");
+        }
+    }
+
+    private async Task ToggleStartupAsync()
+    {
+        try
+        {
+            var task = await StartupTask.GetAsync(StartupTaskId);
+            if (task.State == StartupTaskState.Enabled)
+                task.Disable();
+            else
+                await task.RequestEnableAsync();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Could not change the startup task: {e.Message}");
+        }
+        await RefreshStartupAsync();
+    }
+
+    private static bool HasPackageIdentity()
+    {
+        try
+        {
+            _ = Package.Current.Id;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _timer.Stop();
+        _icon.Visible = false;
+        base.ExitThreadCore();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+            _editor?.Dispose();
+            _watcher?.Dispose();
+            _lighting.Dispose();
+            _icon.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
