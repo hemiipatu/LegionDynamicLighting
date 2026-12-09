@@ -99,12 +99,13 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 
 Double-click the tray icon, or tray menu > **Edit profiles...**:
 
-- **Paint keys:** pick a colour from the palette, **In use** or the **Paint** square (any colour), then click or drag across keys. Right-click or drag resets keys to the **Base** colour; Alt+click picks up a key's colour.
-- **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front and round the front corners, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
-- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base** > **Off** turns off everything not painted.
-- **Games:** type executable names separated by commas, or use **Add .exe...**. Leave it empty for the idle layout.
-- **Show on keyboard:** while ticked, the keyboard shows the profile being edited instead of the usual one; closing the editor goes back to the usual rules.
+- **Paint keys:** pick a colour from the palette, **In this profile** or the large paint swatch (click it for any colour), then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour.
+- **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
+- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted.
+- **Runs with:** type executable names separated by commas, or use **Add game...**. Leave it empty for the idle layout.
+- **Show on keyboard:** while on, the keyboard shows the profile being edited instead of the usual one; closing the editor goes back to the usual rules.
 - **Keyboard:** UK (ISO) or US (ANSI). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses.
+- **Theme:** **System** follows the Windows light or dark setting and accent colour; **Light** and **Dark** fix it. The keyboard stays on a dark background either way. The choice is kept in `editor-theme.txt` next to the app.
 - **Save** (Ctrl+S) writes the file to `profiles`; new profiles are named from the profile name. Saving rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete** moves the file to the Recycle Bin.
 
 ### Profiles

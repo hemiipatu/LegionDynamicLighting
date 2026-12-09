@@ -44,6 +44,21 @@ public class KeyboardLayoutTests
             Assert.Equal(15f, row.Max(p => p.X + p.W), 3);
     }
 
+    [Theory]
+    [MemberData(nameof(Layouts))]
+    public void FunctionRowLinesUpWithTheKeysBelow(string name)
+    {
+        KeyRect Of(string key) => Get(name).Keys.First(k => k.Key == key).Bounds;
+        Assert.Equal(0f, Of("Escape").X);
+        Assert.Equal(Of("Backspace").X + Of("Backspace").W, Of("Delete").X + Of("Delete").W, 3);
+        Assert.Equal(Of("NumLock").X, Of("Home").X, 3);
+        Assert.Equal(Of("NumSubtract").X, Of("PageDown").X, 3);
+        // F1 to Delete are evenly spaced.
+        var row = Get(name).Keys.Where(k => k.Bounds.Y == 0 && k.Bounds.X > 0 && k.Bounds.X < 15).Select(k => k.Bounds).OrderBy(b => b.X).ToList();
+        Assert.Equal(15, row.Count);
+        Assert.All(row.Zip(row.Skip(1)), p => Assert.Equal(p.First.X + p.First.W, p.Second.X, 3));
+    }
+
     [Fact]
     public void UkHasTheIsoKeys()
     {
