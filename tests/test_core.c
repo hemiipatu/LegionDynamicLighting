@@ -133,6 +133,36 @@ static void test_build_lamps(la_array *a)
     CHECK(a->autonomous);
 }
 
+static void test_zone_lamps_in_the_grid_are_accents(void)
+{
+    la_array *a = calloc(1, sizeof(*a));
+    sp_keymap km;
+
+    /* As on the Legion 7 Gen 7: vent and light bar lamps beside the keys. */
+    memset(&km, 0, sizeof(km));
+    km.rows = 2;
+    km.cols = 3;
+    km.codes[0][0] = 0x3E9; km.codes[0][1] = 0x42; km.codes[0][2] = 0x3EF; /* vent, Q, vent */
+    km.codes[1][0] = 0x1F5; km.codes[1][1] = 0x6D; km.codes[1][2] = 0x1FD; /* bar, A, bar */
+    km.extra[1] = 0x5DD;                                                    /* logo */
+
+    CHECK(a != NULL);
+    if (a == NULL) {
+        return;
+    }
+    CHECK(sp_build_lamps(&km, &geo, a) == 7);
+    CHECK(a->lamps[0].key_code == 0x3E9 && a->lamps[0].purposes == LA_PURPOSE_ACCENT && a->lamps[0].input_binding == 0);
+    CHECK(a->lamps[1].key_code == 0x42 && a->lamps[1].purposes == LA_PURPOSE_CONTROL && a->lamps[1].input_binding == 0x14);
+    CHECK(a->lamps[2].purposes == LA_PURPOSE_ACCENT);
+    CHECK(a->lamps[3].key_code == 0x1F5 && a->lamps[3].purposes == LA_PURPOSE_ACCENT);
+    CHECK(a->lamps[4].key_code == 0x6D && a->lamps[4].purposes == LA_PURPOSE_CONTROL && a->lamps[4].input_binding == 0x04);
+    CHECK(a->lamps[5].purposes == LA_PURPOSE_ACCENT);
+    CHECK(a->lamps[6].key_code == 0x5DD && a->lamps[6].purposes == LA_PURPOSE_ACCENT);
+    /* Positions do not change: the zones stay where the map puts them. */
+    CHECK(a->lamps[3].y_um > a->lamps[0].y_um);
+    free(a);
+}
+
 static void test_build_lamps_rejects_bad_maps(void)
 {
     la_array *a = calloc(1, sizeof(*a));
@@ -440,6 +470,7 @@ int main(void)
     }
     test_descriptor();
     test_build_lamps(a);
+    test_zone_lamps_in_the_grid_are_accents();
     test_build_lamps_rejects_bad_maps();
     test_get_features(a);
     test_updates(a);

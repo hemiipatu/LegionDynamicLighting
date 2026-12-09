@@ -220,8 +220,14 @@ uint16_t sp_build_lamps(const sp_keymap *km, const sp_geometry *geo, la_array *a
         lamp->y_um = sum_y[i] / n;
         lamp->z_um = 0;
         lamp->latency_us = geo->update_interval_us;
-        lamp->purposes = (i < key_lamps) ? LA_PURPOSE_CONTROL : LA_PURPOSE_ACCENT;
-        lamp->input_binding = (i < key_lamps) ? sp_input_binding(lamp->key_code, layout) : 0u;
+        /* Light bar, vent and logo lamps are accents wherever the map puts them. */
+        if (i < key_lamps && lamp->key_code < SP_FIRST_ZONE_CODE) {
+            lamp->purposes = LA_PURPOSE_CONTROL;
+            lamp->input_binding = sp_input_binding(lamp->key_code, layout);
+        } else {
+            lamp->purposes = LA_PURPOSE_ACCENT;
+            lamp->input_binding = 0u;
+        }
     }
     return a->lamp_count;
 }

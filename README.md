@@ -72,6 +72,82 @@ For the full steps and what each one changes, see the [Installation Guide](docs/
 
 To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
 
+## 🎮 Per-Game Lighting Profiles
+
+**Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game runs, and goes back to an idle layout (or to Windows' own effect) when it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
+
+- **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
+- **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
+- **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
+- **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it from the tray menu (or `LegionLightingProfiles.exe import-llt`).
+- **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
+
+### Install
+
+1. **Download** the `LegionLightingProfiles-x64` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
+2. **Register it** (no administrator rights needed), in PowerShell in that folder:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
+   ```
+   Windows only lets an app control lighting in the background when it has package identity, so the script registers a sparse package for the app, signed with the `LegionDynamicLighting Local` certificate the driver installer made. It downloads Microsoft's Windows SDK build tools package from nuget.org (pinned version and SHA-256) into a temporary folder for `makeappx` and `signtool`, and deletes it afterwards. `-CheckOnly` runs the checks without changing anything.
+3. **Start** Legion Lighting Profiles from the Start menu, then open **Settings > Personalization > Dynamic Lighting > Background light control** and pick it.
+4. **Optional:** tray icon > **Start with Windows**.
+
+Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the folder. Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
+
+### Editing Profiles
+
+Double-click the tray icon, or tray menu > **Edit profiles...**:
+
+- **Paint keys:** pick a colour from the palette, **In this profile** or the large paint swatch (click it for any colour), then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour.
+- **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
+- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted. New profiles start with everything off, so only what you paint lights up.
+- **Runs with:** type executable names separated by commas, or use **Add game...**. Leave it empty for the idle layout.
+- **Show on keyboard:** while on, the keyboard shows the profile being edited instead of the usual one; closing the editor goes back to the usual rules.
+- **Keyboard:** UK (ISO) or US (ANSI). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses.
+- **Theme:** **System** follows the Windows light or dark setting and accent colour; **Light** and **Dark** fix it. The keyboard stays on a dark background either way. The choice is kept in `editor-theme.txt` next to the app.
+- **Save** (Ctrl+S) writes the file to `profiles`; new profiles are named from the profile name. Saving rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete** moves the file to the Recycle Bin.
+
+### Profiles
+
+A profile is a JSON file in `profiles`. Comments and trailing commas are allowed.
+
+```jsonc
+{
+  "name": "Call of Duty: Warzone",
+  "games": ["cod.exe"],          // one or more executables; no games = the idle layout
+  "priority": 0,                 // optional: higher wins when two games run at once
+  "brightness": 1.0,             // optional: 0 to 1
+  "base": "#280C00",             // every lamp not listed below
+  "accent": "#FF3C00",           // optional: light bar, vents and logo
+  "lightBar": "#FF0000",         // optional: front light bar only (overrides accent)
+  "vents": "off",                // optional: rear vents only
+  "logo": "#FFFFFF",             // optional: logo only
+  "keys": [                      // groups in order; a later group wins for a key in both
+    { "colour": "#FFFFFF", "keys": ["W", "A", "S", "D"] },
+    { "colour": "#FFAA00", "keys": ["LeftShift", "LeftCtrl", "Space", "C"] }
+  ]
+}
+```
+
+- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. `profiles/idle.json.example` is an example idle layout.
+- **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
+- **Colours** are `#RRGGBB`, `r,g,b` or `off` (the lamp is off), anywhere a colour goes.
+- **Light bar, vents and logo:** `accent` covers all three, and `lightBar`, `vents` and `logo` set one each. The app finds them from where Windows says each lamp is: the lamps with no key round the keys (on the Legion 7 16IAX7, 8 vent lamps along the back and down the sides towards the back, 10 light bar lamps down the sides towards the front and along the front, and the logo). The log lists the lamps it found for each. A zone the keyboard does not have is listed under **Show problems**.
+- **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
+- **Punctuation keys** follow the virtual key Windows gives them on your keyboard layout: `Oem1` to `Oem8`, `Oem102`, `OemPlus`, `OemMinus`, `OemComma` and `OemPeriod` work on any layout, and `Semicolon`, `Quote`, `Backtick`, `Slash`, `Backslash`, `LeftBracket`, `RightBracket`, `Comma`, `Period`, `Minus` and `Equals` are the US-layout names. Numpad Enter shares `Enter`. `Lamp:12` and `VK:0x41` address a lamp or virtual key directly.
+- **Problems** (a file that does not load, or a key with no lamp) show under tray icon > **Show problems**; details go to `LegionLightingProfiles.log` next to the app.
+
+### Importing from Lenovo Legion Toolkit
+
+In LLT's **Keyboard** page, design the layout and **Export** it, then use tray icon > **Import LLT layout**, or:
+
+```powershell
+.\LegionLightingProfiles.exe import-llt .\Warzone.json --game cod.exe --name "Call of Duty: Warzone"
+```
+
+The importer replays LLT's effects in order (later ones win, as in LLT), uses the most common key colour as `base`, the most common light bar, vent and logo colour as `accent` (with `lightBar`, `vents` or `logo` for any that differ), and maps Spectrum key codes to key names with the driver's key table. On ISO keyboards it assumes a UK Windows layout for the punctuation keys; add `--layout us` if Windows uses the US layout. Animated effects become their first colour, and effects driven by audio or the screen are skipped, each with a warning.
+
 ## 🏗️ Architecture Diagram
 
 ```
@@ -96,11 +172,18 @@ LegionDynamicLighting/
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
 │   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
-├── scripts/                          (Install and uninstall scripts, shipped in the driver package)
+├── scripts/                          (Install and uninstall scripts for the driver and the app)
 ├── src/
+│   ├── companion/                      (Legion Lighting Profiles: per-game layouts, C# / .NET 10)
+│   │   ├── App/                        (Notification-area app: Dynamic Lighting background controller)
+│   │   ├── Core/                       (Profiles, key names, LLT import; no Windows dependencies)
+│   │   ├── Package/                    (Sparse package manifest and logos, for package identity)
+│   │   ├── Tests/                      (xUnit tests for Core)
+│   │   └── profiles/                   (Example profiles shipped with the app)
 │   ├── core/                           (Portable C: LampArray model and Spectrum protocol)
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
 ├── tests/                              (Unit tests for src/core, run with make)
+├── tools/                              (package-companion.sh: builds the app into dist/)
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
 ├── LICENSE
@@ -125,6 +208,7 @@ LegionDynamicLighting/
   - Builds and parses the keyboard's 960-byte feature reports
   - Turns the keyboard's key grid into lamps with positions in micrometres
   - Tells Windows which key each lamp is under (US, UK/ISO and Japanese layouts, detected from the keyboard), so games and apps can light individual keys
+  - Marks the light bar, vent and logo lamps (codes 0x100 and up) as accent lamps, even where the keyboard puts them in its key grid, so Windows and apps do not treat them as keys
   - Packs a frame into one Aurora bitmap (up to 191 lamps, including the logo, vents and light bar)
 - **Best for:** talking to the keyboard without the driver, for example in a test tool
 
@@ -193,6 +277,13 @@ Not checked yet:
 - Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
 - That Windows takes control again after sleep without the device being restarted.
 
+Legion Lighting Profiles has not run on Windows yet. Its core logic (profiles, key names, choosing a profile, the LLT import) is unit-tested, and the app builds, but these are unchecked:
+
+- Registering the sparse package with the local certificate, and Windows then listing the app under **Background light control**.
+- Windows binding key names to the right lamps through the driver's key bindings, including the modifier keys and UK punctuation.
+- Letting go of the keyboard between games, so Windows shows its own effect again.
+- **Start with Windows** (the package's startup task).
+
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
 
 ## 🛠️ Building
@@ -201,6 +292,7 @@ Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lig
 
 - **Driver:** Visual Studio 2022 with the Windows Driver Kit (WDK) 10.0.26100 and its Visual Studio extension. The CI `windows-2022` runner has both, so a build needs nothing installed locally.
 - **Core tests:** any C11 compiler and `make` (Linux, WSL or macOS).
+- **Legion Lighting Profiles:** the .NET 10 SDK or later, on Windows or Linux (the Windows-only app builds on Linux with `EnableWindowsTargeting`).
 
 ### Build
 
@@ -216,6 +308,12 @@ msbuild LegionDynamicLighting.sln /p:Configuration=Release /p:Platform=x64
 
 The driver package (`LegionDynamicLighting.inf`, `.dll`, `.cat`) is written under `build\x64\Release\`. The build does not sign it.
 
+```bash
+# Legion Lighting Profiles: tests, then the app into dist/LegionLightingProfiles/ with a zip and checksum
+dotnet test src/companion/Tests/Tests.csproj
+tools/package-companion.sh
+```
+
 ## 📚 File Reference
 
 | File | Purpose | Platform |
@@ -230,7 +328,15 @@ The driver package (`LegionDynamicLighting.inf`, `.dll`, `.cat`) is written unde
 | `scripts/Install-LegionDynamicLighting.ps1` | Checks the PC, signs the catalog with a local certificate, creates the device and installs the driver | Windows |
 | `scripts/Uninstall-LegionDynamicLighting.ps1` | Removes the device, driver package and certificate, and checks nothing is left | Windows |
 | `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
-| `.github/workflows/ci.yml` | Builds the driver and runs the unit tests | All |
+| `src/companion/App/` | Legion Lighting Profiles: tray menu, profile editor, game detection, Dynamic Lighting control, LLT import dialog | Windows |
+| `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model | All |
+| `src/companion/Tests/` | Unit tests for `src/companion/Core` | All |
+| `src/companion/Package/AppxManifest.xml` | Sparse package manifest: package identity and the Dynamic Lighting extension | Windows |
+| `src/companion/profiles/` | Example profiles (Warzone, idle layout) | All |
+| `scripts/Install-LegionLightingProfiles.ps1` | Packs, signs and registers the app's sparse package | Windows |
+| `scripts/Uninstall-LegionLightingProfiles.ps1` | Removes the app's package registration | Windows |
+| `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | All |
+| `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
@@ -268,6 +374,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for commit message conventions.
 - [Dynamic Lighting devices (Microsoft Learn)](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/dynamic-lighting-devices)
 - [HID Usage Tables 1.4, Lighting and Illumination page (USB-IF)](https://www.usb.org/sites/default/files/hut1_4.pdf)
 - [Lenovo Legion Toolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit)
+- [Using Dynamic Lighting in apps: LampArray and background control (Microsoft Learn)](https://learn.microsoft.com/windows/uwp/devices-sensors/lighting-dynamic-lamparray)
+- [LampArray sample (Microsoft)](https://github.com/microsoft/Windows-universal-samples/tree/main/Samples/LampArray)
 - [vhidmini2 UMDF sample (Microsoft)](https://github.com/microsoft/Windows-driver-samples/tree/main/hid/vhidmini2)
 
 ---

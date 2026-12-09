@@ -89,7 +89,7 @@ jobs:
             if (-not $file) { throw "Build did not produce $name" }
             Copy-Item -Path $file.FullName -Destination $package
           }
-          Copy-Item -Path scripts/*.ps1 -Destination $package
+          Copy-Item -Path scripts/*-LegionDynamicLighting.ps1 -Destination $package
           Get-ChildItem $package | Format-Table Name, Length
 
       - name: Upload unsigned driver package
@@ -97,4 +97,50 @@ jobs:
         with:
           name: LegionDynamicLighting-x64-unsigned
           path: dist/LegionDynamicLighting
+          if-no-files-found: error
+
+  companion:
+    name: Legion Lighting Profiles (Windows, x64)
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test src/companion/Tests/Tests.csproj -c Release --nologo
+
+      - name: Package
+        shell: bash
+        run: tools/package-companion.sh
+
+      - name: Check the package manifest
+        shell: pwsh
+        run: |
+          # Packs the sparse package as Install-LegionLightingProfiles.ps1 does, but without /nv,
+          # so makeappx validates AppxManifest.xml against the Windows schema. Not signed here:
+          # the installer signs it on the user's PC with their local certificate.
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -match '\\x64$' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found under Windows Kits\10" }
+          Write-Host "Using $($makeappx.FullName)"
+          # The exe goes into a copy of the layout only so makeappx can check the Executable reference.
+          $layout = Join-Path $env:RUNNER_TEMP 'layout'
+          Copy-Item -Recurse dist/LegionLightingProfiles/Package $layout
+          Copy-Item dist/LegionLightingProfiles/LegionLightingProfiles.exe $layout
+          & $makeappx.FullName pack /o /d $layout /p "$env:RUNNER_TEMP\LegionLightingProfiles.msix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload app package
+        uses: actions/upload-artifact@v7
+        with:
+          name: LegionLightingProfiles-x64
+          path: dist/LegionLightingProfiles
           if-no-files-found: error

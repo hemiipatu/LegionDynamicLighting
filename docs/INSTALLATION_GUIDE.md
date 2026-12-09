@@ -88,6 +88,24 @@ Any lighting profile works; you do not need to set one up.
 1. **Lenovo Vantage and Legion Zone:** close them, or disable them in Lenovo Legion Toolkit.
 2. **Lenovo Legion Toolkit:** add `--force-disable-spectrumkb` in its Arguments window and restart it, so it stops sending lighting commands to the keyboard.
 
+### Step 5 (optional): Per-game layouts with Legion Lighting Profiles
+
+Legion Lighting Profiles shows your own per-key layout while a game runs. It needs Windows 11 build 23466 or later and the driver from steps 1 to 3.
+
+1. **Export LLT layouts first** if you want to reuse them: with `--force-disable-spectrumkb` LLT hides its Spectrum keyboard page, so export each layout (Keyboard page, Export) before adding the argument, or remove it for a moment.
+2. **Download** the `LegionLightingProfiles-x64` artifact from the same CI run and extract it to a folder it can stay in, for example `E:\Apps\LegionLightingProfiles`.
+3. **Register it** in a normal (not administrator) PowerShell in that folder:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
+   ```
+   It checks for the driver's `LegionDynamicLighting Local` certificate, downloads Microsoft's build tools package from nuget.org into a temporary folder (checked against a pinned SHA-256), signs a sparse package for the app with that certificate and registers it for your account. Nothing else is installed.
+4. **Start** Legion Lighting Profiles from the Start menu, then pick it in **Settings > Personalization > Dynamic Lighting > Background light control**.
+5. **Add profiles:** tray icon > **Import LLT layout**, or write JSON files in the `profiles` folder (see the README's [Per-Game Lighting Profiles](../README.md#-per-game-lighting-profiles)).
+
+If the tray menu says **Not installed**, the app was started without its package identity: run the install script again from the folder the app is in. If it says **Pick this app under Dynamic Lighting**, Windows has not handed it the keyboard yet (step 4).
+
+To remove it: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionLightingProfiles.ps1`. Uninstalling the driver also removes the certificate the app's package is signed with, so after reinstalling the driver, run `Install-LegionLightingProfiles.ps1` again.
+
 ---
 
 ## 🛠️ Building from Source

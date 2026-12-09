@@ -1,0 +1,123 @@
+# Lamps of a Legion 7 16IAX7 (UK) as Windows reports them with the LegionDynamicLighting driver:
+# index, x and y in mm, purposes, bound virtual key (- for none).
+  0   30.0    5.8 Control  -
+  1   90.0    5.8 Control  -
+  2  240.0    5.8 Control  -
+  3  300.0    5.8 Control  -
+  4    7.5   23.0 Control  -
+  5   22.5   17.2 Control  Escape
+  6   37.5   17.2 Control  F1
+  7   52.5   17.2 Control  F2
+  8   67.5   17.2 Control  F3
+  9   82.5   17.2 Control  F4
+ 10   97.5   17.2 Control  F5
+ 11  112.5   17.2 Control  F6
+ 12  127.5   17.2 Control  F7
+ 13  142.5   17.2 Control  F8
+ 14  157.5   17.2 Control  F9
+ 15  172.5   17.2 Control  F10
+ 16  187.5   17.2 Control  F11
+ 17  202.5   17.2 Control  F12
+ 18  217.5   17.2 Control  Insert
+ 19  232.5   17.2 Control  Snapshot
+ 20  247.5   17.2 Control  Delete
+ 21  262.5   17.2 Control  Home
+ 22  277.5   17.2 Control  End
+ 23  292.5   17.2 Control  PageUp
+ 24  307.5   17.2 Control  PageDown
+ 25  322.5   23.0 Control  -
+ 26   22.5   28.8 Control  223
+ 27   37.5   28.8 Control  Number1
+ 28   52.5   28.8 Control  Number2
+ 29   67.5   28.8 Control  Number3
+ 30   82.5   28.8 Control  Number4
+ 31   97.5   28.8 Control  Number5
+ 32  112.5   28.8 Control  Number6
+ 33  142.5   28.8 Control  Number7
+ 34  157.5   28.8 Control  Number8
+ 35  172.5   28.8 Control  Number9
+ 36  187.5   28.8 Control  Number0
+ 37  202.5   28.8 Control  189
+ 38  217.5   28.8 Control  187
+ 39  240.0   28.8 Control  Back
+ 40  262.5   28.8 Control  NumberKeyLock
+ 41  277.5   28.8 Control  Divide
+ 42  292.5   28.8 Control  Multiply
+ 43  307.5   28.8 Control  Subtract
+ 44    7.5   46.0 Control  -
+ 45   22.5   40.2 Control  Tab
+ 46   37.5   40.2 Control  Q
+ 47   67.5   40.2 Control  W
+ 48   82.5   40.2 Control  E
+ 49   97.5   40.2 Control  R
+ 50  112.5   40.2 Control  T
+ 51  127.5   40.2 Control  Y
+ 52  142.5   40.2 Control  U
+ 53  157.5   40.2 Control  I
+ 54  172.5   40.2 Control  O
+ 55  187.5   40.2 Control  P
+ 56  217.5   40.2 Control  219
+ 57  232.5   40.2 Control  221
+ 58  247.5   46.0 Control  Enter
+ 59  262.5   40.2 Control  NumberPad7
+ 60  277.5   40.2 Control  NumberPad8
+ 61  292.5   40.2 Control  NumberPad9
+ 62  307.5   46.0 Control  Add
+ 63  322.5   46.0 Control  -
+ 64   30.0   51.8 Control  CapitalLock
+ 65   52.5   51.8 Control  A
+ 66   67.5   51.8 Control  S
+ 67   82.5   51.8 Control  D
+ 68   97.5   51.8 Control  F
+ 69  112.5   51.8 Control  G
+ 70  127.5   51.8 Control  H
+ 71  157.5   51.8 Control  J
+ 72  172.5   51.8 Control  K
+ 73  187.5   51.8 Control  L
+ 74  202.5   51.8 Control  186
+ 75  217.5   51.8 Control  192
+ 76  232.5   51.8 Control  222
+ 77  262.5   51.8 Control  NumberPad4
+ 78  277.5   51.8 Control  NumberPad5
+ 79  292.5   51.8 Control  NumberPad6
+ 80    7.5   69.0 Control  -
+ 81   22.5   63.2 Control  Shift/LeftShift
+ 82   37.5   63.2 Control  220
+ 83   52.5   63.2 Control  Z
+ 84   67.5   63.2 Control  X
+ 85   97.5   63.2 Control  C
+ 86  112.5   63.2 Control  V
+ 87  127.5   63.2 Control  B
+ 88  142.5   63.2 Control  N
+ 89  157.5   63.2 Control  M
+ 90  172.5   63.2 Control  188
+ 91  187.5   63.2 Control  190
+ 92  217.5   63.2 Control  191
+ 93  240.0   63.2 Control  Shift/RightShift
+ 94  262.5   63.2 Control  NumberPad1
+ 95  277.5   63.2 Control  NumberPad2
+ 96  292.5   63.2 Control  NumberPad3
+ 97  307.5   69.0 Control  Enter
+ 98  322.5   69.0 Control  -
+ 99   22.5   74.8 Control  Control/LeftControl
+100   37.5   74.8 Control  -
+101   52.5   74.8 Control  LeftWindows
+102   67.5   74.8 Control  Menu/LeftMenu
+103  120.0   74.8 Control  Space
+104  172.5   74.8 Control  Menu/RightMenu
+105  187.5   74.8 Control  Control/RightControl
+106  232.5   74.8 Control  Up
+107  270.0   74.8 Control  NumberPad0
+108  292.5   74.8 Control  Delete
+109    7.5   92.0 Control  -
+110  217.5   86.2 Control  Left
+111  232.5   86.2 Control  Down
+112  262.5   86.2 Control  Right
+113  322.5   92.0 Control  -
+114   45.0   97.8 Control  -
+115   97.5   97.8 Control  -
+116  142.5   97.8 Control  -
+117  187.5   97.8 Control  -
+118  232.5   97.8 Control  -
+119  285.0   97.8 Control  -
+120    7.5  109.2 Accent   -
