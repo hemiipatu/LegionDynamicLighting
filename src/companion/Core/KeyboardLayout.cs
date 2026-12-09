@@ -62,18 +62,24 @@ public sealed class KeyboardLayout
         }
         void Row(float top) { x = 0; y = top; }
 
-        // Function row: Esc, F1-F12 and the navigation keys Legion puts beside them,
-        // spread evenly across the whole width.
+        // Function row: Esc at the left edge; F1 to Delete spread evenly so Delete ends
+        // where Backspace does; Home, End, PgUp and PgDn over the numpad columns.
         Row(0);
+        const float EscWidth = 0.975f;
+        Add("Esc", "Escape", EscWidth, FRow);
         string[][] fRow =
         [
-            ["Esc", "Escape"], ["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["F5", "F5"],
-            ["F6", "F6"], ["F7", "F7"], ["F8", "F8"], ["F9", "F9"], ["F10", "F10"], ["F11", "F11"],
-            ["F12", "F12"], ["Ins", "Insert"], ["PrtSc", "PrintScreen"], ["Del", "Delete"],
-            ["Home", "Home"], ["End", "End"], ["PgUp", "PageUp"], ["PgDn", "PageDown"],
+            ["F1", "F1"], ["F2", "F2"], ["F3", "F3"], ["F4", "F4"], ["F5", "F5"], ["F6", "F6"],
+            ["F7", "F7"], ["F8", "F8"], ["F9", "F9"], ["F10", "F10"], ["F11", "F11"], ["F12", "F12"],
+            ["Ins", "Insert"], ["PrtSc", "PrintScreen"], ["Del", "Delete"],
         ];
         foreach (var k in fRow)
-            Add(k[0], k[1], (Pad + 4) / fRow.Length, FRow);
+            Add(k[0], k[1], (15 - EscWidth) / fRow.Length, FRow);
+        x = Pad;
+        Add("Home", "Home", 1, FRow);
+        Add("End", "End", 1, FRow);
+        Add("PgUp", "PageUp", 1, FRow);
+        Add("PgDn", "PageDown", 1, FRow);
 
         var r1 = FRow + Gap;
         Row(r1);

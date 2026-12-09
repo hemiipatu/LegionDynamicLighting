@@ -6,7 +6,8 @@ namespace LegionLightingProfiles;
 
 /// <summary>
 /// Draws a profile on the keyboard, with the vents and logo behind it and the light
-/// bar in front, where they are on the laptop. Left-click or drag paints keys and
+/// bar along the front, where they are on the laptop. The keyboard sits on a dark
+/// stage in both themes, as the laptop itself is dark. Left-click or drag paints keys and
 /// zones with PaintColour, right-click or drag resets them to the base colour,
 /// Alt+click picks a colour.
 /// </summary>
@@ -20,13 +21,22 @@ internal sealed class KeyboardView : Control
     private object? _hover;          // a KeyCap or a LightingZone
     private MouseButtons _dragging = MouseButtons.None;
     private readonly HashSet<object> _dragged = [];
+    private readonly Tween _hoverFade;
+
+    // The glow under the lamps is worked out at a quarter of the size: it is soft anyway.
+    private const int GlowScale = 4;
+    private Bitmap? _glow;
+
+    // Stage colours: fixed, as the stage is dark whatever the window theme.
+    private static readonly Color StageMuted = Color.FromArgb(150, 155, 165);
 
     public KeyboardView()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
             | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Window;
-        Cursor = Cursors.Hand;
+        Cursor = Cursors.Cross;
+        _hoverFade = new Tween(this, 0, 0.35f);
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -59,8 +69,10 @@ internal sealed class KeyboardView : Control
 
     private const float RearTop = -1.2f, RearHeight = 0.6f;
     private const float DeckPad = 0.2f;
-    private const float BarTop = 0.45f, BarHeight = 0.45f, BarSide = 0.3f, BarRise = 1.6f;
-    private const float BarLeft = -DeckPad - BarSide - 0.1f;
+    private const float BarTop = 0.45f, BarHeight = 0.45f;
+
+    /// <summary>Room around the drawing for the glow to fade out in, in key units.</summary>
+    private const float Halo = 0.45f;
 
     /// <summary>The parts of each zone.</summary>
     private IEnumerable<(LightingZone Zone, KeyRect Part)> ZoneParts()
@@ -70,13 +82,11 @@ internal sealed class KeyboardView : Control
         yield return (LightingZone.Vents, new KeyRect(0, RearTop, 3.6f, RearHeight));
         yield return (LightingZone.Vents, new KeyRect(w - 3.6f, RearTop, 3.6f, RearHeight));
         yield return (LightingZone.Logo, new KeyRect(w / 2 - 1.6f, RearTop, 3.2f, RearHeight));
-        // The light bar runs along the front and a little way up each side.
-        yield return (LightingZone.LightBar, new KeyRect(BarLeft, h + BarTop, w - 2 * BarLeft, BarHeight));
-        yield return (LightingZone.LightBar, new KeyRect(BarLeft, h + BarTop - BarRise, BarSide, BarRise));
-        yield return (LightingZone.LightBar, new KeyRect(w - BarLeft - BarSide, h + BarTop - BarRise, BarSide, BarRise));
+        // The light bar runs along the front, as wide as the deck.
+        yield return (LightingZone.LightBar, new KeyRect(-DeckPad, h + BarTop, w + 2 * DeckPad, BarHeight));
     }
 
-    private RectangleF Extent => RectangleF.FromLTRB(BarLeft, RearTop, _layout.Width - BarLeft, _layout.Height + BarTop + BarHeight);
+    private RectangleF Extent => RectangleF.FromLTRB(-DeckPad - Halo, RearTop - Halo, _layout.Width + DeckPad + Halo, _layout.Height + BarTop + BarHeight + Halo);
 
     private float UnitSize => Math.Max(1, Math.Min((Width - 2 * Edge) / Extent.Width, (Height - 2 * Edge) / Extent.Height));
 
@@ -101,101 +111,335 @@ internal sealed class KeyboardView : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        // The keyboard is drawn once into a picture, kept until a colour, the brightness
+        // or the size changes; hovering only draws an outline over it.
+        e.Graphics.DrawImageUnscaled(Scene(), 0, 0);
+        if (_document is null || _hover is null || _hoverFade.Value < 0.01f)
+            return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+        var s = UnitSize;
+        using var ring = new Pen(Color.FromArgb((int)(230 * _hoverFade.Value), Theme.KeyHover), 2.5f * DeviceDpi / 96f);
+        if (_hover is KeyCap cap)
+        {
+            using var path = KeyPath(cap, s);
+            g.DrawPath(ring, path);
+        }
+        else if (_hover is LightingZone zone)
+        {
+            foreach (var (_, part) in ZoneParts().Where(p => p.Zone == zone))
+            {
+                using var path = Rounded(ToScreen(part, 0.02f), s * 0.12f);
+                g.DrawPath(ring, path);
+            }
+        }
+    }
+
+    private Bitmap? _scene;
+    private string? _sceneKey;
+
+    private Bitmap Scene()
+    {
+        var key = $"{SceneKey()}|{Theme.Current.IsDark}|{BackColor.ToArgb()}|{DeviceDpi}";
+        if (_scene is not null && key == _sceneKey && _scene.Size == ClientSize)
+            return _scene;
+        _scene?.Dispose();
+        _scene = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        _sceneKey = key;
+        using var g = Graphics.FromImage(_scene);
+        DrawScene(g);
+        return _scene;
+    }
+
+    /// <summary>Everything the picture depends on, besides the theme and size.</summary>
+    private string SceneKey()
+    {
+        if (_document is not { } doc)
+            return $"none|{Width}x{Height}";
+        return string.Join(",", ZoneParts().Select(p => doc.ColourOf(p.Zone).ToString()))
+            + "|" + string.Join(",", _layout.Keys.Where(k => k.Key is not null).Select(k => doc.ColourOf(k.Key!).ToString()))
+            + $"|{doc.Brightness}|{Width}x{Height}|{_layout.Width}|{_layout.Keys.Count}|{_layout.Keys[0].Label}";
+    }
+
+    private void DrawScene(Graphics g)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(BackColor);
+        var k = DeviceDpi / 96f;
+        using (var stagePath = Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), Theme.CardCorner * k))
+        {
+            using (var stage = new SolidBrush(Theme.Stage))
+                g.FillPath(stage, stagePath);
+            using var stageEdge = new Pen(Theme.Current.IsDark ? Theme.Line : Theme.Stage);
+            g.DrawPath(stageEdge, stagePath);
+        }
         if (_document is null)
             return;
 
         var s = UnitSize;
-        using var font = new Font(Font.FontFamily, Math.Max(7, s * 0.27f), FontStyle.Regular, GraphicsUnit.Pixel);
-        using var smallFont = new Font(Font.FontFamily, Math.Max(7, s * 0.21f), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = new Font(Theme.Body.FontFamily, Math.Max(7, s * 0.26f), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var smallFont = new Font(Theme.Body.FontFamily, Math.Max(7, s * 0.19f), FontStyle.Regular, GraphicsUnit.Pixel);
+        using var zoneFont = new Font(Theme.Body.FontFamily, Math.Max(7, s * 0.2f), FontStyle.Bold, GraphicsUnit.Pixel);
         using var centre = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
 
         // The chassis behind the keys.
         var deck = ToScreen(new KeyRect(-DeckPad, -DeckPad, _layout.Width + 2 * DeckPad, _layout.Height + 2 * DeckPad), 0);
-        using (var deckPath = Rounded(deck, s * 0.2f))
-        using (var deckBrush = new SolidBrush(Theme.Deck))
-            g.FillPath(deckBrush, deckPath);
+        using (var deckPath = Rounded(deck, s * 0.22f))
+        {
+            using (var deckBrush = new SolidBrush(Theme.Deck))
+                g.FillPath(deckBrush, deckPath);
+            using var edge = new Pen(Theme.StageLine);
+            g.DrawPath(edge, deckPath);
+        }
 
+        // Light first: a soft halo under every lit lamp, so neighbouring colours blend on the deck.
+        var parts = ZoneParts().ToList();
+        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+        g.DrawImage(GlowLayer(parts, s), new Rectangle(0, 0, Width, Height));
+
+        // Then the caps and their legends.
         foreach (var cap in _layout.Keys)
         {
-            var lit = cap.Key is not null;
-            var rgb = lit ? _document.ColourOf(cap.Key!) : (Rgb?)null;
+            var rgb = cap.Key is not null ? _document.ColourOf(cap.Key) : (Rgb?)null;
             using var path = KeyPath(cap, s);
-            DrawLamp(g, path, rgb, ReferenceEquals(cap, _hover) && lit);
+            DrawCap(g, path, rgb, diffuser: false);
             if (cap.Label.Length > 0)
             {
                 var r = ToScreen(cap.Parts[0], KeyGap);
-                using var text = new SolidBrush(TextOn(rgb));
+                using var text = new SolidBrush(Legend(rgb));
                 g.DrawString(cap.Label, cap.Label.Length > 3 ? smallFont : font, text, r, centre);
             }
         }
 
-        foreach (var group in ZoneParts().GroupBy(z => z.Zone))
+        foreach (var group in parts.GroupBy(z => z.Zone))
         {
             var zone = group.Key;
             var rgb = _document.ColourOf(zone);
-            var hovered = _hover is LightingZone h && h == zone;
             foreach (var (_, part) in group)
             {
-                using var path = Rounded(ToScreen(part, 0.02f), s * 0.12f);
-                DrawLamp(g, path, rgb, hovered);
+                var r = ToScreen(part, 0.02f);
+                using var path = Rounded(r, s * 0.12f);
+                DrawCap(g, path, rgb, diffuser: zone == LightingZone.LightBar);
+                if (zone == LightingZone.Vents)
+                    Slats(g, r, rgb);
             }
-            // Label every wide part (both vents, the logo, the front of the bar).
             var label = LightingZones.DisplayName(zone) + (rgb.IsOff ? " (off)" : "");
-            using var text = new SolidBrush(TextOn(rgb));
             foreach (var (_, part) in group.Where(z => z.Part.W > 1))
-                g.DrawString(label, smallFont, text, ToScreen(part, 0), centre);
+            {
+                var r = ToScreen(part, 0);
+                var colour = zone == LightingZone.LightBar && !rgb.IsOff ? OnBright(Lit(rgb)) : Legend(rgb);
+                if (zone == LightingZone.Vents)
+                {
+                    // Under the slats, on a band of the stage colour, so the label stays readable.
+                    var size = g.MeasureString(label, zoneFont);
+                    var band = new RectangleF(r.X + (r.Width - size.Width) / 2f - 6 * k, r.Y + (r.Height - size.Height) / 2f - k, size.Width + 12 * k, size.Height + 2 * k);
+                    using var bandPath = Rounded(band, 4 * k);
+                    using var bandBrush = new SolidBrush(Theme.Mix(Theme.Stage, Theme.Deck, 0.5));
+                    g.FillPath(bandBrush, bandPath);
+                }
+                using var text = new SolidBrush(colour);
+                g.DrawString(label, zoneFont, text, r, centre);
+            }
         }
     }
 
-    private void DrawLamp(Graphics g, GraphicsPath path, Rgb? rgb, bool hovered)
+    /// <summary>
+    /// The light spilling onto the deck: each lit lamp's colour, drawn small and blurred,
+    /// then stretched over the keyboard.
+    /// </summary>
+    private Bitmap GlowLayer(List<(LightingZone Zone, KeyRect Part)> parts, float s)
     {
-        var off = rgb is { IsOff: true };
-        using (var brush = new SolidBrush(rgb is { } c ? (off ? Theme.Off : Shown(c)) : Theme.UnlitKey))
+        var doc = _document!;
+        var size = new Size(Math.Max(1, Width / GlowScale), Math.Max(1, Height / GlowScale));
+        if (_glow is null || _glow.Size != size)
+        {
+            _glow?.Dispose();
+            _glow = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        }
+        using (var g = Graphics.FromImage(_glow))
+        {
+            g.Clear(Color.Transparent);
+            g.ScaleTransform((float)size.Width / Width, (float)size.Height / Height);
+            void Light(RectangleF r, Rgb colour, int alpha)
+            {
+                if (colour.IsOff)
+                    return;
+                using var brush = new SolidBrush(Color.FromArgb(alpha, Lit(colour)));
+                g.FillRectangle(brush, r);
+            }
+            foreach (var (zone, part) in parts)
+            {
+                var r = ToScreen(part, 0);
+                Light(zone == LightingZone.LightBar ? RectangleF.Inflate(r, s * 0.1f, s * 0.12f) : r, doc.ColourOf(zone), zone == LightingZone.LightBar ? 150 : 125);
+            }
+            foreach (var cap in _layout.Keys.Where(k => k.Key is not null))
+            {
+                foreach (var part in cap.Parts)
+                    Light(ToScreen(part, KeyGap), doc.ColourOf(cap.Key!), 110);
+            }
+        }
+        Blur(_glow, Math.Max(1, (int)Math.Round(s * 0.2f / GlowScale)));
+        return _glow;
+    }
+
+    /// <summary>Three box blurs each way, close to a Gaussian, on premultiplied pixels.</summary>
+    private static void Blur(Bitmap bitmap, int radius)
+    {
+        var rect = new Rectangle(Point.Empty, bitmap.Size);
+        var data = bitmap.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        try
+        {
+            var a = new byte[data.Stride * data.Height];
+            var b = new byte[a.Length];
+            System.Runtime.InteropServices.Marshal.Copy(data.Scan0, a, 0, a.Length);
+            for (var pass = 0; pass < 3; pass++)
+            {
+                BoxBlur(a, b, data.Width, data.Height, data.Stride, radius, horizontal: true);
+                BoxBlur(b, a, data.Width, data.Height, data.Stride, radius, horizontal: false);
+            }
+            System.Runtime.InteropServices.Marshal.Copy(a, 0, data.Scan0, a.Length);
+        }
+        finally
+        {
+            bitmap.UnlockBits(data);
+        }
+    }
+
+    private static void BoxBlur(byte[] src, byte[] dst, int width, int height, int stride, int radius, bool horizontal)
+    {
+        var lines = horizontal ? height : width;
+        var length = horizontal ? width : height;
+        var div = 2 * radius + 1;
+        for (var line = 0; line < lines; line++)
+        {
+            int Index(int i) => horizontal ? line * stride + i * 4 : i * stride + line * 4;
+            for (var c = 0; c < 4; c++)
+            {
+                var sum = 0;
+                for (var i = 0; i <= radius && i < length; i++)
+                    sum += src[Index(i) + c];
+                for (var i = 0; i < length; i++)
+                {
+                    dst[Index(i) + c] = (byte)(sum / div);
+                    if (i + radius + 1 < length)
+                        sum += src[Index(i + radius + 1) + c];
+                    if (i - radius >= 0)
+                        sum -= src[Index(i - radius) + c];
+                }
+            }
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _glow?.Dispose();
+            _scene?.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    /// <summary>A colour as the keyboard shows it, with the profile's brightness applied.</summary>
+    private Color Lit(Rgb c)
+    {
+        var b = _document?.Brightness ?? 1.0;
+        var f = 0.35 + 0.65 * b; // keep some colour at low brightness so keys stay readable
+        return Color.FromArgb((int)(c.R * f), (int)(c.G * f), (int)(c.B * f));
+    }
+
+    private static double Luma(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+
+    private static Color OnBright(Color c) => Luma(c) > 150 ? Color.FromArgb(24, 24, 28) : Color.FromArgb(240, 240, 244);
+
+    /// <summary>The legend colour: white on lit keys and zones, grey on off and unbound ones so they read as unlit.</summary>
+    private static Color Legend(Rgb? rgb)
+    {
+        if (rgb is not { } c)
+            return Theme.Mix(StageMuted, Theme.Cap, 0.35);
+        if (c.IsOff)
+            return Theme.Mix(StageMuted, Theme.Off, 0.45);
+        return Color.White;
+    }
+
+    private void DrawCap(Graphics g, GraphicsPath path, Rgb? rgb, bool diffuser)
+    {
+        Color fill, edge;
+        var dashed = false;
+        if (rgb is not { } c)
+        {
+            fill = Theme.Cap;
+            edge = Theme.StageLine;
+        }
+        else if (c.IsOff)
+        {
+            fill = Theme.Off;
+            edge = Theme.StageLine;
+            dashed = true;
+        }
+        else
+        {
+            var lit = Lit(c);
+            fill = Theme.Mix(Theme.Cap, lit, diffuser ? 0.8 : 0.34);
+            edge = Theme.Mix(Theme.Cap, lit, 0.65);
+        }
+        using (var brush = new SolidBrush(fill))
             g.FillPath(brush, path);
-        using var pen = new Pen(hovered ? Theme.Highlight : off ? Theme.Border : Color.FromArgb(70, 0, 0, 0), hovered ? 2.5f : 1f);
-        if (off && !hovered)
+        using var pen = new Pen(edge, 1f);
+        if (dashed)
             pen.DashStyle = DashStyle.Dash;
         g.DrawPath(pen, path);
     }
 
-    /// <summary>A colour as the keyboard shows it, with the profile's brightness applied.</summary>
-    private Color Shown(Rgb c)
+    private void Slats(Graphics g, RectangleF r, Rgb rgb)
     {
-        var b = _document?.Brightness ?? 1.0;
-        // Keep a little of the colour visible at low brightness so keys stay readable.
-        var f = 0.25 + 0.75 * b;
-        return Color.FromArgb((int)(c.R * f), (int)(c.G * f), (int)(c.B * f));
-    }
-
-    private Color TextOn(Rgb? rgb)
-    {
-        if (rgb is not { } c || c.IsOff)
-            return Theme.DimText;
-        var shown = Shown(c);
-        return 0.299 * shown.R + 0.587 * shown.G + 0.114 * shown.B > 140 ? Color.FromArgb(20, 20, 24) : Color.FromArgb(235, 235, 240);
+        var colour = rgb.IsOff ? Theme.StageLine : Theme.Mix(Theme.Cap, Lit(rgb), 0.85);
+        using var pen = new Pen(Color.FromArgb(150, colour), Math.Max(1.5f, r.Height * 0.08f));
+        var step = Math.Max(6f, r.Height * 0.32f);
+        for (var x = r.X + step * 0.6f; x < r.Right - step * 0.4f; x += step)
+            g.DrawLine(pen, x, r.Y + r.Height * 0.22f, x, r.Bottom - r.Height * 0.22f);
     }
 
     private GraphicsPath KeyPath(KeyCap cap, float scale)
     {
-        if (cap.Parts.Count == 1)
+        if (cap.Parts.Count != 2)
             return Rounded(ToScreen(cap.Parts[0], KeyGap), scale * 0.1f);
 
-        // Join the parts (the ISO Enter) into one outline.
-        var path = new GraphicsPath { FillMode = FillMode.Winding };
-        using var region = new Region(ToScreen(cap.Parts[0], KeyGap));
-        foreach (var part in cap.Parts.Skip(1))
+        // The ISO Enter: a wide top over a narrower lower part, sharing the right edge,
+        // drawn as one L-shaped outline so no line shows where the parts meet.
+        var top = ToScreen(cap.Parts[0], KeyGap);
+        var bottom = ToScreen(cap.Parts[1], KeyGap);
+        PointF[] corners =
+        [
+            new(top.Left, top.Top), new(top.Right, top.Top), new(top.Right, bottom.Bottom),
+            new(bottom.Left, bottom.Bottom), new(bottom.Left, top.Bottom), new(top.Left, top.Bottom),
+        ];
+        return RoundedPolygon(corners, scale * 0.1f);
+    }
+
+    /// <summary>A closed outline through the corners, each corner rounded.</summary>
+    private static GraphicsPath RoundedPolygon(PointF[] corners, float radius)
+    {
+        static PointF Towards(PointF from, PointF to, float distance)
         {
-            var r = ToScreen(part, KeyGap);
-            r.Y -= 2 * KeyGap * scale;  // close the gap between the two rows
-            r.Height += 2 * KeyGap * scale;
-            region.Union(r);
+            var dx = to.X - from.X;
+            var dy = to.Y - from.Y;
+            var length = MathF.Sqrt(dx * dx + dy * dy);
+            var t = length == 0 ? 0 : Math.Min(distance, length / 2) / length;
+            return new PointF(from.X + dx * t, from.Y + dy * t);
         }
-        foreach (var r in region.GetRegionScans(new Matrix()))
-            path.AddRectangle(r);
+        var path = new GraphicsPath();
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var corner = corners[i];
+            var before = Towards(corner, corners[(i + corners.Length - 1) % corners.Length], radius);
+            var after = Towards(corner, corners[(i + 1) % corners.Length], radius);
+            if (i > 0)
+                path.AddLine(path.GetLastPoint(), before);
+            path.AddBezier(before, corner, corner, after);
+        }
+        path.CloseFigure();
         return path;
     }
 
@@ -264,7 +508,8 @@ internal sealed class KeyboardView : Control
         if (!Equals(target, _hover))
         {
             _hover = target;
-            Invalidate();
+            _hoverFade.Set(0);
+            _hoverFade.To(1);
             HoverChanged?.Invoke(Describe(target));
         }
         if (_dragging != MouseButtons.None && target is not null)
@@ -313,7 +558,7 @@ internal sealed class KeyboardView : Control
         {
             var where = zone switch
             {
-                LightingZone.LightBar => "front edge and corners",
+                LightingZone.LightBar => "front edge",
                 LightingZone.Vents => "rear left and right",
                 _ => "back of the lid",
             };

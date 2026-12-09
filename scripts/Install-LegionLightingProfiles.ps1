@@ -11,11 +11,13 @@
       1. Checks this PC can use the app. Nothing is changed if a check fails.
       2. Shows what it will change and asks you to type YES.
       3. Downloads Microsoft's Windows SDK build tools package from nuget.org into a temporary
-         folder, checks its SHA-256, and takes makeappx.exe and signtool.exe from it.
+         folder, checks its SHA-256, and takes makepri.exe, makeappx.exe and signtool.exe from it.
          Nothing is installed; the temporary folder is deleted at the end.
-      4. Packs Package\AppxManifest.xml into a sparse package and signs it with the
+      4. Indexes the logo sizes in Package\Assets (resources.pri, so the taskbar, Start and
+         Settings show the app icon), packs Package\AppxManifest.xml into a sparse package and signs it with the
          "CN=LegionDynamicLighting Local" certificate that the driver installer made.
-      5. Registers the package for your user account, with this folder as its external location.
+      5. Copies the logos in Package\Assets to Assets in this folder, where Windows looks for them.
+      6. Registers the package for your user account, with this folder as its external location.
 
     No administrator rights are needed. Run it like this, so Windows does not block the
     downloaded script:
@@ -122,8 +124,8 @@ function Invoke-Checks {
 function Show-Plan {
     Write-Step 'The installer will change these things on Windows'
     Write-Host "    1. Download Microsoft.Windows.SDK.BuildTools $ToolsVersion from nuget.org into a temporary folder"
-    Write-Host '       (makeappx.exe and signtool.exe are used from there; nothing is installed)'
-    Write-Host "    2. Pack and sign a sparse package with the '$CertSubject' certificate"
+    Write-Host '       (makepri.exe, makeappx.exe and signtool.exe are used from there; nothing is installed)'
+    Write-Host "    2. Copy the logos into this folder, then pack and sign a sparse package with the '$CertSubject' certificate"
     Write-Host "    3. Register the package '$PackageName' for your user account, pointing at this folder"
     Write-Host '    Undo it with: powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionLightingProfiles.ps1'
 }
@@ -158,7 +160,7 @@ function Get-BuildTools([string]$Folder) {
     } finally {
         $zip.Dispose()
     }
-    foreach ($name in 'makeappx.exe', 'signtool.exe') {
+    foreach ($name in 'makepri.exe', 'makeappx.exe', 'signtool.exe') {
         if (-not (Test-Path -LiteralPath (Join-Path $tools $name))) { throw "$name was not found in the build tools package" }
     }
     return $tools
@@ -179,10 +181,35 @@ function Install-App {
         Write-Step 'Getting makeappx and signtool'
         $tools = Get-BuildTools $temp
 
+        Write-Step 'Copying the logos next to the app'
+        # Windows reads a sparse package's logos from its external location (this folder), not
+        # from the package; without them the taskbar and Start show a blank icon.
+        $assets = Join-Path $AppFolder 'Assets'
+        if (Test-Path -LiteralPath $assets) { Remove-Item -LiteralPath $assets -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $LayoutPath 'Assets') -Destination $assets -Recurse
+        Write-Pass "Copied to $assets"
+
+        Write-Step 'Indexing the logos'
+        # Windows picks the taskbar, Start and Settings icons from the logo sizes in Assets
+        # through resources.pri; without it, only the one plain logo is used. Built in a copy,
+        # so this folder is left as it is.
+        $layout = Join-Path $temp 'layout'
+        Copy-Item -LiteralPath $LayoutPath -Destination $layout -Recurse
+        $priConfig = Join-Path $temp 'priconfig.xml'
+        Invoke-Tool (Join-Path $tools 'makepri.exe') @('createconfig', '/cf', $priConfig, '/dq', 'en-GB', '/pv', '10.0.0', '/o')
+        # One resources.pri for this one package: drop the split into per-scale files, which is for bundles.
+        [xml]$config = Get-Content -LiteralPath $priConfig -Raw
+        foreach ($node in @($config.SelectNodes('//packaging'))) { [void]$node.ParentNode.RemoveChild($node) }
+        $config.Save($priConfig)
+        Invoke-Tool (Join-Path $tools 'makepri.exe') @('new', '/pr', $layout, '/cf', $priConfig, '/mn', (Join-Path $layout 'AppxManifest.xml'), '/of', (Join-Path $layout 'resources.pri'), '/o')
+        # Windows reads the logos from this folder, so the index that picks their sizes goes here too.
+        Copy-Item -LiteralPath (Join-Path $layout 'resources.pri') -Destination (Join-Path $AppFolder 'resources.pri') -Force
+        Write-Pass 'Built resources.pri'
+
         Write-Step 'Packing and signing the sparse package'
         $msix = Join-Path $temp "$PackageName.msix"
         # /nv: the package holds no program files (they stay in this folder), so skip content checks.
-        Invoke-Tool (Join-Path $tools 'makeappx.exe') @('pack', '/o', '/nv', '/d', $LayoutPath, '/p', $msix)
+        Invoke-Tool (Join-Path $tools 'makeappx.exe') @('pack', '/o', '/nv', '/d', $layout, '/p', $msix)
         $cert = Get-SigningCertificate
         Invoke-Tool (Join-Path $tools 'signtool.exe') @('sign', '/fd', 'SHA256', '/sha1', $cert.Thumbprint, '/s', 'My', $msix)
         Write-Pass "Signed with $($cert.Thumbprint)"
