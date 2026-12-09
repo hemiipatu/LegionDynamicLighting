@@ -110,7 +110,13 @@ internal sealed class EditorForm : Form
             if (iconStream is not null)
                 Icon = new Icon(iconStream);
         }
-        HandleCreated += (_, _) => Theme.TitleBar(this);
+        HandleCreated += (_, _) =>
+        {
+            Theme.TitleBar(this);
+            TaskbarIdentity.Set(Handle, TaskbarIdentity.EditorId);
+        };
+        // Windows asks for the ID to be cleared before the window goes.
+        HandleDestroyed += (_, _) => TaskbarIdentity.Set(Handle, null);
         Theme.ThemedScrollBars(_list);
         _selectionFade = new Tween(_list, 1, 0.22f);
         _showOnKeyboard.SetQuietly(true);

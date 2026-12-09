@@ -21,6 +21,9 @@ rm -rf "$out" "$out.zip" "$out.zip.sha256"
 rm -f "$out"/*.pdb
 
 cp -r "$app/Package" "$out/Package"
+# A sparse package's logos are read from the app's own folder (its external location),
+# not from the package, so they go next to the exe as well.
+cp -r "$app/Package/Assets" "$out/Assets"
 mkdir -p "$out/profiles"
 cp "$app/profiles/"* "$out/profiles/"
 cp "$root/scripts/Install-LegionLightingProfiles.ps1" "$root/scripts/Uninstall-LegionLightingProfiles.ps1" "$out/"

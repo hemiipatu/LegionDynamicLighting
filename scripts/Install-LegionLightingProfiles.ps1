@@ -16,7 +16,8 @@
       4. Indexes the logo sizes in Package\Assets (resources.pri, so the taskbar, Start and
          Settings show the app icon), packs Package\AppxManifest.xml into a sparse package and signs it with the
          "CN=LegionDynamicLighting Local" certificate that the driver installer made.
-      5. Registers the package for your user account, with this folder as its external location.
+      5. Copies the logos in Package\Assets to Assets in this folder, where Windows looks for them.
+      6. Registers the package for your user account, with this folder as its external location.
 
     No administrator rights are needed. Run it like this, so Windows does not block the
     downloaded script:
@@ -124,7 +125,7 @@ function Show-Plan {
     Write-Step 'The installer will change these things on Windows'
     Write-Host "    1. Download Microsoft.Windows.SDK.BuildTools $ToolsVersion from nuget.org into a temporary folder"
     Write-Host '       (makepri.exe, makeappx.exe and signtool.exe are used from there; nothing is installed)'
-    Write-Host "    2. Pack and sign a sparse package with the '$CertSubject' certificate"
+    Write-Host "    2. Copy the logos into this folder, then pack and sign a sparse package with the '$CertSubject' certificate"
     Write-Host "    3. Register the package '$PackageName' for your user account, pointing at this folder"
     Write-Host '    Undo it with: powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionLightingProfiles.ps1'
 }
@@ -180,6 +181,14 @@ function Install-App {
         Write-Step 'Getting makeappx and signtool'
         $tools = Get-BuildTools $temp
 
+        Write-Step 'Copying the logos next to the app'
+        # Windows reads a sparse package's logos from its external location (this folder), not
+        # from the package; without them the taskbar and Start show a blank icon.
+        $assets = Join-Path $AppFolder 'Assets'
+        if (Test-Path -LiteralPath $assets) { Remove-Item -LiteralPath $assets -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $LayoutPath 'Assets') -Destination $assets -Recurse
+        Write-Pass "Copied to $assets"
+
         Write-Step 'Indexing the logos'
         # Windows picks the taskbar, Start and Settings icons from the logo sizes in Assets
         # through resources.pri; without it, only the one plain logo is used. Built in a copy,
@@ -193,6 +202,8 @@ function Install-App {
         foreach ($node in @($config.SelectNodes('//packaging'))) { [void]$node.ParentNode.RemoveChild($node) }
         $config.Save($priConfig)
         Invoke-Tool (Join-Path $tools 'makepri.exe') @('new', '/pr', $layout, '/cf', $priConfig, '/mn', (Join-Path $layout 'AppxManifest.xml'), '/of', (Join-Path $layout 'resources.pri'), '/o')
+        # Windows reads the logos from this folder, so the index that picks their sizes goes here too.
+        Copy-Item -LiteralPath (Join-Path $layout 'resources.pri') -Destination (Join-Path $AppFolder 'resources.pri') -Force
         Write-Pass 'Built resources.pri'
 
         Write-Step 'Packing and signing the sparse package'
