@@ -101,7 +101,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**:
 
 - **Paint keys:** pick a colour from the palette, **In this profile** or the large paint swatch (click it for any colour), then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour.
 - **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
-- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted.
+- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted. New profiles start with everything off, so only what you paint lights up.
 - **Runs with:** type executable names separated by commas, or use **Add game...**. Leave it empty for the idle layout.
 - **Show on keyboard:** while on, the keyboard shows the profile being edited instead of the usual one; closing the editor goes back to the usual rules.
 - **Keyboard:** UK (ISO) or US (ANSI). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses.

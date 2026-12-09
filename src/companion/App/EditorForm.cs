@@ -671,7 +671,7 @@ internal sealed class EditorForm : Form
         if (!ConfirmDiscard())
             return;
         var doc = from is null
-            ? new ProfileDocument { Name = "New profile", Base = new Rgb(101, 0, 255) }
+            ? new ProfileDocument { Name = "New profile", Base = Rgb.Black }
             : ProfileDocument.FromFile(from.ToFile(), from.Name);
         if (from is not null)
             doc.Name = from.Name + " copy";
@@ -750,7 +750,7 @@ internal sealed class EditorForm : Form
             return;
         if (_current.Path is null)
         {
-            var doc = new ProfileDocument { Name = "New profile", Base = new Rgb(101, 0, 255) };
+            var doc = new ProfileDocument { Name = "New profile", Base = Rgb.Black };
             _current.Unsaved = doc;
             ShowDocument(doc);
             _dirty = true;

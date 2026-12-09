@@ -271,12 +271,12 @@ internal sealed class KeyboardView : Control
             foreach (var (zone, part) in parts)
             {
                 var r = ToScreen(part, 0);
-                Light(zone == LightingZone.LightBar ? RectangleF.Inflate(r, s * 0.1f, s * 0.12f) : r, doc.ColourOf(zone), zone == LightingZone.LightBar ? 235 : 200);
+                Light(zone == LightingZone.LightBar ? RectangleF.Inflate(r, s * 0.1f, s * 0.12f) : r, doc.ColourOf(zone), zone == LightingZone.LightBar ? 150 : 125);
             }
             foreach (var cap in _layout.Keys.Where(k => k.Key is not null))
             {
                 foreach (var part in cap.Parts)
-                    Light(ToScreen(part, KeyGap), doc.ColourOf(cap.Key!), 185);
+                    Light(ToScreen(part, KeyGap), doc.ColourOf(cap.Key!), 110);
             }
         }
         Blur(_glow, Math.Max(1, (int)Math.Round(s * 0.2f / GlowScale)));
@@ -353,15 +353,14 @@ internal sealed class KeyboardView : Control
 
     private static Color OnBright(Color c) => Luma(c) > 150 ? Color.FromArgb(24, 24, 28) : Color.FromArgb(240, 240, 244);
 
-    /// <summary>The legend colour: the light itself, lifted a little so dark colours stay legible.</summary>
-    private Color Legend(Rgb? rgb)
+    /// <summary>The legend colour: white on lit keys and zones, grey on off and unbound ones so they read as unlit.</summary>
+    private static Color Legend(Rgb? rgb)
     {
         if (rgb is not { } c)
             return Theme.Mix(StageMuted, Theme.Cap, 0.35);
         if (c.IsOff)
             return Theme.Mix(StageMuted, Theme.Off, 0.45);
-        var lit = Lit(c);
-        return Theme.Mix(lit, Color.White, Luma(lit) < 90 ? 0.45 : 0.12);
+        return Color.White;
     }
 
     private void DrawCap(Graphics g, GraphicsPath path, Rgb? rgb, bool diffuser)
@@ -404,21 +403,43 @@ internal sealed class KeyboardView : Control
 
     private GraphicsPath KeyPath(KeyCap cap, float scale)
     {
-        if (cap.Parts.Count == 1)
+        if (cap.Parts.Count != 2)
             return Rounded(ToScreen(cap.Parts[0], KeyGap), scale * 0.1f);
 
-        // Join the parts (the ISO Enter) into one outline.
-        var path = new GraphicsPath { FillMode = FillMode.Winding };
-        using var region = new Region(ToScreen(cap.Parts[0], KeyGap));
-        foreach (var part in cap.Parts.Skip(1))
+        // The ISO Enter: a wide top over a narrower lower part, sharing the right edge,
+        // drawn as one L-shaped outline so no line shows where the parts meet.
+        var top = ToScreen(cap.Parts[0], KeyGap);
+        var bottom = ToScreen(cap.Parts[1], KeyGap);
+        PointF[] corners =
+        [
+            new(top.Left, top.Top), new(top.Right, top.Top), new(top.Right, bottom.Bottom),
+            new(bottom.Left, bottom.Bottom), new(bottom.Left, top.Bottom), new(top.Left, top.Bottom),
+        ];
+        return RoundedPolygon(corners, scale * 0.1f);
+    }
+
+    /// <summary>A closed outline through the corners, each corner rounded.</summary>
+    private static GraphicsPath RoundedPolygon(PointF[] corners, float radius)
+    {
+        static PointF Towards(PointF from, PointF to, float distance)
         {
-            var r = ToScreen(part, KeyGap);
-            r.Y -= 2 * KeyGap * scale;  // close the gap between the two rows
-            r.Height += 2 * KeyGap * scale;
-            region.Union(r);
+            var dx = to.X - from.X;
+            var dy = to.Y - from.Y;
+            var length = MathF.Sqrt(dx * dx + dy * dy);
+            var t = length == 0 ? 0 : Math.Min(distance, length / 2) / length;
+            return new PointF(from.X + dx * t, from.Y + dy * t);
         }
-        foreach (var r in region.GetRegionScans(new Matrix()))
-            path.AddRectangle(r);
+        var path = new GraphicsPath();
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var corner = corners[i];
+            var before = Towards(corner, corners[(i + corners.Length - 1) % corners.Length], radius);
+            var after = Towards(corner, corners[(i + 1) % corners.Length], radius);
+            if (i > 0)
+                path.AddLine(path.GetLastPoint(), before);
+            path.AddBezier(before, corner, corner, after);
+        }
+        path.CloseFigure();
         return path;
     }
 
