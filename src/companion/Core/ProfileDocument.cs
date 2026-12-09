@@ -2,11 +2,24 @@ using System.Text.Json;
 
 namespace LegionLightingProfiles.Core;
 
+/// <summary>A named set of keys sharing one colour, such as "Movement" for WASD.</summary>
+public sealed class NamedKeyGroup(string name, Rgb colour)
+{
+    public string Name { get; set; } = name;
+    public Rgb Colour { get; set; } = colour;
+
+    /// <summary>Canonical key names, in the order they were added.</summary>
+    public List<string> Keys { get; } = [];
+
+    public bool Contains(string canonical) => Keys.Contains(canonical, StringComparer.OrdinalIgnoreCase);
+}
+
 /// <summary>
-/// A profile as the editor changes it: one colour per key instead of key groups.
-/// Key names are stored in their canonical form (KeyNames.CanonicalName), so "Esc"
-/// and "Escape" are one key. Entries the editor cannot show on a key, such as
-/// "Lamp:12", are kept as they are and written back first.
+/// A profile as the editor changes it: one colour per key, plus named key groups whose
+/// keys share the group's colour. Key names are stored in their canonical form
+/// (KeyNames.CanonicalName), so "Esc" and "Escape" are one key. Entries the editor
+/// cannot show on a key, such as "Lamp:12", are kept as they are and written back first.
+/// A key is in at most one named group, and a grouped key is not in KeyColours.
 /// </summary>
 public sealed class ProfileDocument
 {
@@ -22,6 +35,9 @@ public sealed class ProfileDocument
     /// <summary>Colours of single keys, by canonical key name. Keys not here show the base colour.</summary>
     public Dictionary<string, Rgb> KeyColours { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Named key groups, in the order they are listed and saved.</summary>
+    public List<NamedKeyGroup> Groups { get; } = [];
+
     /// <summary>Groups or names the editor has no key for, kept unchanged.</summary>
     public List<ProfileKeyGroup> Kept { get; } = [];
 
@@ -35,7 +51,20 @@ public sealed class ProfileDocument
         return KeyNames.CanonicalName(target.VirtualKeyChoices[0][0]);
     }
 
-    public Rgb ColourOf(string key) => KeyColours.TryGetValue(Canonical(key) ?? key, out var c) ? c : Base;
+    public Rgb ColourOf(string key)
+    {
+        var name = Canonical(key) ?? key;
+        if (GroupOf(name) is { } group)
+            return group.Colour;
+        return KeyColours.TryGetValue(name, out var c) ? c : Base;
+    }
+
+    /// <summary>The named group a key is in, or null.</summary>
+    public NamedKeyGroup? GroupOf(string key)
+    {
+        var name = Canonical(key) ?? key;
+        return Groups.FirstOrDefault(g => g.Contains(name));
+    }
 
     public Rgb ColourOf(LightingZone zone) => Zones.TryGetValue(zone, out var c) ? c : Base;
 
@@ -58,18 +87,85 @@ public sealed class ProfileDocument
             Zones.Remove(zone);
     }
 
-    /// <summary>Paints a key; painting it the base colour clears it.</summary>
+    /// <summary>
+    /// Paints a key; painting it the base colour clears it. A key in a named group leaves
+    /// the group, as it no longer shares the group's colour.
+    /// </summary>
     public void Paint(string key, Rgb colour)
     {
         var name = Canonical(key) ?? key;
+        if (GroupOf(name) is { } group)
+        {
+            if (group.Colour == colour)
+                return;
+            group.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+        }
         if (colour == Base)
             KeyColours.Remove(name);
         else
             KeyColours[name] = colour;
     }
 
+    /// <summary>
+    /// Makes a named group of keys. They take the colour most of them already have, and
+    /// leave any group they were in.
+    /// </summary>
+    public NamedKeyGroup CreateGroup(string name, IEnumerable<string> keys)
+    {
+        var names = keys.Select(k => Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var colour = names.Count == 0 ? Base : names.GroupBy(ColourOf).OrderByDescending(g => g.Count()).First().Key;
+        var group = new NamedKeyGroup(name, colour);
+        Groups.Add(group);
+        AddToGroup(group, names);
+        return group;
+    }
+
+    /// <summary>Adds keys to a group: they take its colour and leave any other group.</summary>
+    public void AddToGroup(NamedKeyGroup group, IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            var name = Canonical(key) ?? key;
+            if (group.Contains(name))
+                continue;
+            foreach (var other in Groups.Where(g => g != group))
+                other.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+            KeyColours.Remove(name);
+            group.Keys.Add(name);
+        }
+    }
+
+    /// <summary>Takes keys out of a group; they keep the group's colour on their own.</summary>
+    public void RemoveFromGroup(NamedKeyGroup group, IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            var name = Canonical(key) ?? key;
+            if (group.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) > 0 && group.Colour != Base)
+                KeyColours[name] = group.Colour;
+        }
+    }
+
+    /// <summary>Deletes a group; its keys keep its colour.</summary>
+    public void DeleteGroup(NamedKeyGroup group)
+    {
+        RemoveFromGroup(group, group.Keys.ToList());
+        Groups.Remove(group);
+    }
+
+    /// <summary>A group name not used yet: the given one, or it with a number after it.</summary>
+    public string UniqueGroupName(string name)
+    {
+        var taken = Groups.Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var candidate = name;
+        for (var n = 2; taken.Contains(candidate); n++)
+            candidate = $"{name} {n}";
+        return candidate;
+    }
+
     /// <summary>The colours used on keys, most used first.</summary>
     public IReadOnlyList<Rgb> UsedColours() => KeyColours.Values.Concat(Zones.Values)
+        .Concat(Groups.SelectMany(g => g.Keys.Select(_ => g.Colour)))
         .GroupBy(c => c)
         .OrderByDescending(g => g.Count())
         .Select(g => g.Key)
@@ -100,14 +196,31 @@ public sealed class ProfileDocument
                 doc.Kept.Add(group);
                 continue;
             }
+            var named = string.IsNullOrWhiteSpace(group.Name) ? null : new NamedKeyGroup(group.Name.Trim(), colour);
+            if (named is not null)
+                doc.Groups.Add(named);
             var other = new List<string>();
             foreach (var name in group.Keys ?? [])
             {
                 var canonical = Canonical(name);
                 if (canonical is null)
+                {
                     other.Add(name);
+                    continue;
+                }
+                // Later groups win, as when loading: a key leaves any group it was in before.
+                foreach (var g in doc.Groups.Where(g => g != named))
+                    g.Keys.RemoveAll(k => string.Equals(k, canonical, StringComparison.OrdinalIgnoreCase));
+                if (named is not null)
+                {
+                    doc.KeyColours.Remove(canonical);
+                    if (!named.Contains(canonical))
+                        named.Keys.Add(canonical);
+                }
                 else
-                    doc.KeyColours[canonical] = colour; // later groups win, as when loading
+                {
+                    doc.KeyColours[canonical] = colour;
+                }
             }
             if (other.Count > 0)
                 doc.Kept.Add(new ProfileKeyGroup { Colour = group.Colour, Keys = other });
@@ -118,8 +231,9 @@ public sealed class ProfileDocument
     }
 
     /// <summary>
-    /// The file shape: one group per colour, groups in order of first use and keys in
-    /// the order given (normally the keyboard's, top left to bottom right).
+    /// The file shape: kept groups, then the named groups, then one group per colour for
+    /// the other keys, in order of first use, with keys in the order given (normally the
+    /// keyboard's, top left to bottom right).
     /// </summary>
     public ProfileFile ToFile(IEnumerable<string>? keyOrder = null)
     {
@@ -128,6 +242,15 @@ public sealed class ProfileDocument
             order.TryAdd(k, order.Count);
 
         var groups = new List<ProfileKeyGroup>(Kept.Select(g => new ProfileKeyGroup { Colour = g.Colour, Keys = [.. g.Keys ?? []] }));
+        foreach (var named in Groups)
+        {
+            groups.Add(new ProfileKeyGroup
+            {
+                Name = named.Name,
+                Colour = named.Colour.ToProfileText(),
+                Keys = named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(),
+            });
+        }
         foreach (var colourGroup in KeyColours
             .OrderBy(kv => order.GetValueOrDefault(kv.Key, int.MaxValue))
             .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)

@@ -9,7 +9,8 @@ namespace LegionLightingProfiles;
 /// bar along the front, where they are on the laptop. The keyboard sits on a dark
 /// stage in both themes, as the laptop itself is dark. Left-click or drag paints keys and
 /// zones with PaintColour, right-click or drag resets them to the base colour,
-/// Alt+click picks a colour.
+/// Alt+click picks a colour. In select mode, or with Ctrl held, clicking and dragging
+/// select keys instead; Esc clears the selection and Ctrl+A selects every key.
 /// </summary>
 internal sealed class KeyboardView : Control
 {
@@ -50,7 +51,13 @@ internal sealed class KeyboardView : Control
     public ProfileDocument? Document
     {
         get => _document;
-        set { _document = value; Invalidate(); }
+        set
+        {
+            _document = value;
+            _selection.Clear();
+            Invalidate();
+            SelectionChanged?.Invoke();
+        }
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -64,6 +71,68 @@ internal sealed class KeyboardView : Control
 
     /// <summary>Raised with a description of what is under the mouse, or null.</summary>
     public event Action<string?>? HoverChanged;
+
+    /// <summary>Raised when the selected keys change.</summary>
+    public event Action? SelectionChanged;
+
+    // ---- Selection ----
+
+    private readonly HashSet<string> _selection = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string>? _selectionBefore;   // during a drag, what was selected when it began
+    private Point _dragStart;
+    private Rectangle? _marquee;
+    private bool _selecting;
+
+    /// <summary>When on, clicking and dragging select keys rather than paint them.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool SelectMode { get; set; }
+
+    /// <summary>The selected keys, by canonical name.</summary>
+    public IReadOnlyCollection<string> Selection => _selection;
+
+    public void Select(IEnumerable<string> keys)
+    {
+        _selection.Clear();
+        _selection.UnionWith(keys);
+        Invalidate();
+        SelectionChanged?.Invoke();
+    }
+
+    public void ClearSelection()
+    {
+        if (_selection.Count == 0)
+            return;
+        Select([]);
+    }
+
+    private IEnumerable<KeyCap> SelectableKeys => _layout.Keys.Where(k => k.Key is not null);
+
+    /// <summary>The keys any part of which lies in a rectangle on screen.</summary>
+    private IEnumerable<string> KeysIn(Rectangle r)
+    {
+        foreach (var cap in SelectableKeys)
+        {
+            if (cap.Parts.Any(part => ToScreen(part, KeyGap).IntersectsWith(r)))
+                yield return cap.Key!;
+        }
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData == Keys.Escape || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape && _selection.Count > 0)
+        {
+            ClearSelection();
+            e.Handled = true;
+        }
+        else if (e.Control && e.KeyCode == Keys.A && _document is not null)
+        {
+            Select(SelectableKeys.Select(k => k.Key!));
+            e.Handled = true;
+        }
+    }
 
     // ---- Geometry, in key units (the keys span 0..Width by 0..Height) ----
 
@@ -114,11 +183,35 @@ internal sealed class KeyboardView : Control
         // The keyboard is drawn once into a picture, kept until a colour, the brightness
         // or the size changes; hovering only draws an outline over it.
         e.Graphics.DrawImageUnscaled(Scene(), 0, 0);
-        if (_document is null || _hover is null || _hoverFade.Value < 0.01f)
+        if (_document is null)
             return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var s = UnitSize;
+        var k = DeviceDpi / 96f;
+
+        // Selected keys: a white wash and a dashed outline, so their own colour still shows.
+        if (_selection.Count > 0)
+        {
+            using var wash = new SolidBrush(Color.FromArgb(46, Color.White));
+            using var outline = new Pen(Color.White, 2f * k) { DashStyle = DashStyle.Dash };
+            foreach (var selected in SelectableKeys.Where(c => _selection.Contains(c.Key!)))
+            {
+                using var path = KeyPath(selected, s);
+                g.FillPath(wash, path);
+                g.DrawPath(outline, path);
+            }
+        }
+        if (_marquee is { } m)
+        {
+            using var fill = new SolidBrush(Color.FromArgb(36, Color.White));
+            using var edge = new Pen(Color.FromArgb(200, Color.White), k) { DashStyle = DashStyle.Dash };
+            g.FillRectangle(fill, m);
+            g.DrawRectangle(edge, m);
+        }
+
+        if (_hover is null || _hoverFade.Value < 0.01f)
+            return;
         using var ring = new Pen(Color.FromArgb((int)(230 * _hoverFade.Value), Theme.KeyHover), 2.5f * DeviceDpi / 96f);
         if (_hover is KeyCap cap)
         {
@@ -486,11 +579,42 @@ internal sealed class KeyboardView : Control
         if (_document is null)
             return;
         Focus();
-        if (Hit(e.Location) is not { } target)
-            return;
+        var hit = Hit(e.Location);
         if (e.Button == MouseButtons.Left && ModifierKeys.HasFlag(Keys.Alt))
         {
-            ColourPicked?.Invoke(ColourOf(target));
+            if (hit is not null)
+                ColourPicked?.Invoke(ColourOf(hit));
+            return;
+        }
+        var control = ModifierKeys.HasFlag(Keys.Control);
+        if (e.Button == MouseButtons.Left && (SelectMode || control))
+        {
+            // Selecting: Ctrl+click adds or removes a key, a click picks one key, and a
+            // drag draws a box. Ctrl keeps what was already selected.
+            _selecting = true;
+            _dragStart = e.Location;
+            Capture = true;
+            var key = hit is KeyCap cap ? cap.Key! : null;
+            if (control)
+            {
+                if (key is not null && !_selection.Remove(key))
+                    _selection.Add(key);
+            }
+            else
+            {
+                _selection.Clear();
+                if (key is not null)
+                    _selection.Add(key);
+            }
+            _selectionBefore = new HashSet<string>(_selection, StringComparer.OrdinalIgnoreCase);
+            Invalidate();
+            SelectionChanged?.Invoke();
+            return;
+        }
+        if (hit is not { } target)
+        {
+            if (e.Button == MouseButtons.Left)
+                ClearSelection(); // a click on the empty deck
             return;
         }
         if (e.Button is not (MouseButtons.Left or MouseButtons.Right))
@@ -504,6 +628,19 @@ internal sealed class KeyboardView : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (_selecting && _selectionBefore is not null)
+        {
+            var box = Rectangle.FromLTRB(Math.Min(_dragStart.X, e.X), Math.Min(_dragStart.Y, e.Y), Math.Max(_dragStart.X, e.X), Math.Max(_dragStart.Y, e.Y));
+            if (_marquee is null && box.Width < 4 && box.Height < 4)
+                return;
+            _marquee = box;
+            _selection.Clear();
+            _selection.UnionWith(_selectionBefore);
+            _selection.UnionWith(KeysIn(box));
+            Invalidate();
+            SelectionChanged?.Invoke();
+            return;
+        }
         var target = Hit(e.Location);
         if (!Equals(target, _hover))
         {
@@ -519,6 +656,13 @@ internal sealed class KeyboardView : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_selecting)
+        {
+            _selecting = false;
+            _selectionBefore = null;
+            _marquee = null;
+            Invalidate();
+        }
         _dragging = MouseButtons.None;
         _dragged.Clear();
         Capture = false;
@@ -567,6 +711,7 @@ internal sealed class KeyboardView : Control
         }
         var cap = (KeyCap)target;
         var label = cap.Label.Length == 0 ? cap.Key : cap.Label;
-        return $"{label} (\"{cap.Key}\"): {Describe(_document.ColourOf(cap.Key!))}";
+        var group = _document.GroupOf(cap.Key!) is { } g ? $", in {g.Name}" : "";
+        return $"{label} (\"{cap.Key}\"): {Describe(_document.ColourOf(cap.Key!))}{group}";
     }
 }
