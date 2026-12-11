@@ -13,6 +13,8 @@ internal static class Program
     {
         if (args.Length > 0 && args[0].Equals("import-llt", StringComparison.OrdinalIgnoreCase))
             return RunCommand(args[1..]);
+        if (args.Length > 0 && KeyboardCommand.Names.FirstOrDefault(n => n.Equals(args[0], StringComparison.OrdinalIgnoreCase)) is { } command)
+            return RunCommand(args[1..], command);
 
         using var single = new Mutex(true, @"Local\LegionLightingProfiles", out var first);
         if (!first)
@@ -29,13 +31,15 @@ internal static class Program
     }
 
     // A WinExe has no console of its own; write to the console it was started from, if any.
-    private static int RunCommand(string[] args)
+    private static int RunCommand(string[] args, string? keyboardCommand = null)
     {
         AttachConsole(AttachParentProcess);
         var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
         var error = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true };
         output.WriteLine();
-        return ImportCommand.RunSafely(args, ProfilesFolder, output, error);
+        return keyboardCommand is null
+            ? ImportCommand.RunSafely(args, ProfilesFolder, output, error)
+            : KeyboardCommand.Run(keyboardCommand, args, output, error);
     }
 
     private const int AttachParentProcess = -1;

@@ -51,6 +51,7 @@ internal sealed class EditorForm : Form
     private readonly ToggleSwitch _showOnKeyboard = new("Show on keyboard");
     private readonly FlatButton _save = new("Save", FlatButtonKind.Primary) { Width = 96 };
     private readonly FlatButton _revert = new("Revert", FlatButtonKind.Quiet);
+    private readonly FlatButton _toKeyboard = new("Save to keyboard...", FlatButtonKind.Quiet);
     private readonly FlatButton _delete = new("Delete", FlatButtonKind.Quiet);
     private readonly ColorDialog _colourDialog = new() { FullOpen = true, AnyColor = true };
     private readonly ToolTip _tips = new();
@@ -284,7 +285,7 @@ internal sealed class EditorForm : Form
         _status.Margin = new Padding(0, 0, 12, 0);
         bottom.Controls.Add(_status);
         var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        actions.Controls.AddRange([_revert, _save]);
+        actions.Controls.AddRange([_toKeyboard, _revert, _save]);
         bottom.Controls.Add(actions);
         right.Controls.Add(bottom);
 
@@ -362,6 +363,8 @@ internal sealed class EditorForm : Form
 
         _showOnKeyboard.CheckedChanged += (_, _) => Preview();
         _save.Click += (_, _) => Save();
+        _toKeyboard.Click += (_, _) => SaveToKeyboard();
+        _tips.SetToolTip(_toKeyboard, "Store this layout in the keyboard's own memory, so it shows when this app is not running");
         _revert.Click += (_, _) => Revert();
 
         KeyDown += (_, e) =>
@@ -595,7 +598,7 @@ internal sealed class EditorForm : Form
         _doc = doc;
         _keyboard.Document = doc;
         _shownUsed = null;
-        foreach (Control c in new Control[] { _nameField, _gamesField, _priorityField, _setBrightness, _brightness, _base, _save, _revert, _delete })
+        foreach (Control c in new Control[] { _nameField, _gamesField, _priorityField, _setBrightness, _brightness, _base, _save, _revert, _toKeyboard, _delete })
             c.Enabled = doc is not null;
         if (doc is not null)
         {
@@ -981,6 +984,23 @@ internal sealed class EditorForm : Form
     }
 
     // ---- Status and preview ----
+
+    private void SaveToKeyboard()
+    {
+        if (_doc is null)
+            return;
+        LightingProfile profile;
+        try
+        {
+            profile = _doc.ToLightingProfile(_current?.Path ?? "new profile.json");
+        }
+        catch (ProfileException e)
+        {
+            MessageBox.Show(this, e.Message, "Save to keyboard", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+        KeyboardSaveForm.SaveProfile(this, profile, _layout.SelectedIndex == 1 ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk);
+    }
 
     private void UpdateStatus()
     {

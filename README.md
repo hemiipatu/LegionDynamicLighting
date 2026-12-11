@@ -80,6 +80,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
 - **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it from the tray menu (or `LegionLightingProfiles.exe import-llt`).
+- **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
 
 ### Install
@@ -140,6 +141,25 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 - **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
 - **Punctuation keys** follow the virtual key Windows gives them on your keyboard layout: `Oem1` to `Oem8`, `Oem102`, `OemPlus`, `OemMinus`, `OemComma` and `OemPeriod` work on any layout, and `Semicolon`, `Quote`, `Backtick`, `Slash`, `Backslash`, `LeftBracket`, `RightBracket`, `Comma`, `Period`, `Minus` and `Equals` are the US-layout names. Numpad Enter shares `Enter`. `Lamp:12` and `VK:0x41` address a lamp or virtual key directly.
 - **Problems** (a file that does not load, or a key with no lamp) show under tray icon > **Show problems**; details go to `LegionLightingProfiles.log` next to the app.
+
+### Saving to the keyboard
+
+The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor, or in the tray menu for the profile showing now) stores a profile's colours in one of them.
+
+- **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard.
+- **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
+- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu writes a backup back.
+- **While the app runs** its live colours still win; the stored layout shows when it stops.
+
+From a command line:
+
+```powershell
+.\LegionLightingProfiles.exe save-keyboard .\profiles\idle.json --slot 2
+.\LegionLightingProfiles.exe backup-keyboard --slot 2 --out .\slot2.json
+.\LegionLightingProfiles.exe restore-keyboard .\slot2.json --slot 2
+```
+
+Without `--slot`, the keyboard profile showing now is used. `--layout us` or `--layout uk` sets the Windows keyboard layout for the punctuation keys, as for `import-llt`.
 
 ### Importing from Lenovo Legion Toolkit
 
@@ -254,6 +274,7 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
+- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. It never changes the keyboard's brightness or firmware.
 - It has no network access and stores nothing outside its registry settings.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
