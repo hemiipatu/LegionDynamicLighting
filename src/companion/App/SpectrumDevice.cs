@@ -1,0 +1,272 @@
+using System.Runtime.InteropServices;
+using LegionLightingProfiles.Core;
+using Microsoft.Win32.SafeHandles;
+
+namespace LegionLightingProfiles;
+
+/// <summary>
+/// The Spectrum keyboard's vendor HID collection, opened beside the driver (both share
+/// it) to read and write the keyboard's own stored profiles. Only the packets in
+/// SpectrumProtocol are sent.
+/// </summary>
+internal sealed class SpectrumDevice : IDisposable
+{
+    private readonly SafeFileHandle _handle;
+
+    private SpectrumDevice(SafeFileHandle handle) => _handle = handle;
+
+    public void Dispose() => _handle.Dispose();
+
+    /// <summary>Opens the keyboard, or returns null if there is no Spectrum keyboard.</summary>
+    public static SpectrumDevice? Open()
+    {
+        HidD_GetHidGuid(out var guid);
+        foreach (var path in InterfacePaths(guid))
+        {
+            if (!IsSpectrumCollection(path))
+                continue;
+            var handle = CreateFileW(path, GenericRead | GenericWrite, FileShareRead | FileShareWrite, 0, OpenExisting, 0, 0);
+            if (handle.IsInvalid)
+                continue;
+            var device = new SpectrumDevice(handle);
+            try
+            {
+                if (SpectrumProtocol.IsCompatible(device.Transact(SpectrumProtocol.CompatibilityRequest())))
+                    return device;
+            }
+            catch (SpectrumException)
+            {
+            }
+            device.Dispose();
+        }
+        return null;
+    }
+
+    public SpectrumKeyMap ReadKeyMap()
+    {
+        var (rows, cols) = SpectrumProtocol.KeyCount(Transact(SpectrumProtocol.KeyCountRequest()))
+            ?? throw new SpectrumException("The keyboard did not report its key map");
+        var grid = new List<ushort[]>();
+        for (var row = 0; row < rows; row++)
+            grid.Add(SpectrumProtocol.KeyPage(Transact(SpectrumProtocol.KeyPageRequest(row, false)), cols));
+        var extra = SpectrumProtocol.KeyPage(Transact(SpectrumProtocol.KeyPageRequest(0, true)), cols);
+        return new SpectrumKeyMap(grid, extra);
+    }
+
+    /// <summary>The keyboard's current profile, 1 to 6.</summary>
+    public int CurrentSlot() => SpectrumProtocol.Profile(Transact(SpectrumProtocol.GetProfileRequest()));
+
+    public List<SpectrumEffect> ReadEffects(int slot)
+    {
+        // The driver shares the keyboard, so a reply can belong to its request; check and ask again.
+        for (var attempt = 0; ; attempt++)
+        {
+            var reply = Transact(SpectrumProtocol.GetEffectsRequest(slot));
+            if (reply[1] == SpectrumProtocol.OpGetEffects && reply[4] == slot)
+                return SpectrumProtocol.ParseEffects(reply).Effects;
+            if (attempt == 4)
+                throw new SpectrumException($"The keyboard did not answer with profile {slot}'s effects");
+            Thread.Sleep(30);
+        }
+    }
+
+    public void WriteEffects(int slot, IReadOnlyList<SpectrumEffect> effects)
+    {
+        SetFeature(SpectrumProtocol.SetEffectsRequest(slot, effects));
+        Thread.Sleep(100); // as Lenovo Legion Toolkit waits after changing a profile
+    }
+
+    private byte[] Transact(byte[] request)
+    {
+        SetFeature(request);
+        var reply = new byte[SpectrumProtocol.ReportLength];
+        reply[0] = SpectrumProtocol.ReportId;
+        if (!HidD_GetFeature(_handle, reply, reply.Length))
+            throw new SpectrumException($"Reading from the keyboard failed (error {Marshal.GetLastPInvokeError()})");
+        return reply;
+    }
+
+    private void SetFeature(byte[] packet)
+    {
+        if (!HidD_SetFeature(_handle, packet, packet.Length))
+            throw new SpectrumException($"Writing to the keyboard failed (error {Marshal.GetLastPInvokeError()})");
+    }
+
+    private static bool IsSpectrumCollection(string path)
+    {
+        // Opened without access rights, so devices Windows holds exclusively can still be queried.
+        using var handle = CreateFileW(path, 0, FileShareRead | FileShareWrite, 0, OpenExisting, 0, 0);
+        if (handle.IsInvalid)
+            return false;
+        var attributes = new HiddAttributes { Size = Marshal.SizeOf<HiddAttributes>() };
+        if (!HidD_GetAttributes(handle, ref attributes) || attributes.VendorId != 0x048D)
+            return false;
+        if (!HidD_GetPreparsedData(handle, out var preparsed))
+            return false;
+        try
+        {
+            return HidP_GetCaps(preparsed, out var caps) == HidpStatusSuccess && caps.FeatureReportByteLength == SpectrumProtocol.ReportLength;
+        }
+        finally
+        {
+            HidD_FreePreparsedData(preparsed);
+        }
+    }
+
+    private static List<string> InterfacePaths(Guid guid)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (CM_Get_Device_Interface_List_SizeW(out var length, ref guid, null, CmGetDeviceInterfaceListPresent) != 0 || length <= 1)
+                return [];
+            var buffer = new char[length];
+            var result = CM_Get_Device_Interface_ListW(ref guid, null, buffer, length, CmGetDeviceInterfaceListPresent);
+            if (result == CrBufferSmall)
+                continue;
+            if (result != 0)
+                return [];
+            return new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+        }
+        return [];
+    }
+
+    // ---- Native ----
+
+    private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000;
+    private const uint FileShareRead = 1, FileShareWrite = 2, OpenExisting = 3;
+    private const uint CmGetDeviceInterfaceListPresent = 0;
+    private const uint CrBufferSmall = 0x1A;
+    private const int HidpStatusSuccess = 0x00110000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HiddAttributes
+    {
+        public int Size;
+        public ushort VendorId;
+        public ushort ProductId;
+        public ushort VersionNumber;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HidpCaps
+    {
+        public ushort Usage;
+        public ushort UsagePage;
+        public ushort InputReportByteLength;
+        public ushort OutputReportByteLength;
+        public ushort FeatureReportByteLength;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 17)] public ushort[] Reserved;
+        public ushort NumberLinkCollectionNodes;
+        public ushort NumberInputButtonCaps;
+        public ushort NumberInputValueCaps;
+        public ushort NumberInputDataIndices;
+        public ushort NumberOutputButtonCaps;
+        public ushort NumberOutputValueCaps;
+        public ushort NumberOutputDataIndices;
+        public ushort NumberFeatureButtonCaps;
+        public ushort NumberFeatureValueCaps;
+        public ushort NumberFeatureDataIndices;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint creation, uint flags, nint template);
+
+    [DllImport("hid.dll")]
+    private static extern void HidD_GetHidGuid(out Guid guid);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_GetAttributes(SafeFileHandle device, ref HiddAttributes attributes);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_GetPreparsedData(SafeFileHandle device, out nint preparsed);
+
+    [DllImport("hid.dll")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_FreePreparsedData(nint preparsed);
+
+    [DllImport("hid.dll")]
+    private static extern int HidP_GetCaps(nint preparsed, out HidpCaps caps);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_SetFeature(SafeFileHandle device, byte[] buffer, int length);
+
+    [DllImport("hid.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    private static extern bool HidD_GetFeature(SafeFileHandle device, byte[] buffer, int length);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint CM_Get_Device_Interface_List_SizeW(out uint length, ref Guid interfaceClass, string? deviceId, uint flags);
+
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint CM_Get_Device_Interface_ListW(ref Guid interfaceClass, string? deviceId, [Out] char[] buffer, uint length, uint flags);
+}
+
+/// <summary>Saving a profile to the keyboard's own memory, backing a profile up and restoring it.</summary>
+internal static class KeyboardMemory
+{
+    public static string BackupFolder => Path.Combine(Program.AppFolder, "keyboard-backups");
+
+    public sealed record SaveResult(int Slot, int Effects, string Backup, IReadOnlyCollection<string> Unmatched);
+
+    public static SpectrumDevice OpenKeyboard() =>
+        SpectrumDevice.Open() ?? throw new SpectrumException("No Spectrum keyboard found");
+
+    /// <summary>The keyboard's current profile, or null if the keyboard cannot be reached.</summary>
+    public static int? CurrentSlot()
+    {
+        try
+        {
+            using var device = OpenKeyboard();
+            var slot = device.CurrentSlot();
+            return slot is >= SpectrumProtocol.FirstSlot and <= SpectrumProtocol.LastSlot ? slot : null;
+        }
+        catch (SpectrumException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes a profile's layout into a keyboard profile, after backing that profile up.</summary>
+    public static SaveResult Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout)
+    {
+        using var device = OpenKeyboard();
+        var unmatched = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var effects = KeyboardLayoutPlanner.Effects(profile, device.ReadKeyMap(), layout, unmatched);
+        SpectrumProtocol.SetEffectsRequest(slot, effects); // fails here, before anything is written, if it does not fit
+        var backup = Write(device, slot, effects);
+        Log.Write($"Saved '{profile.Name}' to keyboard profile {slot}: {effects.Count} effect(s); backup {backup}");
+        return new SaveResult(slot, effects.Count, backup, unmatched);
+    }
+
+    /// <summary>Writes a backup's effects into a keyboard profile, after backing that profile up too.</summary>
+    public static string Restore(KeyboardBackup source, int slot)
+    {
+        using var device = OpenKeyboard();
+        var backup = Write(device, slot, source.ToEffects());
+        Log.Write($"Restored keyboard profile {slot} from a backup of profile {source.Slot}; previous contents in {backup}");
+        return backup;
+    }
+
+    /// <summary>Saves a keyboard profile's effects to a file; returns its path.</summary>
+    public static string Backup(SpectrumDevice device, int slot, string? path = null)
+    {
+        var effects = device.ReadEffects(slot);
+        path ??= Path.Combine(BackupFolder, $"profile-{slot}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, KeyboardBackup.From(slot, effects).ToJson());
+        return path;
+    }
+
+    private static string Write(SpectrumDevice device, int slot, IReadOnlyList<SpectrumEffect> effects)
+    {
+        var backup = Backup(device, slot);
+        device.WriteEffects(slot, effects);
+        var stored = device.ReadEffects(slot);
+        if (stored.Count != effects.Count || !stored.Zip(effects).All(p => p.First.SameAs(p.Second)))
+            throw new SpectrumException($"Keyboard profile {slot} reads back differently from what was written. Its previous contents are in {backup}");
+        return backup;
+    }
+}

@@ -43,6 +43,8 @@ internal sealed class TrayContext : ApplicationContext
             new ToolStripMenuItem("Reload profiles", null, (_, _) => _reloadPending = true),
             new ToolStripMenuItem("Open profiles folder", null, (_, _) => OpenProfilesFolder()),
             new ToolStripMenuItem("Import LLT layout...", null, (_, _) => ImportLlt()),
+            new ToolStripMenuItem("Save to keyboard...", null, (_, _) => SaveToKeyboard()),
+            new ToolStripMenuItem("Restore keyboard profile...", null, (_, _) => KeyboardSaveForm.RestoreBackup(null)),
             _problems,
             _startup,
             new ToolStripSeparator(),
@@ -224,6 +226,17 @@ internal sealed class TrayContext : ApplicationContext
     {
         Directory.CreateDirectory(Program.ProfilesFolder);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Program.ProfilesFolder}\"") { UseShellExecute = true })?.Dispose();
+    }
+
+    private void SaveToKeyboard()
+    {
+        if (_active is null)
+        {
+            MessageBox.Show("No profile is showing. Open the editor to save a profile to the keyboard.", "Save to keyboard",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        KeyboardSaveForm.SaveProfile(null, _active, WindowsKeyboardLayout.Auto);
     }
 
     private void ImportLlt()

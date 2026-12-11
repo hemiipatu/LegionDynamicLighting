@@ -32,7 +32,7 @@ SOFTWARE.
 
 ## Lenovo Legion Toolkit
 
-The Spectrum keyboard protocol (packet layouts, operation codes and how the keyboard is found) is taken from [LenovoLegionToolkit-Team/LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), licensed under the GNU General Public License v3.0. No code is copied; `src/core/spectrum.c` reimplements the protocol in C.
+The Spectrum keyboard protocol (packet layouts, operation codes and how the keyboard is found) is taken from [LenovoLegionToolkit-Team/LenovoLegionToolkit](https://github.com/LenovoLegionToolkit-Team/LenovoLegionToolkit), licensed under the GNU General Public License v3.0. No code is copied; `src/core/spectrum.c` reimplements the protocol in C, and `src/companion/Core/SpectrumProtocol.cs` reimplements the packets for reading and writing the keyboard's stored profiles in C#.
 
 Legion Lighting Profiles reads the Spectrum profile files LLT exports (a list of effects with colours and key codes, from [BartoszCichecki/LenovoLegionToolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit), GPL v3.0). No code is copied; `src/companion/Core/LltConverter.cs` reads the format.
 
