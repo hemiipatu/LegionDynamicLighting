@@ -38,6 +38,9 @@ public sealed class ProfileDocument
     /// <summary>Named key groups, in the order they are listed and saved.</summary>
     public List<NamedKeyGroup> Groups { get; } = [];
 
+    /// <summary>Effects drawn over the colours, in order (see LightingEffect).</summary>
+    public List<ProfileEffect> Effects { get; } = [];
+
     /// <summary>Groups or names the editor has no key for, kept unchanged.</summary>
     public List<ProfileKeyGroup> Kept { get; } = [];
 
@@ -227,6 +230,7 @@ public sealed class ProfileDocument
         }
         foreach (var key in doc.KeyColours.Where(kv => kv.Value == doc.Base).Select(kv => kv.Key).ToList())
             doc.KeyColours.Remove(key);
+        doc.Effects.AddRange((file.Effects ?? []).Select(e => e.Clone()));
         return doc;
     }
 
@@ -267,6 +271,7 @@ public sealed class ProfileDocument
             Brightness = Brightness,
             Base = Base.ToProfileText(),
             Keys = groups.Count == 0 ? null : groups,
+            Effects = Effects.Count == 0 ? null : Effects.Select(e => e.Clone()).ToList(),
         };
 
         // One accent when the three zones match (it also works on keyboards whose

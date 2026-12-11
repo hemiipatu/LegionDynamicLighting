@@ -122,6 +122,8 @@ internal sealed class KeyboardView : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        // Lets Ripple and Reactive be tried in the preview by typing on the keyboard.
+        _engine?.Press((ushort)e.KeyCode, _effectClock.Elapsed.TotalSeconds);
         if (e.KeyCode == Keys.Escape && _selection.Count > 0)
         {
             ClearSelection();
@@ -142,6 +144,110 @@ internal sealed class KeyboardView : Control
 
     /// <summary>Room around the drawing for the glow to fade out in, in key units.</summary>
     private const float Halo = 0.45f;
+
+    // ---- Effects preview ----
+
+    private EffectEngine? _engine;
+    private object[] _lampTargets = [];
+    private Dictionary<string, Rgb>? _shownKeys;
+    private Dictionary<LightingZone, Rgb>? _shownZones;
+    // 10 frames a second: a full repaint of the drawn keyboard is costly, and the real keyboard runs at its own rate.
+    private readonly System.Windows.Forms.Timer _effectTimer = new() { Interval = 100 };
+    private readonly System.Diagnostics.Stopwatch _effectClock = System.Diagnostics.Stopwatch.StartNew();
+
+    /// <summary>
+    /// Shows a profile's effects over its colours, animating while they move; null, or a
+    /// profile without effects, shows the profile's own colours.
+    /// </summary>
+    public void ShowEffects(LightingProfile? profile)
+    {
+        _effectTimer.Stop();
+        _engine = null;
+        _shownKeys = null;
+        _shownZones = null;
+        if (profile is { Effects.Count: > 0 })
+        {
+            var (layout, positions, targets) = PreviewLamps();
+            _engine = new EffectEngine(profile, layout, positions);
+            _lampTargets = targets;
+            if (_effectTimer.Tag is null)
+            {
+                _effectTimer.Tag = true;
+                _effectTimer.Tick += (_, _) => NextEffectFrame();
+            }
+            NextEffectFrame();
+            if (_engine.IsAnimated && SystemInformation.UIEffectsEnabled)
+                _effectTimer.Start();
+        }
+        Invalidate();
+    }
+
+    private void NextEffectFrame()
+    {
+        if (_engine is null)
+            return;
+        var frame = _engine.Frame(_effectClock.Elapsed.TotalSeconds);
+        var keys = new Dictionary<string, Rgb>(StringComparer.OrdinalIgnoreCase);
+        var zones = new Dictionary<LightingZone, Rgb>();
+        for (var i = 0; i < frame.Length; i++)
+        {
+            if (_lampTargets[i] is KeyCap cap)
+                keys[cap.Key!] = frame[i];
+            else if (_lampTargets[i] is LightingZone zone && !zones.ContainsKey(zone))
+                zones[zone] = frame[i];
+        }
+        _shownKeys = keys;
+        _shownZones = zones;
+        Invalidate();
+    }
+
+    private Rgb Shown(string key) => _shownKeys is not null && _shownKeys.TryGetValue(key, out var c) ? c : _document!.ColourOf(key);
+
+    private Rgb Shown(LightingZone zone) => _shownZones is not null && _shownZones.TryGetValue(zone, out var c) ? c : _document!.ColourOf(zone);
+
+    /// <summary>The drawn keys and zones as lamps, with centres in keyboard widths, for the effects engine.</summary>
+    private (ILampLayout Layout, (float X, float Y)[] Positions, object[] Targets) PreviewLamps()
+    {
+        var targets = new List<object>();
+        var centres = new List<(float X, float Y)>();
+        var byKey = new Dictionary<ushort, List<int>>();
+        var zoneLamps = new Dictionary<int, LightingZone>();
+        foreach (var cap in _layout.Keys.Where(k => k.Key is not null))
+        {
+            var b = cap.Bounds;
+            var i = targets.Count;
+            targets.Add(cap);
+            centres.Add((b.X + b.W / 2, b.Y + b.H / 2));
+            if (KeyNames.TryResolve(cap.Key!, out var target) && target.VirtualKeyChoices.Count > 0)
+            {
+                foreach (var vk in target.VirtualKeyChoices[0])
+                {
+                    if (!byKey.TryGetValue(vk, out var list))
+                        byKey[vk] = list = [];
+                    list.Add(i);
+                }
+            }
+        }
+        foreach (var (zone, part) in ZoneParts())
+        {
+            zoneLamps[targets.Count] = zone;
+            targets.Add(zone);
+            centres.Add((part.X + part.W / 2, part.Y + part.H / 2));
+        }
+        var left = centres.Min(c => c.X);
+        var top = centres.Min(c => c.Y);
+        var width = Math.Max(centres.Max(c => c.X) - left, 1e-3f);
+        var positions = centres.Select(c => ((c.X - left) / width, (c.Y - top) / width)).ToArray();
+        return (new PreviewLayout(targets.Count, byKey, zoneLamps), positions, [.. targets]);
+    }
+
+    private sealed class PreviewLayout(int count, Dictionary<ushort, List<int>> byKey, Dictionary<int, LightingZone> zones) : ILampLayout
+    {
+        public int LampCount => count;
+        public IReadOnlyList<int> IndicesForKey(ushort virtualKey) => byKey.TryGetValue(virtualKey, out var l) ? l : [];
+        public IReadOnlyList<int> AccentIndices => [.. zones.Keys];
+        public IReadOnlyDictionary<int, LightingZone> ZoneLamps => zones;
+    }
 
     /// <summary>The parts of each zone.</summary>
     private IEnumerable<(LightingZone Zone, KeyRect Part)> ZoneParts()
@@ -249,8 +355,8 @@ internal sealed class KeyboardView : Control
     {
         if (_document is not { } doc)
             return $"none|{Width}x{Height}";
-        return string.Join(",", ZoneParts().Select(p => doc.ColourOf(p.Zone).ToString()))
-            + "|" + string.Join(",", _layout.Keys.Where(k => k.Key is not null).Select(k => doc.ColourOf(k.Key!).ToString()))
+        return string.Join(",", ZoneParts().Select(p => Shown(p.Zone).ToString()))
+            + "|" + string.Join(",", _layout.Keys.Where(k => k.Key is not null).Select(k => Shown(k.Key!).ToString()))
             + $"|{doc.Brightness}|{Width}x{Height}|{_layout.Width}|{_layout.Keys.Count}|{_layout.Keys[0].Label}";
     }
 
@@ -294,7 +400,7 @@ internal sealed class KeyboardView : Control
         // Then the caps and their legends.
         foreach (var cap in _layout.Keys)
         {
-            var rgb = cap.Key is not null ? _document.ColourOf(cap.Key) : (Rgb?)null;
+            var rgb = cap.Key is not null ? Shown(cap.Key) : (Rgb?)null;
             using var path = KeyPath(cap, s);
             DrawCap(g, path, rgb, diffuser: false);
             if (cap.Label.Length > 0)
@@ -308,7 +414,7 @@ internal sealed class KeyboardView : Control
         foreach (var group in parts.GroupBy(z => z.Zone))
         {
             var zone = group.Key;
-            var rgb = _document.ColourOf(zone);
+            var rgb = Shown(zone);
             foreach (var (_, part) in group)
             {
                 var r = ToScreen(part, 0.02f);
@@ -364,12 +470,12 @@ internal sealed class KeyboardView : Control
             foreach (var (zone, part) in parts)
             {
                 var r = ToScreen(part, 0);
-                Light(zone == LightingZone.LightBar ? RectangleF.Inflate(r, s * 0.1f, s * 0.12f) : r, doc.ColourOf(zone), zone == LightingZone.LightBar ? 150 : 125);
+                Light(zone == LightingZone.LightBar ? RectangleF.Inflate(r, s * 0.1f, s * 0.12f) : r, Shown(zone), zone == LightingZone.LightBar ? 150 : 125);
             }
             foreach (var cap in _layout.Keys.Where(k => k.Key is not null))
             {
                 foreach (var part in cap.Parts)
-                    Light(ToScreen(part, KeyGap), doc.ColourOf(cap.Key!), 110);
+                    Light(ToScreen(part, KeyGap), Shown(cap.Key!), 110);
             }
         }
         Blur(_glow, Math.Max(1, (int)Math.Round(s * 0.2f / GlowScale)));
@@ -430,6 +536,7 @@ internal sealed class KeyboardView : Control
         {
             _glow?.Dispose();
             _scene?.Dispose();
+            _effectTimer.Dispose();
         }
         base.Dispose(disposing);
     }

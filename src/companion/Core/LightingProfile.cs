@@ -19,8 +19,12 @@ public sealed record LightingProfile(
     Rgb? Accent,
     IReadOnlyList<KeyGroup> Groups,
     string SourcePath,
-    IReadOnlyDictionary<LightingZone, Rgb>? Zones = null)
+    IReadOnlyDictionary<LightingZone, Rgb>? Zones = null,
+    IReadOnlyList<LightingEffect>? EffectList = null)
 {
+    /// <summary>Effects drawn over the fixed colours, in order.</summary>
+    public IReadOnlyList<LightingEffect> Effects => EffectList ?? [];
+
     /// <summary>The colour of a zone: its own, else the accent, else the base.</summary>
     public Rgb ZoneColour(LightingZone zone) =>
         Zones is not null && Zones.TryGetValue(zone, out var c) ? c : Accent ?? Base;
@@ -52,6 +56,7 @@ public sealed class ProfileFile
     [JsonPropertyName("vents")] public string? Vents { get; set; }
     [JsonPropertyName("logo")] public string? Logo { get; set; }
     [JsonPropertyName("keys")] public List<ProfileKeyGroup>? Keys { get; set; }
+    [JsonPropertyName("effects")] public List<ProfileEffect>? Effects { get; set; }
 
     public string? ZoneText(LightingZone zone) => zone switch
     {
@@ -155,6 +160,8 @@ public static class ProfileLoader
                 zones[zone] = ParseColour(text, LightingZones.FieldName(zone));
         }
 
+        var effects = (file.Effects ?? []).Select((e, i) => LightingEffect.FromFile(e, $"{where}: effects[{i}]", warnings)).ToList();
+
         var games = (file.Games ?? [])
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .Select(LightingProfile.NormaliseGame)
@@ -170,7 +177,8 @@ public static class ProfileLoader
             file.Accent is null ? null : ParseColour(file.Accent, "accent"),
             groups,
             path,
-            zones.Count == 0 ? null : zones);
+            zones.Count == 0 ? null : zones,
+            effects.Count == 0 ? null : effects);
     }
 
     /// <summary>
