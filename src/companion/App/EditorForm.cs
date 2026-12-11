@@ -42,6 +42,10 @@ internal sealed class EditorForm : Form
     private readonly FlatButton _newGroup = new("New group");
     private readonly ContextMenuStrip _groupMenu = new() { ShowImageMargin = false };
     private string? _shownGroups;
+    private readonly FlowLayoutPanel _effects = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, Margin = Padding.Empty };
+    private readonly FlatButton _addEffect = new("Add effect...");
+    private readonly ContextMenuStrip _effectMenu = new() { ShowImageMargin = false };
+    private string? _shownEffects;
     private readonly Swatch _paint = new(Color.White, 38);
     private readonly Swatch _base = new(Color.Black, 32);
     private readonly FlowLayoutPanel _used = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
@@ -185,8 +189,9 @@ internal sealed class EditorForm : Form
         left.Controls.Add(_theme);
 
         // Right: name and games, the keyboard, the colour tools, then save.
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(26, 18, 26, 14), RowCount = 6, ColumnCount = 1, BackColor = Theme.Window };
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(26, 18, 26, 14), RowCount = 7, ColumnCount = 1, BackColor = Theme.Window };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -230,6 +235,21 @@ internal sealed class EditorForm : Form
         groupRow.Controls.Add(_groups, 2, 0);
         groupRow.Controls.Add(_newGroup, 3, 0);
         right.Controls.Add(groupRow);
+
+        // Effects drawn over the colours, in order, with the same chips as the groups.
+        var effectRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 2, 0, 0), BackColor = Theme.Window };
+        effectRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        effectRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        effectRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        effectRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        var effectsLabel = Theme.Label("Effects");
+        effectsLabel.Margin = new Padding(0, 4, 8, 4);
+        _effects.BackColor = Theme.Window;
+        _addEffect.Margin = new Padding(8, 4, 0, 4);
+        effectRow.Controls.Add(effectsLabel, 0, 0);
+        effectRow.Controls.Add(_effects, 1, 0);
+        effectRow.Controls.Add(_addEffect, 2, 0);
+        right.Controls.Add(effectRow);
 
         _keyboard.Margin = new Padding(0, 8, 0, 12);
         right.Controls.Add(_keyboard);
@@ -356,6 +376,9 @@ internal sealed class EditorForm : Form
         };
         _tips.SetToolTip(_mode, "Paint: click or drag to colour keys. Select: click or drag to pick keys, then choose a colour or make a group. Ctrl+click or Ctrl+drag selects in either mode.");
         _newGroup.Click += (_, _) => NewGroup();
+        _addEffect.Click += (_, _) => AddEffect();
+        _tips.SetToolTip(_addEffect, "Add a gradient, wave, ripple or other effect over the colours");
+        _effectMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColours());
         _tips.SetToolTip(_newGroup, "Make a named group of the selected keys (Ctrl+G)");
         _groupMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColours());
         _keyboard.HoverChanged += text => { _hint = text; UpdateStatus(); };
@@ -609,8 +632,10 @@ internal sealed class EditorForm : Form
         }
         _loading = false;
         _shownGroups = null;
+        _shownEffects = null;
         RefreshUsed();
         RefreshGroups();
+        RefreshEffects();
         UpdateStatus();
         _list.Invalidate();
         Preview();
@@ -637,6 +662,7 @@ internal sealed class EditorForm : Form
         _list.Invalidate();
         RefreshUsed();
         RefreshGroups();
+        RefreshEffects();
         UpdateStatus();
         Preview();
     }
@@ -719,6 +745,143 @@ internal sealed class EditorForm : Form
     }
 
     // ---- Key groups ----
+
+    // ---- Effects ----
+
+    private void RefreshEffects()
+    {
+        _addEffect.Enabled = _doc is not null;
+        var effects = _doc?.Effects ?? [];
+        var signature = string.Join("|", effects.Select(e => System.Text.Json.JsonSerializer.Serialize(new ProfileFile { Effects = [e] }, ProfileLoader.JsonOptions)))
+            + $"|{Theme.Current.IsDark}";
+        if (signature != _shownEffects)
+        {
+            _shownEffects = signature;
+            _effects.SuspendLayout();
+            foreach (Control c in _effects.Controls)
+                c.Dispose();
+            _effects.Controls.Clear();
+            for (var i = 0; i < effects.Count; i++)
+            {
+                var effect = effects[i];
+                var chip = new EffectChip(effect, Covers(effect), LogicalToDeviceUnits(36)) { Margin = Scaled(new Padding(0, 2, 6, 2)) };
+                chip.Click += (_, _) => EditEffect(effect);
+                chip.MouseUp += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Right)
+                        ShowEffectMenu(chip, effect, e.Location);
+                };
+                _tips.SetToolTip(chip, "Click to change; right-click to move or delete. Later effects draw over earlier ones.");
+                _effects.Controls.Add(chip);
+            }
+            if (effects.Count == 0)
+            {
+                var none = Theme.Label("None: the keys show their own colours", muted: true);
+                none.Margin = Scaled(none.Margin);
+                none.MinimumSize = new Size(0, LogicalToDeviceUnits(40));
+                _effects.Controls.Add(none);
+            }
+            _effects.ResumeLayout();
+        }
+
+        LightingProfile? profile = null;
+        if (_doc is { Effects.Count: > 0 })
+        {
+            try
+            {
+                profile = _doc.ToLightingProfile(_current?.Path ?? "new profile.json");
+            }
+            catch (ProfileException)
+            {
+            }
+        }
+        _keyboard.ShowEffects(profile);
+    }
+
+    private string Covers(ProfileEffect e)
+    {
+        var keys = e.Keys?.Count ?? 0;
+        var zones = e.Zones?.Count ?? 0;
+        if (keys == 0 && zones == 0)
+            return "whole keyboard";
+        if (keys > 0 && _doc?.Groups.FirstOrDefault(g => g.Keys.Count == keys && g.Keys.All(k => e.Keys!.Contains(k, StringComparer.OrdinalIgnoreCase))) is { } group && zones == 0)
+            return group.Name;
+        return keys == 0 ? "light bar, vents and logo" : (keys == 1 ? "1 key" : $"{keys} keys") + (zones > 0 ? " and zones" : "");
+    }
+
+    /// <summary>The choices for what an effect covers; index is the one matching the effect's own keys.</summary>
+    private (List<EffectForm.Coverage> Choices, int Index) Coverages(ProfileEffect? effect)
+    {
+        var zoneNames = LightingZones.All.Select(LightingZones.FieldName).ToList();
+        var choices = new List<EffectForm.Coverage> { new("Whole keyboard", null, null) };
+        var selection = _keyboard.Selection.ToList();
+        if (selection.Count > 0)
+            choices.Add(new($"Selected keys ({selection.Count})", selection, null));
+        foreach (var g in _doc?.Groups ?? [])
+            choices.Add(new($"Group: {g.Name} ({g.Keys.Count})", [.. g.Keys], null));
+        choices.Add(new("Light bar, vents and logo", null, zoneNames));
+        var index = 0;
+        if (effect is { } e && ((e.Keys?.Count ?? 0) + (e.Zones?.Count ?? 0)) > 0)
+        {
+            index = choices.FindIndex(c =>
+                (c.Keys ?? []).Order(StringComparer.OrdinalIgnoreCase).SequenceEqual((e.Keys ?? []).Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase) &&
+                (c.Zones ?? []).Order().SequenceEqual((e.Zones ?? []).Order(), StringComparer.OrdinalIgnoreCase));
+            if (index < 0)
+            {
+                choices.Add(new($"Its own keys ({(e.Keys?.Count ?? 0) + (e.Zones?.Count ?? 0)})", e.Keys, e.Zones));
+                index = choices.Count - 1;
+            }
+        }
+        else if (selection.Count > 0 && effect is null)
+        {
+            index = 1; // a new effect with keys selected starts on them
+        }
+        return (choices, index);
+    }
+
+    private void AddEffect()
+    {
+        if (_doc is null)
+            return;
+        var (choices, index) = Coverages(null);
+        using var form = new EffectForm(new ProfileEffect { Type = "wave" }, choices, index, "Add effect");
+        if (form.ShowDialog(this) == DialogResult.OK)
+            Edit(d => d.Effects.Add(form.Result));
+    }
+
+    private void EditEffect(ProfileEffect effect)
+    {
+        if (_doc is null)
+            return;
+        var (choices, index) = Coverages(effect);
+        using var form = new EffectForm(effect, choices, index, "Change effect");
+        if (form.ShowDialog(this) != DialogResult.OK)
+            return;
+        Edit(d =>
+        {
+            var at = d.Effects.IndexOf(effect);
+            if (at >= 0)
+                d.Effects[at] = form.Result;
+        });
+    }
+
+    private void ShowEffectMenu(Control chip, ProfileEffect effect, Point at)
+    {
+        if (_doc is null)
+            return;
+        var i = _doc.Effects.IndexOf(effect);
+        _effectMenu.Items.Clear();
+        _effectMenu.BackColor = Theme.Raised;
+        _effectMenu.ForeColor = Theme.Text;
+        _effectMenu.Items.Add("Change...", null, (_, _) => EditEffect(effect));
+        var earlier = _effectMenu.Items.Add("Move earlier (drawn under)", null, (_, _) => Edit(d => { d.Effects.RemoveAt(i); d.Effects.Insert(i - 1, effect); }));
+        earlier.Enabled = i > 0;
+        var later = _effectMenu.Items.Add("Move later (drawn over)", null, (_, _) => Edit(d => { d.Effects.RemoveAt(i); d.Effects.Insert(i + 1, effect); }));
+        later.Enabled = i >= 0 && i < _doc.Effects.Count - 1;
+        _effectMenu.Items.Add(new ToolStripSeparator());
+        _effectMenu.Items.Add("Delete effect", null, (_, _) => Edit(d => d.Effects.Remove(effect)));
+        _effectMenu.Show(chip, at);
+    }
 
     private void RefreshGroups()
     {
@@ -1033,6 +1196,7 @@ internal sealed class EditorForm : Form
             _tips.Dispose();
             _baseMenu.Dispose();
             _groupMenu.Dispose();
+            _effectMenu.Dispose();
         }
         base.Dispose(disposing);
     }

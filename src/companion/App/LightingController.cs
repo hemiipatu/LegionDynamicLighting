@@ -26,6 +26,7 @@ internal sealed class LightingController : IDisposable
         public LampArray? Lamps { get; set; }
         public WindowsLampLayout? Layout { get; set; }
         public string? LastUnmatched { get; set; }
+        public EffectEngine? Engine { get; set; }
         public TypedEventHandler<LampArray, object>? AvailabilityHandler { get; set; }
     }
 
@@ -36,7 +37,93 @@ internal sealed class LightingController : IDisposable
     private LightingProfile? _profile;
     private int _generation;
 
-    public LightingController(SynchronizationContext ui) => _ui = ui;
+    // Animated effects: frames on a timer, only while something animates and the session is unlocked.
+    private readonly System.Windows.Forms.Timer _frames = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private KeyHook? _keyHook;
+    private bool _locked;
+
+    public LightingController(SynchronizationContext ui)
+    {
+        _ui = ui;
+        _frames.Tick += (_, _) => SendFrames();
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+    }
+
+    private double Now => _clock.Elapsed.TotalSeconds;
+
+    private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        _locked = e.Reason is Microsoft.Win32.SessionSwitchReason.SessionLock or Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect
+            or Microsoft.Win32.SessionSwitchReason.RemoteDisconnect;
+        _ui.Post(_ => UpdateAnimation(), null);
+    }
+
+    /// <summary>Starts or stops the frame timer and the key hook to match what is showing.</summary>
+    private void UpdateAnimation()
+    {
+        var engines = _devices.Values.Select(d => d.Engine).OfType<EffectEngine>().ToList();
+        var animate = !_locked && engines.Any(e => e.IsAnimated);
+        if (animate)
+        {
+            // About 30 frames a second, 15 on battery; the driver sends the keyboard at most one per update interval.
+            _frames.Interval = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline ? 66 : 33;
+            _frames.Start();
+        }
+        else
+        {
+            _frames.Stop();
+        }
+        var hook = animate && engines.Any(e => e.UsesKeyPresses);
+        if (hook && _keyHook is null)
+        {
+            _keyHook = new KeyHook(vk =>
+            {
+                var now = Now;
+                foreach (var engine in _devices.Values.Select(d => d.Engine).OfType<EffectEngine>())
+                    engine.Press(vk, now);
+            });
+        }
+        else if (!hook && _keyHook is not null)
+        {
+            _keyHook.Dispose();
+            _keyHook = null;
+        }
+    }
+
+    private void SendFrames()
+    {
+        var now = Now;
+        foreach (var device in _devices.Values)
+        {
+            if (device is not { Engine.IsAnimated: true, Lamps: { } lamps })
+                continue;
+            if (BackgroundControlSupported && !lamps.IsAvailable)
+                continue;
+            try
+            {
+                Send(lamps, device.Engine.Frame(now));
+            }
+            catch (Exception e)
+            {
+                Log.Write($"Could not set the lamps: {e.Message}");
+                device.Engine = null;
+                UpdateAnimation();
+            }
+        }
+    }
+
+    private static void Send(LampArray lamps, Rgb[] frame)
+    {
+        var colours = new WinColor[frame.Length];
+        var indices = new int[frame.Length];
+        for (var i = 0; i < frame.Length; i++)
+        {
+            colours[i] = new WinColor { A = 255, R = frame[i].R, G = frame[i].G, B = frame[i].B };
+            indices[i] = i;
+        }
+        lamps.SetColorsForIndices(colours, indices);
+    }
 
     /// <summary>Raised on the UI thread when devices or their state change.</summary>
     public event Action? Changed;
@@ -149,6 +236,7 @@ internal sealed class LightingController : IDisposable
         device.Lamps = null;
         device.Layout = null;
         device.LastUnmatched = null;
+        device.Engine = null;
         if (lamps is null)
             return;
         try
@@ -182,24 +270,25 @@ internal sealed class LightingController : IDisposable
         try
         {
             var unmatched = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            var frame = FramePlanner.Plan(profile, device.Layout, unmatched);
-            var colours = frame.Select(c => new WinColor { A = 255, R = c.R, G = c.G, B = c.B }).ToArray();
-            var indices = Enumerable.Range(0, frame.Length).ToArray();
-
+            var engine = new EffectEngine(profile, device.Layout, device.Layout.Positions, unmatched);
+            device.Engine = engine;
+            var frame = engine.Frame(Now);
             device.Lamps.BrightnessLevel = profile.Brightness ?? 1.0;
-            device.Lamps.SetColorsForIndices(colours, indices);
+            Send(device.Lamps, frame);
 
             device.LastUnmatched = unmatched.Count == 0 ? null : $"{profile.Name}: {string.Join(", ", unmatched)}";
             var waiting = BackgroundControlSupported && !device.Lamps.IsAvailable
                 ? $"; Windows has not given this app control yet (foreground: {Foreground.ProcessName()})"
                 : "";
             Log.Write($"Showing '{profile.Name}' on {frame.Length} lamps" +
+                      (profile.Effects.Count == 0 ? "" : $", {profile.Effects.Count} effect(s)") +
                       (unmatched.Count == 0 ? "" : $"; no lamp for {string.Join(", ", unmatched)}") + waiting);
         }
         catch (Exception e)
         {
             Log.Write($"Could not set the lamps: {e.Message}");
         }
+        UpdateAnimation();
         Changed?.Invoke();
     }
 
@@ -208,6 +297,7 @@ internal sealed class LightingController : IDisposable
     {
         foreach (var device in _devices.Values)
             Detach(device);
+        UpdateAnimation();
         Log.Write("No profile to show; released the keyboard");
     }
 
@@ -229,6 +319,10 @@ internal sealed class LightingController : IDisposable
         if (_watcher is { Status: DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted })
             _watcher.Stop();
         _watcher = null;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _frames.Dispose();
+        _keyHook?.Dispose();
+        _keyHook = null;
         foreach (var device in _devices.Values)
             Detach(device);
         _devices.Clear();
@@ -245,6 +339,21 @@ internal sealed class LightingController : IDisposable
         public IReadOnlyList<int> AccentIndices => _accent ??= lamps.GetIndicesForPurposes(LampPurposes.Accent);
 
         public IReadOnlyDictionary<int, LightingZone> ZoneLamps => _zones ??= FindZones();
+
+        /// <summary>Lamp centres in keyboard widths from the top left, for effects.</summary>
+        public IReadOnlyList<(float X, float Y)> Positions => _positions ??= FindPositions();
+
+        private (float X, float Y)[]? _positions;
+
+        private (float X, float Y)[] FindPositions()
+        {
+            var points = Enumerable.Range(0, LampCount).Select(i => lamps.GetLampInfo(i).Position).ToList();
+            if (points.Count == 0)
+                return [];
+            float left = points.Min(p => p.X), top = points.Min(p => p.Y);
+            var width = Math.Max(points.Max(p => p.X) - left, 1e-6f);
+            return points.Select(p => ((p.X - left) / width, (p.Y - top) / width)).ToArray();
+        }
 
         private Dictionary<int, LightingZone>? _zones;
 
