@@ -73,6 +73,8 @@ public sealed class ProfileFile
 
 public sealed class ProfileKeyGroup
 {
+    /// <summary>A name the editor shows for the group, such as "Movement". The lighting ignores it.</summary>
+    [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("colour")] public string? Colour { get; set; }
     [JsonPropertyName("keys")] public List<string>? Keys { get; set; }
 }

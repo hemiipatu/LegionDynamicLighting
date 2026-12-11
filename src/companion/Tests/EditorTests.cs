@@ -187,6 +187,131 @@ public class ProfileDocumentTests
     }
 }
 
+public class KeyGroupTests
+{
+    private static ProfileFile Parse(string json) => JsonSerializer.Deserialize<ProfileFile>(json, ProfileLoader.JsonOptions)!;
+
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 255, 0), Blue = new(0, 0, 255);
+
+    [Fact]
+    public void LoadsAndSavesNamedGroups()
+    {
+        var doc = ProfileDocument.FromFile(Parse("""
+            { "base": "#000000", "keys": [
+              { "name": "Movement", "colour": "#FF0000", "keys": ["W", "A", "S", "D"] },
+              { "colour": "#0000FF", "keys": ["Esc"] } ] }
+            """), "x");
+        var group = Assert.Single(doc.Groups);
+        Assert.Equal("Movement", group.Name);
+        Assert.Equal(["W", "A", "S", "D"], group.Keys);
+        Assert.Equal(Red, doc.ColourOf("a"));
+        Assert.Equal(Blue, doc.ColourOf("Escape"));
+        Assert.DoesNotContain("W", doc.KeyColours.Keys);
+
+        var file = doc.ToFile(KeyboardLayout.Uk.Keys.Select(k => k.Key).OfType<string>());
+        Assert.Collection(file.Keys!,
+            g => { Assert.Equal("Movement", g.Name); Assert.Equal("#FF0000", g.Colour); Assert.Equal(["W", "A", "S", "D"], g.Keys); },
+            g => { Assert.Null(g.Name); Assert.Equal(["Escape"], g.Keys); });
+        Assert.Contains("\"name\": \"Movement\"", doc.ToJson());
+    }
+
+    [Fact]
+    public void LaterGroupsTakeKeysFromEarlierOnes()
+    {
+        var doc = ProfileDocument.FromFile(Parse("""
+            { "keys": [
+              { "name": "One", "colour": "#FF0000", "keys": ["W", "A"] },
+              { "name": "Two", "colour": "#00FF00", "keys": ["A", "S"] },
+              { "colour": "#0000FF", "keys": ["S"] } ] }
+            """), "x");
+        Assert.Equal(["W"], doc.Groups[0].Keys);
+        Assert.Equal(["A"], doc.Groups[1].Keys);
+        Assert.Equal(Green, doc.ColourOf("A"));
+        Assert.Equal(Blue, doc.ColourOf("S"));
+        Assert.Null(doc.GroupOf("S"));
+    }
+
+    [Fact]
+    public void UnknownNamesInANamedGroupAreKept()
+    {
+        var doc = ProfileDocument.FromFile(Parse("""
+            { "keys": [ { "name": "Odd", "colour": "#FF0000", "keys": ["W", "Lamp:120", "Nonsense"] } ] }
+            """), "x");
+        Assert.Equal(["W"], Assert.Single(doc.Groups).Keys);
+        Assert.Equal(["Lamp:120", "Nonsense"], Assert.Single(doc.Kept).Keys);
+    }
+
+    [Fact]
+    public void PaintingAGroupedKeyTakesItOutOfTheGroup()
+    {
+        var doc = new ProfileDocument();
+        var group = doc.CreateGroup("Movement", ["W", "A", "S", "D"]);
+        group.Colour = Red;
+        doc.Paint("W", Red);
+        Assert.Contains("W", group.Keys);
+        doc.Paint("W", Blue);
+        Assert.DoesNotContain("W", group.Keys);
+        Assert.Equal(Blue, doc.ColourOf("W"));
+        Assert.Equal(Red, doc.ColourOf("A"));
+    }
+
+    [Fact]
+    public void CreatingAGroupKeepsTheMostCommonColourAndMovesKeys()
+    {
+        var doc = new ProfileDocument();
+        doc.Paint("W", Red);
+        doc.Paint("A", Red);
+        doc.Paint("S", Blue);
+        var first = doc.CreateGroup("First", ["W", "A", "S"]);
+        Assert.Equal(Red, first.Colour);
+        Assert.Empty(doc.KeyColours);
+        Assert.Equal(Red, doc.ColourOf("S"));
+
+        var second = doc.CreateGroup(doc.UniqueGroupName("First"), ["S", "D"]);
+        Assert.Equal("First 2", second.Name);
+        Assert.Equal(["W", "A"], first.Keys);
+        Assert.Equal(["S", "D"], second.Keys);
+    }
+
+    [Fact]
+    public void RemovingOrDeletingKeepsTheColour()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var group = doc.CreateGroup("G", ["W", "A", "S"]);
+        group.Colour = Red;
+        doc.RemoveFromGroup(group, ["W"]);
+        Assert.Equal(Red, doc.ColourOf("W"));
+        Assert.Null(doc.GroupOf("W"));
+        doc.DeleteGroup(group);
+        Assert.Empty(doc.Groups);
+        Assert.Equal(Red, doc.ColourOf("A"));
+        Assert.Equal(Red, doc.KeyColours["S"]);
+    }
+
+    [Fact]
+    public void NamedGroupsLightTheKeyboardLikeAnyOther()
+    {
+        var doc = new ProfileDocument { Name = "G", Games = ["g.exe"] };
+        var group = doc.CreateGroup("Movement", ["W", "A"]);
+        group.Colour = Red;
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "g.json");
+            File.WriteAllText(path, doc.ToJson());
+            var warnings = new List<string>();
+            var loaded = ProfileLoader.Load(path, warnings);
+            Assert.Empty(warnings);
+            Assert.Equal(Red, Assert.Single(loaded.Groups).Colour);
+            Assert.Equal(doc.ToJson(), ProfileDocument.Load(path).ToJson());
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+}
+
 public class ZoneAndOffTests
 {
     private static ProfileFile Parse(string json) => JsonSerializer.Deserialize<ProfileFile>(json, ProfileLoader.JsonOptions)!;

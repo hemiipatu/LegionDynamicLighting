@@ -37,6 +37,11 @@ internal sealed class EditorForm : Form
     private readonly Label _brightnessValue = Theme.Label("", muted: true);
     private readonly Segmented _layout = new("UK", "US");
     private readonly Segmented _theme = new("System", "Light", "Dark");
+    private readonly Segmented _mode = new("Paint", "Select");
+    private readonly FlowLayoutPanel _groups = new() { Dock = DockStyle.Fill, WrapContents = false, AutoScroll = true, Margin = Padding.Empty };
+    private readonly FlatButton _newGroup = new("New group");
+    private readonly ContextMenuStrip _groupMenu = new() { ShowImageMargin = false };
+    private string? _shownGroups;
     private readonly Swatch _paint = new(Color.White, 38);
     private readonly Swatch _base = new(Color.Black, 32);
     private readonly FlowLayoutPanel _used = new() { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
@@ -180,8 +185,9 @@ internal sealed class EditorForm : Form
         left.Controls.Add(_theme);
 
         // Right: name and games, the keyboard, the colour tools, then save.
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(26, 18, 26, 14), RowCount = 5, ColumnCount = 1, BackColor = Theme.Window };
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(26, 18, 26, 14), RowCount = 6, ColumnCount = 1, BackColor = Theme.Window };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -207,7 +213,25 @@ internal sealed class EditorForm : Form
         _gamesHint.Margin = new Padding(12, 4, 0, 4);
         right.Controls.Add(games);
 
-        _keyboard.Margin = new Padding(0, 10, 0, 12);
+        // Paint or select, then the profile's key groups, above the keyboard they act on.
+        var groupRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 6, 0, 0), BackColor = Theme.Window };
+        groupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        groupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        groupRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        groupRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        groupRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        _mode.Margin = new Padding(0, 4, 0, 4);
+        var groupsLabel = Theme.Label("Groups");
+        groupsLabel.Margin = new Padding(20, 4, 8, 4);
+        _groups.BackColor = Theme.Window;
+        _newGroup.Margin = new Padding(8, 4, 0, 4);
+        groupRow.Controls.Add(_mode, 0, 0);
+        groupRow.Controls.Add(groupsLabel, 1, 0);
+        groupRow.Controls.Add(_groups, 2, 0);
+        groupRow.Controls.Add(_newGroup, 3, 0);
+        right.Controls.Add(groupRow);
+
+        _keyboard.Margin = new Padding(0, 8, 0, 12);
         right.Controls.Add(_keyboard);
 
         // The colour tools sit on a panel under the keyboard, next to where you paint.
@@ -221,7 +245,7 @@ internal sealed class EditorForm : Form
         foreach (var c in Palette)
         {
             var s = new Swatch(ToColor(c), 30) { Margin = new Padding(1, 5, 1, 5) };
-            s.Click += (_, _) => SetPaint(c);
+            s.Click += (_, _) => ChooseColour(c);
             _tips.SetToolTip(s, c.IsOff ? "Off: paint keys or zones with this to turn their lights off" : c.ToString());
             _paletteSwatches.Add(s);
             paletteBox.Controls.Add(s);
@@ -307,7 +331,7 @@ internal sealed class EditorForm : Form
         _layout.SelectedIndexChanged += (_, _) => _keyboard.KeyboardLayout = _layout.SelectedIndex == 1 ? KeyboardLayout.Us : KeyboardLayout.Uk;
         _tips.SetToolTip(_layout, "UK (ISO) or US (ANSI): the Windows keyboard layout, which decides the punctuation keys' names");
 
-        _paint.Click += (_, _) => { if (PickColour(FromColor(_paint.Colour)) is { } c) SetPaint(c); };
+        _paint.Click += (_, _) => { if (PickColour(FromColor(_paint.Colour)) is { } c) ChooseColour(c); };
         _baseMenu.BackColor = Theme.Raised;
         _baseMenu.ForeColor = Theme.Text;
         _baseMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColours());
@@ -324,6 +348,16 @@ internal sealed class EditorForm : Form
 
         _keyboard.Changed += () => Edit(_ => { });
         _keyboard.ColourPicked += SetPaint;
+        _keyboard.SelectionChanged += () => { RefreshGroups(); UpdateStatus(); };
+        _mode.SelectedIndexChanged += (_, _) =>
+        {
+            _keyboard.SelectMode = _mode.SelectedIndex == 1;
+            UpdateStatus();
+        };
+        _tips.SetToolTip(_mode, "Paint: click or drag to colour keys. Select: click or drag to pick keys, then choose a colour or make a group. Ctrl+click or Ctrl+drag selects in either mode.");
+        _newGroup.Click += (_, _) => NewGroup();
+        _tips.SetToolTip(_newGroup, "Make a named group of the selected keys (Ctrl+G)");
+        _groupMenu.Renderer = new ToolStripProfessionalRenderer(new MenuColours());
         _keyboard.HoverChanged += text => { _hint = text; UpdateStatus(); };
 
         _showOnKeyboard.CheckedChanged += (_, _) => Preview();
@@ -335,6 +369,11 @@ internal sealed class EditorForm : Form
             if (e.Control && e.KeyCode == Keys.S)
             {
                 Save();
+                e.SuppressKeyPress = true;
+            }
+            else if (e.Control && e.KeyCode == Keys.G)
+            {
+                NewGroup();
                 e.SuppressKeyPress = true;
             }
         };
@@ -569,7 +608,9 @@ internal sealed class EditorForm : Form
             _base.Colour = ToColor(doc.Base);
         }
         _loading = false;
+        _shownGroups = null;
         RefreshUsed();
+        RefreshGroups();
         UpdateStatus();
         _list.Invalidate();
         Preview();
@@ -595,6 +636,7 @@ internal sealed class EditorForm : Form
         _keyboard.Invalidate();
         _list.Invalidate();
         RefreshUsed();
+        RefreshGroups();
         UpdateStatus();
         Preview();
     }
@@ -605,7 +647,37 @@ internal sealed class EditorForm : Form
             return;
         if (MessageBox.Show(this, "Set every key, the light bar, vents and logo back to the base colour?", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
-            Edit(d => { d.KeyColours.Clear(); d.Zones.Clear(); });
+            Edit(d =>
+            {
+                d.KeyColours.Clear();
+                d.Zones.Clear();
+                foreach (var g in d.Groups)
+                    g.Colour = d.Base; // groups stay, at the base colour
+            });
+    }
+
+    /// <summary>
+    /// A colour chosen from the palette or the paint swatch: it becomes the paint colour
+    /// and, with keys selected, colours them. Whole groups in the selection change their
+    /// own colour and keep their keys.
+    /// </summary>
+    private void ChooseColour(Rgb colour)
+    {
+        SetPaint(colour);
+        var selected = _keyboard.Selection.ToList();
+        if (_doc is null || selected.Count == 0)
+            return;
+        Edit(d =>
+        {
+            var set = selected.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var g in d.Groups.Where(g => g.Keys.Count > 0 && g.Keys.All(set.Contains)))
+            {
+                g.Colour = colour;
+                set.ExceptWith(g.Keys);
+            }
+            foreach (var key in set)
+                d.Paint(key, colour);
+        });
     }
 
     private void SetPaint(Rgb colour)
@@ -633,7 +705,7 @@ internal sealed class EditorForm : Form
             var s = new Swatch(ToColor(colour), LogicalToDeviceUnits(30)) { Selected = ToColor(colour).ToArgb() == _paint.Colour.ToArgb(), Margin = new Padding(1, 5, 1, 5) };
             s.Margin = Scaled(s.Margin);
             _tips.SetToolTip(s, colour.ToProfileText());
-            s.Click += (_, _) => SetPaint(colour);
+            s.Click += (_, _) => ChooseColour(colour);
             _used.Controls.Add(s);
         }
         if (_used.Controls.Count == 0)
@@ -644,6 +716,95 @@ internal sealed class EditorForm : Form
             _used.Controls.Add(none);
         }
         _used.ResumeLayout();
+    }
+
+    // ---- Key groups ----
+
+    private void RefreshGroups()
+    {
+        var selection = _keyboard.Selection.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _newGroup.Enabled = _doc is not null && selection.Count > 0;
+        var groups = _doc?.Groups ?? [];
+        var signature = string.Join("|", groups.Select(g => $"{g.Name}/{g.Colour}/{g.Keys.Count}")) + $"|{Theme.Current.IsDark}";
+        if (signature != _shownGroups)
+        {
+            _shownGroups = signature;
+            _groups.SuspendLayout();
+            foreach (Control c in _groups.Controls)
+                c.Dispose();
+            _groups.Controls.Clear();
+            foreach (var group in groups)
+            {
+                // Added after the form scaled, so sized in screen pixels here.
+                var chip = new GroupChip(group, LogicalToDeviceUnits(36)) { Margin = Scaled(new Padding(0, 2, 6, 2)) };
+                chip.Click += (_, _) => SelectGroup(group);
+                chip.DoubleClick += (_, _) => RenameGroup(group);
+                chip.MouseUp += (_, e) =>
+                {
+                    if (e.Button == MouseButtons.Right)
+                        ShowGroupMenu(chip, group, e.Location);
+                };
+                _tips.SetToolTip(chip, $"{group.Name}: {string.Join(", ", group.Keys)}. Click to select its keys; right-click for more.");
+                _groups.Controls.Add(chip);
+            }
+            if (groups.Count == 0)
+            {
+                var none = Theme.Label("Select keys, then New group", muted: true);
+                none.Margin = Scaled(none.Margin);
+                none.MinimumSize = new Size(0, LogicalToDeviceUnits(40));
+                _groups.Controls.Add(none);
+            }
+            _groups.ResumeLayout();
+        }
+        foreach (var chip in _groups.Controls.OfType<GroupChip>())
+            chip.Selected = chip.Group.Keys.Count > 0 && chip.Group.Keys.Count == selection.Count && chip.Group.Keys.All(selection.Contains);
+    }
+
+    private void SelectGroup(NamedKeyGroup group)
+    {
+        _keyboard.Select(group.Keys);
+        _keyboard.Focus();
+    }
+
+    private void NewGroup()
+    {
+        if (_doc is null || _keyboard.Selection.Count == 0)
+            return;
+        var keys = _keyboard.Selection.ToList();
+        if (Prompt.Ask(this, "New group", $"Name for the group of {keys.Count} key(s)", _doc.UniqueGroupName("Group")) is not { } name)
+            return;
+        Edit(d => d.CreateGroup(d.UniqueGroupName(name), keys));
+    }
+
+    private void RenameGroup(NamedKeyGroup group)
+    {
+        if (Prompt.Ask(this, "Rename group", "Group name", group.Name) is not { } name || name == group.Name)
+            return;
+        Edit(d => group.Name = d.UniqueGroupName(name));
+    }
+
+    private void ShowGroupMenu(Control chip, NamedKeyGroup group, Point at)
+    {
+        var selected = _keyboard.Selection.ToList();
+        _groupMenu.Items.Clear();
+        _groupMenu.BackColor = Theme.Raised;
+        _groupMenu.ForeColor = Theme.Text;
+        _groupMenu.Items.Add("Select its keys", null, (_, _) => SelectGroup(group));
+        _groupMenu.Items.Add("Rename...", null, (_, _) => RenameGroup(group));
+        _groupMenu.Items.Add("Use the paint colour", null, (_, _) => Edit(_ => group.Colour = FromColor(_paint.Colour)));
+        _groupMenu.Items.Add("Choose a colour...", null, (_, _) =>
+        {
+            if (PickColour(group.Colour) is { } c)
+                Edit(_ => group.Colour = c);
+        });
+        _groupMenu.Items.Add(new ToolStripSeparator());
+        var add = _groupMenu.Items.Add($"Add the selected keys ({selected.Count(k => !group.Contains(k))})", null, (_, _) => Edit(d => d.AddToGroup(group, selected)));
+        add.Enabled = selected.Any(k => !group.Contains(k));
+        var remove = _groupMenu.Items.Add($"Remove the selected keys ({selected.Count(group.Contains)})", null, (_, _) => Edit(d => d.RemoveFromGroup(group, selected)));
+        remove.Enabled = selected.Any(group.Contains);
+        _groupMenu.Items.Add(new ToolStripSeparator());
+        _groupMenu.Items.Add("Delete group (keys keep their colour)", null, (_, _) => Edit(d => d.DeleteGroup(group)));
+        _groupMenu.Show(chip, at);
     }
 
     private Padding Scaled(Padding p) =>
@@ -830,9 +991,11 @@ internal sealed class EditorForm : Form
         }
         var where = _current?.Path is { } p ? Path.GetFileName(p) : "not saved yet";
         var kept = _doc.Kept.Count > 0 ? $" Also lights {_doc.Kept.Sum(g => g.Keys?.Count ?? 0)} lamp or key name(s) not shown here." : "";
-        _status.Text = _hint is not null
-            ? _hint
-            : $"{where}{(_dirty ? ", not saved" : "")}. Click or drag to paint. Right-click resets to the base colour; Alt+click picks up a colour.{kept}";
+        var selected = _keyboard.Selection.Count;
+        _status.Text = _hint is not null ? _hint
+            : selected > 0 ? $"{selected} key(s) selected: pick a colour, or New group (Ctrl+G). Esc clears."
+            : _keyboard.SelectMode ? $"{where}{(_dirty ? ", not saved" : "")}. Click or drag to select; Ctrl adds; Ctrl+A selects all.{kept}"
+            : $"{where}{(_dirty ? ", not saved" : "")}. Click or drag to paint; Ctrl+drag selects; right-click resets; Alt+click picks.{kept}";
         _brightnessValue.Text = _doc.Brightness is { } b ? $"{b:P0}" : "Default";
         _gamesHint.Text = _doc.IsIdleLayout ? "No games: shown when no game is running" : "";
         Text = $"Legion Lighting Profiles - {_doc.Name}{(_dirty ? " *" : "")}";
@@ -869,6 +1032,7 @@ internal sealed class EditorForm : Form
             _colourDialog.Dispose();
             _tips.Dispose();
             _baseMenu.Dispose();
+            _groupMenu.Dispose();
         }
         base.Dispose(disposing);
     }

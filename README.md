@@ -100,6 +100,8 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 Double-click the tray icon, or tray menu > **Edit profiles...**:
 
 - **Paint keys:** pick a colour from the palette, **In this profile** or the large paint swatch (click it for any colour), then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour.
+- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. Click a key to select it, Ctrl+click to add or remove one, or drag a box across keys (Ctrl+drag adds to the selection). Ctrl+A selects every key; Esc, or a click on an empty part of the deck, clears the selection. With keys selected, picking a colour colours them all.
+- **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". The **Groups** row shows each group's colour, name and number of keys; click one to select its keys, double-click to rename it, or right-click to recolour it, add or remove the selected keys, or delete it (its keys keep their colour). A key is in one group at most. Painting a grouped key on its own takes it out of the group; picking a colour while a whole group is selected recolours the group. The light bar, vents and logo are never in a group.
 - **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
 - **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted. New profiles start with everything off, so only what you paint lights up.
 - **Runs with:** type executable names separated by commas, or use **Add game...**. Leave it empty for the idle layout.
@@ -124,7 +126,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
   "vents": "off",                // optional: rear vents only
   "logo": "#FFFFFF",             // optional: logo only
   "keys": [                      // groups in order; a later group wins for a key in both
-    { "colour": "#FFFFFF", "keys": ["W", "A", "S", "D"] },
+    { "name": "Movement", "colour": "#FFFFFF", "keys": ["W", "A", "S", "D"] },
     { "colour": "#FFAA00", "keys": ["LeftShift", "LeftCtrl", "Space", "C"] }
   ]
 }
@@ -132,6 +134,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
 - **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. `profiles/idle.json.example` is an example idle layout.
 - **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
+- **Group names:** a group's optional `name` is how the editor shows it under **Groups**; the lighting ignores it. Groups without a name are the editor's keys grouped by colour.
 - **Colours** are `#RRGGBB`, `r,g,b` or `off` (the lamp is off), anywhere a colour goes.
 - **Light bar, vents and logo:** `accent` covers all three, and `lightBar`, `vents` and `logo` set one each. The app finds them from where Windows says each lamp is: the lamps with no key round the keys (on the Legion 7 16IAX7, 8 vent lamps along the back and down the sides towards the back, 10 light bar lamps down the sides towards the front and along the front, and the logo). The log lists the lamps it found for each. A zone the keyboard does not have is listed under **Show problems**.
 - **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
