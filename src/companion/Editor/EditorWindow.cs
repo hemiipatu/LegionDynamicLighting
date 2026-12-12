@@ -30,18 +30,25 @@ internal sealed partial class EditorWindow : Window
           <SplitView x:Name="ListSplit" Grid.Row="1" DisplayMode="CompactInline" IsPaneOpen="True" OpenPaneLength="272" CompactPaneLength="64" PaneBackground="Transparent">
             <SplitView.Pane>
               <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <TextBlock x:Name="ListHeading" Text="Profiles" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="20,12,12,8" AutomationProperties.HeadingLevel="Level1"/>
-                <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
-                <Button x:Name="New" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="New profile (Ctrl+N)" AutomationProperties.AutomationId="NewProfile" AutomationProperties.Name="New profile">
+                <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
+                <Button x:Name="New" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,0" Padding="20,10" ToolTipService.ToolTip="New profile (Ctrl+N)" AutomationProperties.AutomationId="NewProfile" AutomationProperties.Name="New profile">
                   <StackPanel Orientation="Horizontal" Spacing="20">
                     <FontIcon Glyph="&#xE710;" FontSize="16"/>
                     <TextBlock x:Name="NewText" Text="New profile"/>
                   </StackPanel>
                 </Button>
+                <Button x:Name="Settings" Grid.Row="3" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="Settings (Ctrl+,)" AutomationProperties.AutomationId="Settings" AutomationProperties.Name="Settings">
+                  <StackPanel Orientation="Horizontal" Spacing="20">
+                    <FontIcon Glyph="&#xE713;" FontSize="16"/>
+                    <TextBlock x:Name="SettingsText" Text="Settings"/>
+                  </StackPanel>
+                </Button>
               </Grid>
             </SplitView.Pane>
             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+              <Grid x:Name="Content">
               <SplitView x:Name="DetailSplit" PanePlacement="Right" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="304" PaneBackground="Transparent">
                 <SplitView.Pane>
                   <Grid>
@@ -117,6 +124,7 @@ internal sealed partial class EditorWindow : Window
                   </Grid>
                 </Grid>
               </SplitView>
+              </Grid>
             </Border>
           </SplitView>
         </Grid>
@@ -178,9 +186,7 @@ internal sealed partial class EditorWindow : Window
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
     private readonly Button _showDetails;
-    // The Windows layout decides what the punctuation keys are called in the profile.
-    private readonly KeyboardView _keyboard = new(
-        System.Windows.Forms.InputLanguage.CurrentInputLanguage.LayoutName.Equals("US", StringComparison.OrdinalIgnoreCase) ? KeyboardLayout.Us : KeyboardLayout.Uk);
+    private KeyboardView _keyboard; // another one when the layout changes
     private readonly Button _undo, _redo, _save, _revert, _reset;
     private readonly DropDownButton _custom;
     private readonly Border _customChip;
@@ -196,6 +202,7 @@ internal sealed partial class EditorWindow : Window
     public EditorWindow(Options options)
     {
         _options = options;
+        _settings = EditorSettings.Load(Options.AppFolder);
         _root = (Grid)XamlReader.Load(Shell);
         T Part<T>(string name) => (T)_root.FindName(name);
         _profiles = Part<ListView>("Profiles");
@@ -207,7 +214,7 @@ internal sealed partial class EditorWindow : Window
         _status = Part<TextBlock>("Status");
         _listHeading = Part<TextBlock>("ListHeading");
         _showDetails = Part<Button>("ShowDetails");
-        Part<ContentControl>("Stage").Content = _keyboard;
+        _keyboard = MakeKeyboard();
         _undo = Part<Button>("Undo");
         _redo = Part<Button>("Redo");
         _save = Part<Button>("Save");
@@ -234,16 +241,17 @@ internal sealed partial class EditorWindow : Window
             AppWindow.SetIcon(icon);
             Part<ImageIconSource>("TitleIcon").ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(icon));
         }
-        // The window buttons follow Windows rather than the app, so a chosen theme has to be passed on.
-        if (options.Theme is { } theme)
-            AppWindow.TitleBar.PreferredTheme = theme == ApplicationTheme.Dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
+        UseTheme(options.Theme ?? _settings.Theme);
         SizeToScreen();
 
-        _profiles.SelectionChanged += (_, _) => Open((_profiles.SelectedItem as ListViewItem)?.Tag as Entry);
-        _keyboard.SelectionChanged += OnSelectionChanged;
-        _keyboard.Edited += Commit;
-        _keyboard.ColourPicked += SetPaint;
-        _keyboard.HotChanged += _ => ShowStatus();
+        _profiles.SelectionChanged += (_, _) =>
+        {
+            CloseSettings();
+            Open((_profiles.SelectedItem as ListViewItem)?.Tag as Entry);
+        };
+        // Also for the profile that is open already, which is not a change of selection.
+        _profiles.ItemClick += (_, _) => CloseSettings();
+        Part<Button>("Settings").Click += (_, _) => OpenSettings();
         var mode = Part<SelectorBar>("Mode");
         mode.SelectionChanged += (_, _) =>
         {
@@ -264,10 +272,11 @@ internal sealed partial class EditorWindow : Window
         _revert.Click += (_, _) => { Finish(); Revert(); };
         _reset.Click += (_, _) => { Finish(); ResetColours(); };
         _save.Click += async (_, _) => { Finish(); await Save(_current); };
-        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control, Undo);
-        Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo);
-        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo);
-        Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup);
+        Shortcut((VirtualKey)188, VirtualKeyModifiers.Control, OpenSettings); // the comma
+        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control, Undo, onProfile: true);
+        Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo, onProfile: true);
+        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo, onProfile: true);
+        Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup, onProfile: true);
         FreshMenu(NewMenu, menu => Part<Button>("New").Flyout = menu);
         _profiles.KeyDown += (_, e) =>
         {
@@ -282,7 +291,6 @@ internal sealed partial class EditorWindow : Window
         Log.To = options.Report is null ? null : options.Write;
         _preview = new KeyboardPreview(DispatcherQueue);
         _preview.StateChanged += ShowKeyboardState;
-        _keyboard.Drawn += Light;
         Activated += (_, e) => _preview.InFront(e.WindowActivationState != WindowActivationState.Deactivated);
         Closed += (_, _) => _preview.Dispose();
         var live = Part<ToggleSwitch>("LiveOn");
@@ -320,7 +328,8 @@ internal sealed partial class EditorWindow : Window
             _listOpen = listOpen;
             _listSplit.IsPaneOpen = listOpen;
             _listHeading.Opacity = listOpen ? 1 : 0;
-            ((TextBlock)_root.FindName("NewText")).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var name in new[] { "NewText", "SettingsText" })
+                ((TextBlock)_root.FindName(name)).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in _profiles.Items.OfType<ListViewItem>())
                 ShowItem((Entry)item.Tag);
         }
@@ -419,13 +428,14 @@ internal sealed partial class EditorWindow : Window
 
     // ---- Editing ----
 
-    private void Shortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
+    /// <param name="onProfile">It changes what is drawn, so it does nothing while the settings hide that.</param>
+    private void Shortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action, bool onProfile = false)
     {
         var shortcut = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         shortcut.Invoked += (_, e) =>
         {
             e.Handled = true;
-            if (_asking)
+            if (_asking || onProfile && InSettings)
                 return;
             Finish();
             action();

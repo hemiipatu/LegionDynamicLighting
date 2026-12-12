@@ -60,8 +60,6 @@ internal sealed partial class App : Application, IXamlMetadataProvider
         _openNow = openNow;
         _started = started;
         Queue = queue;
-        if (options.Theme is { } theme)
-            RequestedTheme = theme;
         // Under the tray, closing the editor must not end WinUI, so it can be opened again.
         DispatcherShutdownMode = openNow ? DispatcherShutdownMode.OnLastWindowClose : DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) => options.Write($"Unhandled: {e.Message}\n{e.Exception}");

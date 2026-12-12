@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+using LegionLightingProfiles.Core;
 
 namespace LegionLightingProfiles.Editor;
 
@@ -6,8 +6,11 @@ namespace LegionLightingProfiles.Editor;
 /// The prototype's command line. Profiles are found next to the exe, not in BaseDirectory,
 /// which for a single-file build is where it unpacked itself.
 /// </summary>
-internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, string? Report, ApplicationTheme? Theme, string? Select, string? Keys, string? Import)
+internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, string? Report, EditorTheme? Theme, string? Select, string? Keys, string? Import)
 {
+    /// <summary>Where the exe is, and the profiles and settings beside it.</summary>
+    public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
+
     public static Options Parse(string[] args)
     {
         string? Value(string name)
@@ -16,11 +19,11 @@ internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, 
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
         return new Options(
-            Value("--profiles") ?? Path.Combine(Path.GetDirectoryName(Environment.ProcessPath)!, "profiles"),
+            Value("--profiles") ?? Path.Combine(AppFolder, "profiles"),
             args.Contains("--tray"),
             args.Contains("--host-test"),
             Value("--report"),
-            Value("--theme") switch { "light" => ApplicationTheme.Light, "dark" => ApplicationTheme.Dark, _ => null },
+            Value("--theme") switch { "light" => EditorTheme.Light, "dark" => EditorTheme.Dark, _ => null },
             Value("--select"),
             Value("--keys"),
             Value("--import"));

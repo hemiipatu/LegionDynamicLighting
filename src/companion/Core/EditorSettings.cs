@@ -1,0 +1,55 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace LegionLightingProfiles.Core;
+
+public enum EditorTheme
+{
+    /// <summary>Light or dark as Windows is.</summary>
+    System,
+    Light,
+    Dark,
+}
+
+/// <summary>What the user chose for the editor itself, kept in a file beside the app.</summary>
+public sealed record EditorSettings
+{
+    private const string FileName = "editor-settings.json";
+    private const string OldThemeFile = "editor-theme.txt"; // one word, from the earlier editor
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
+    };
+
+    public EditorTheme Theme { get; init; }
+
+    /// <summary>The Windows layout the keys are drawn and named for; Auto is the one Windows uses now.</summary>
+    public WindowsKeyboardLayout Layout { get; init; }
+
+    /// <summary>Reads the saved choices. Without a file, or with one that cannot be read, they are the defaults.</summary>
+    public static EditorSettings Load(string folder)
+    {
+        try
+        {
+            var path = Path.Combine(folder, FileName);
+            if (File.Exists(path))
+                return JsonSerializer.Deserialize<EditorSettings>(File.ReadAllText(path), Json) ?? new EditorSettings();
+            path = Path.Combine(folder, OldThemeFile);
+            if (File.Exists(path) && Enum.TryParse<EditorTheme>(File.ReadAllText(path).Trim(), ignoreCase: true, out var theme) && Enum.IsDefined(theme))
+                return new EditorSettings { Theme = theme };
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // The defaults are always usable, and the next change writes the file again.
+        }
+        return new EditorSettings();
+    }
+
+    /// <exception cref="IOException">The file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The folder is read-only for this user.</exception>
+    public void Save(string folder) =>
+        File.WriteAllText(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, Json).ReplaceLineEndings("\n") + "\n");
+}
