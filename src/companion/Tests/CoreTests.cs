@@ -365,9 +365,21 @@ public class LltConverterTests
         Assert.Equal("#010203", f.Base);
     }
 
-    [Fact]
-    public void RejectsFilesThatAreNotLltExports() =>
-        Assert.Throws<ProfileException>(() => LltConverter.Convert("""{ "a": 1 }""", "t", [], WindowsKeyboardLayout.Us, []));
+    [Theory]
+    [InlineData("""{ "a": 1 }""")]
+    [InlineData("[ 1, 2 ]")]
+    [InlineData("""[ { "Type": "Always", "Colors": [ 5 ], "Keys": [ 67 ] } ]""")]
+    [InlineData("""[ { "Type": "Always", "Colors": [ { "R": 1, "G": 2, "B": 3 } ], "Keys": [ "W" ] } ]""")]
+    [InlineData("not JSON")]
+    [InlineData("")]
+    public void RejectsFilesThatAreNotLltExports(string text) =>
+        Assert.Throws<ProfileException>(() => LltConverter.Convert(text, "t", [], WindowsKeyboardLayout.Us, []));
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""[ { "Type": "RainbowWave", "Colors": [], "Keys": [ 67 ] } ]""")]
+    public void RejectsExportsWithNoColours(string text) =>
+        Assert.Throws<ProfileException>(() => LltConverter.Convert(text, "t", [], WindowsKeyboardLayout.Us, []));
 }
 
 public class ImportCommandTests

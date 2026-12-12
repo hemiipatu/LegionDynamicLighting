@@ -159,7 +159,10 @@ internal sealed partial class EditorWindow : Window
         public ProfileDocument? Document => History?.Document;
         public string? Problem { get; } = problem;
         /// <summary>True when there is something of the user's to lose, which an untouched new profile does not have.</summary>
-        public bool IsEdited => History?.IsChanged == true;
+        public bool IsEdited => History?.IsChanged == true || Path is null && IsImported;
+        public bool IsImported { get; init; }
+        /// <summary>What an import could not bring across, until it is dismissed.</summary>
+        public IReadOnlyList<string>? Notes { get; set; }
         public bool IsChanged => IsEdited || Path is null;
         /// <summary>When the file was last written as far as the editor knows, to notice changes made elsewhere.</summary>
         public DateTime Written { get; set; }
@@ -406,7 +409,7 @@ internal sealed partial class EditorWindow : Window
         Enable(_undo, "Undo", "Ctrl+Z", _pending ?? history?.UndoStep);
         Enable(_redo, "Redo", "Ctrl+Y", history?.RedoStep);
         _save.IsEnabled = _current?.IsChanged == true || _pending is not null;
-        _revert.IsEnabled = _current?.IsEdited == true || _pending is not null;
+        _revert.IsEnabled = history?.IsChanged == true || _pending is not null;
         _reset.IsEnabled = history is not null;
         if (_current is not null)
             ShowItem(_current);
@@ -689,7 +692,7 @@ internal sealed partial class EditorWindow : Window
         _reset.Content = selected.Count == 0 ? "Reset all colours" : "Reset selected";
         if (_current is null)
         {
-            _status.Text = "Choose New profile to make your first layout.";
+            _status.Text = "Choose New profile to make or import your first layout.";
             return;
         }
         if (_current.Document is not { } doc)
@@ -722,6 +725,8 @@ internal sealed partial class EditorWindow : Window
 
     private void Ready()
     {
+        if (_options.Import is { } export)
+            ImportFile(export);
         if (_options.Keys is { } names)
         {
             var lamps = names.Split(',').Select(_keyboard.Find).OfType<LampView>().ToList();

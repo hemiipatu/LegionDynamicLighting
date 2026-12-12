@@ -92,8 +92,12 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Time spent on the UI thread working out and setting each animation frame, in milliseconds.</summary>
     public List<double> FrameTimes { get; } = [];
 
+    /// <summary>The Windows layout the keys are named for.</summary>
+    public KeyboardLayout Layout { get; }
+
     public KeyboardView(KeyboardLayout layout)
     {
+        Layout = layout;
         _keyboard = new DrawnKeyboard(layout);
         _canvas.Children.Add(_deck);
         _canvas.Children.Add(_glow);

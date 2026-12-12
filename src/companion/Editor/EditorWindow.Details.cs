@@ -105,7 +105,7 @@ internal sealed partial class EditorWindow
             Page.Group => $"group {_pageIndex} {string.Join(",", doc.Groups[_pageIndex].Keys)}",
             Page.Effect => EffectSignature(doc, doc.Effects[_pageIndex], selected),
             _ when selected.Count > 0 => $"selected {string.Join(",", selected.Select(l => l.Title))} {string.Join(",", selected.Select(l => l.Key is null ? -1 : doc.Groups.FindIndex(g => g.Contains(l.Key))))} {string.Join("|", doc.Groups.Select(g => g.Name))}",
-            _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()}",
+            _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()} {_current?.Notes?.Count}",
         };
         return $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_current!)} {page}";
     }
@@ -193,6 +193,9 @@ internal sealed partial class EditorWindow
 
     private void ShowProfileDetails(ProfileDocument doc)
     {
+        if (_current!.Notes is { } notes)
+            ShowNotes(_current, notes);
+
         Heading("Profile");
         TextField("Name", "ProfileNameBox", "Rename the profile", d => d.Name, (d, v) => d.Name = v);
 

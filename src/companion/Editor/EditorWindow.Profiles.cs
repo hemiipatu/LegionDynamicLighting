@@ -58,6 +58,8 @@ internal sealed partial class EditorWindow
         menu.Items.Add(new MenuFlyoutSeparator());
         AddTo(menu, "Example game layout", () => NewFromExample("example-game.json"));
         AddTo(menu, "Example idle layout", () => NewFromExample("example-idle.json"));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        AddTo(menu, "Import from Lenovo Legion Toolkit\u2026", Import);
         menu.Opening += (_, _) =>
         {
             copy.Text = $"Copy of {_current?.Name}";
@@ -83,11 +85,11 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>Adds a profile to the list and opens it with its name ready to type over.</summary>
-    private void AddNew(ProfileDocument doc, string name)
+    private void AddNew(ProfileDocument doc, string name, IReadOnlyList<string>? notes = null, bool imported = false)
     {
         Finish();
         doc.Name = ProfileDocument.UniqueName(Entries.Select(e => e.Name), name);
-        var entry = new Entry(null, doc.Name, new ProfileHistory(doc), null);
+        var entry = new Entry(null, doc.Name, new ProfileHistory(doc), null) { IsImported = imported, Notes = notes };
         AddItem(entry);
         _profiles.SelectedItem = entry.Item;
         _profiles.ScrollIntoView(entry.Item);
@@ -99,6 +101,60 @@ internal sealed partial class EditorWindow
             _detailSplit.IsPaneOpen = true;
             Refocus("ProfileNameBox", opened: true);
         });
+    }
+
+    // ---- Import ----
+
+    private async void Import()
+    {
+        var picker = new Microsoft.Windows.Storage.Pickers.FileOpenPicker(AppWindow.Id) { CommitButtonText = "Import" };
+        picker.FileTypeFilter.Add(".json");
+        if (await picker.PickSingleFileAsync() is { } file)
+            ImportFile(file.Path);
+    }
+
+    /// <summary>Opens a layout exported from Lenovo Legion Toolkit as a new profile, to name, give a game and save like any other.</summary>
+    private async void ImportFile(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var warnings = new List<string>();
+        ProfileDocument doc;
+        try
+        {
+            // The same names for the punctuation keys as the drawing of the keyboard uses.
+            var layout = _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
+            doc = ProfileDocument.FromFile(LltConverter.Convert(File.ReadAllText(path), name, Array.Empty<string>(), layout, warnings), name);
+        }
+        catch (Exception e) when (e is ProfileException or IOException or UnauthorizedAccessException)
+        {
+            await Ask($"Could not import {Path.GetFileName(path)}", $"{e.Message.TrimEnd('.')}.\n\nChoose a layout exported from the Keyboard page of Lenovo Legion Toolkit, with at least one effect that has its own colours.", "OK");
+            return;
+        }
+        AddNew(doc, doc.Name, warnings.Count > 0 ? warnings : null, imported: true);
+        // The panel lists them, but a narrow window hides it.
+        Announce($"Imported {Path.GetFileName(path)}{(warnings.Count > 0 ? ", but not everything in it. The details say what." : "")}");
+    }
+
+    private void ShowNotes(Entry entry, IReadOnlyList<string> notes)
+    {
+        const int most = 3;
+        var lines = notes.Take(most).ToList();
+        if (notes.Count > most)
+            lines.Add($"And {notes.Count - most} more.");
+        var bar = new InfoBar
+        {
+            IsOpen = true,
+            Severity = InfoBarSeverity.Warning,
+            Title = "Not everything was imported",
+            Message = string.Join("\n", lines.Select(l => l.TrimEnd('.') + ".")),
+        };
+        bar.Closed += (_, _) =>
+        {
+            entry.Notes = null;
+            if (entry == _current)
+                ShowDetails();
+        };
+        _details.Children.Add(Named(bar, "ImportNotes"));
     }
 
     // ---- Delete ----

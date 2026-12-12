@@ -6,7 +6,7 @@ namespace LegionLightingProfiles.Editor;
 /// The prototype's command line. Profiles are found next to the exe, not in BaseDirectory,
 /// which for a single-file build is where it unpacked itself.
 /// </summary>
-internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, string? Report, ApplicationTheme? Theme, string? Select, string? Keys)
+internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, string? Report, ApplicationTheme? Theme, string? Select, string? Keys, string? Import)
 {
     public static Options Parse(string[] args)
     {
@@ -22,7 +22,8 @@ internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, 
             Value("--report"),
             Value("--theme") switch { "light" => ApplicationTheme.Light, "dark" => ApplicationTheme.Dark, _ => null },
             Value("--select"),
-            Value("--keys"));
+            Value("--keys"),
+            Value("--import"));
     }
 
     /// <summary>Adds a line to the report file, if one was asked for.</summary>

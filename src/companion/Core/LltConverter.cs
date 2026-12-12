@@ -96,6 +96,9 @@ public static class LltConverter
         "Smooth", "Rain", "Ripple", "Type", "AudioBounce", "AudioRipple", "AuroraSync",
     ];
 
+    private const string NotAnExport = "Not an LLT Spectrum export: expected a list of effects";
+
+    /// <exception cref="ProfileException">It is not an export, or has no colours to take.</exception>
     public static ProfileFile Convert(
         string lltJson,
         string name,
@@ -103,9 +106,25 @@ public static class LltConverter
         WindowsKeyboardLayout layout,
         List<string> warnings)
     {
+        try
+        {
+            return Read(lltJson, name, games, layout, warnings);
+        }
+        catch (JsonException e)
+        {
+            throw new ProfileException($"Not valid JSON ({e.Message})");
+        }
+        catch (InvalidOperationException)
+        {
+            throw new ProfileException(NotAnExport); // a list, but of something else
+        }
+    }
+
+    private static ProfileFile Read(string lltJson, string name, IEnumerable<string> games, WindowsKeyboardLayout layout, List<string> warnings)
+    {
         using var doc = JsonDocument.Parse(lltJson, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
-            throw new ProfileException("Not an LLT Spectrum export: expected a list of effects");
+            throw new ProfileException(NotAnExport);
 
         // Final colour per Spectrum code, in the order LLT applies effects.
         var colours = new Dictionary<ushort, Rgb>();
@@ -132,6 +151,9 @@ public static class LltConverter
             foreach (var code in Keys(effect))
                 colours[code] = effectColours[0];
         }
+
+        if (colours.Count == 0)
+            throw new ProfileException(effectNo == 0 ? "The export has no effects" : "None of the effects in the export has a colour of its own");
 
         var iso = colours.ContainsKey(0xA8);
         var uk = layout switch
