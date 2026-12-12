@@ -1,19 +1,22 @@
 using LegionLightingProfiles.Core;
 using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
+using Windows.System;
 
 namespace LegionLightingProfiles.Editor;
 
 /// <summary>
 /// The editor window: profiles on the left, the keyboard in the middle and details of
-/// whatever is selected on the right. This prototype shows profiles and never writes them.
+/// whatever is selected on the right. Each profile keeps its own undo history while the
+/// window is open, so moving between profiles loses nothing. It does not light the real keyboard yet.
 /// </summary>
 internal sealed partial class EditorWindow : Window
 {
@@ -40,7 +43,7 @@ internal sealed partial class EditorWindow : Window
                   </ScrollViewer>
                 </SplitView.Pane>
                 <Grid Padding="24,18,24,16" RowSpacing="12">
-                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                   <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
@@ -50,10 +53,47 @@ internal sealed partial class EditorWindow : Window
                     </StackPanel>
                     <Button x:Name="ShowDetails" Grid.Column="2" Content="Details" Visibility="Collapsed"/>
                   </Grid>
-                  <Grid Grid.Row="1" RowSpacing="12" VerticalAlignment="Top">
+                  <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <SelectorBar x:Name="Mode" Margin="-12,0,0,0" HorizontalAlignment="Left" AutomationProperties.Name="Clicking a key">
+                      <SelectorBarItem x:Name="PaintMode" Text="Paint" IsSelected="True"><SelectorBarItem.Icon><FontIcon Glyph="&#xE771;"/></SelectorBarItem.Icon></SelectorBarItem>
+                      <SelectorBarItem x:Name="SelectMode" Text="Select"><SelectorBarItem.Icon><FontIcon Glyph="&#xE8B3;"/></SelectorBarItem.Icon></SelectorBarItem>
+                    </SelectorBar>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <Button x:Name="Undo" AutomationProperties.Name="Undo" Padding="10,7"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
+                      <Button x:Name="Redo" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
+                    </StackPanel>
+                  </Grid>
+                  <Grid Grid.Row="2" RowSpacing="12" VerticalAlignment="Top">
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <ContentControl x:Name="Stage" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
-                    <TextBlock x:Name="Status" Grid.Row="1" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                    <Grid x:Name="Tools" Grid.Row="1" ColumnSpacing="16" RowSpacing="4">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                      <DropDownButton x:Name="Custom" MinWidth="176" HorizontalContentAlignment="Left" VerticalAlignment="Top" ToolTipService.ToolTip="The paint colour. Click to choose any colour.">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <Border x:Name="CustomChip"/>
+                          <TextBlock x:Name="CustomName" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <DropDownButton.Flyout>
+                          <Flyout x:Name="CustomFlyout" Placement="Top">
+                            <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorSliderVisible="True" ColorSpectrumShape="Box"/>
+                          </Flyout>
+                        </DropDownButton.Flyout>
+                      </DropDownButton>
+                      <GridView x:Name="Colours" Grid.Column="1" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours"/>
+                      <TextBlock Grid.Row="1" Text="In this profile" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,6,0,0"/>
+                      <GridView x:Name="Used" Grid.Row="1" Grid.Column="1" MinHeight="36" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours in this profile"/>
+                    </Grid>
+                  </Grid>
+                  <Grid Grid.Row="3" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
+                      <Button x:Name="Reset" Content="Reset all colours"/>
+                      <Button x:Name="Revert" Content="Revert" ToolTipService.ToolTip="Go back to the saved profile"/>
+                      <Button x:Name="Save" Content="Save" MinWidth="96" Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="Save this profile (Ctrl+S)"/>
+                    </StackPanel>
                   </Grid>
                 </Grid>
               </SplitView>
@@ -92,7 +132,27 @@ internal sealed partial class EditorWindow : Window
     /// <summary>Below these widths, in effective pixels, the list shrinks and then the details slide over.</summary>
     private const double ListShrinksAt = 1180, DetailsOverlayAt = 960;
 
-    private sealed record Entry(string Path, string Name, string Detail, ProfileDocument? Document, string? Problem);
+    private static readonly Rgb[] Colours =
+    [
+        new(255, 255, 255), new(255, 0, 0), new(255, 80, 0), new(255, 170, 0), new(255, 230, 0),
+        new(0, 255, 60), new(0, 220, 200), new(0, 170, 255), new(0, 100, 255), new(101, 0, 255),
+        new(170, 0, 255), new(255, 0, 170), Rgb.Black,
+    ];
+
+    /// <summary>A profile in the list. One that cannot be read has a problem and no history.</summary>
+    private sealed class Entry(string path, string name, ProfileHistory? history, string? problem)
+    {
+        public string Path { get; } = path;
+        public string Name => Document?.Name ?? name;
+        public string Detail => Document is null ? "Cannot be read" : Document.IsIdleLayout ? "Idle layout" : string.Join(", ", Document.Games);
+        public ProfileHistory? History { get; } = history;
+        public ProfileDocument? Document => History?.Document;
+        public string? Problem { get; } = problem;
+        public bool IsChanged => History?.IsChanged == true;
+        /// <summary>When the file was last written as far as the editor knows, to notice changes made elsewhere.</summary>
+        public DateTime Written { get; set; }
+        public ListViewItem? Item { get; set; }
+    }
 
     private readonly Options _options;
     private readonly Grid _root;
@@ -101,10 +161,20 @@ internal sealed partial class EditorWindow : Window
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
     private readonly Button _showDetails;
-    private readonly KeyboardView _keyboard = new(KeyboardLayout.Uk);
+    // The Windows layout decides what the punctuation keys are called in the profile.
+    private readonly KeyboardView _keyboard = new(
+        System.Windows.Forms.InputLanguage.CurrentInputLanguage.LayoutName.Equals("US", StringComparison.OrdinalIgnoreCase) ? KeyboardLayout.Us : KeyboardLayout.Uk);
+    private readonly Button _undo, _redo, _save, _revert, _reset;
+    private readonly DropDownButton _custom;
+    private readonly Border _customChip;
+    private readonly TextBlock _customName;
+    private readonly ColorPicker _picker;
+    private readonly Grid _tools;
+    private readonly Palette _colours, _used;
+    private bool _asking, _closing, _settingPicker;
     private Entry? _current;
     private bool? _listOpen, _detailsInline;
-    private DispatcherQueueTimer? _measure; // kept, or it is collected before it fires
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _measure; // kept, or it is collected before it fires
 
     public EditorWindow(Options options)
     {
@@ -120,6 +190,19 @@ internal sealed partial class EditorWindow : Window
         _listHeading = Part<TextBlock>("ListHeading");
         _showDetails = Part<Button>("ShowDetails");
         Part<ContentControl>("Stage").Content = _keyboard;
+        _undo = Part<Button>("Undo");
+        _redo = Part<Button>("Redo");
+        _save = Part<Button>("Save");
+        _revert = Part<Button>("Revert");
+        _reset = Part<Button>("Reset");
+        _custom = Part<DropDownButton>("Custom");
+        _customChip = Part<Border>("CustomChip");
+        _customName = Part<TextBlock>("CustomName");
+        _picker = Part<ColorPicker>("Picker");
+        _tools = Part<Grid>("Tools");
+        _colours = new Palette(Part<GridView>("Colours"));
+        _used = new Palette(Part<GridView>("Used"));
+        _colours.Show(Colours);
 
         Title = "Legion Lighting Profiles";
         SystemBackdrop = new MicaBackdrop();
@@ -139,24 +222,53 @@ internal sealed partial class EditorWindow : Window
         SizeToScreen();
 
         _profiles.SelectionChanged += (_, _) => Open((_profiles.SelectedItem as ListViewItem)?.Tag as Entry);
-        _keyboard.SelectionChanged += ShowSelection;
+        _keyboard.SelectionChanged += () => { ShowSelection(); ShowStatus(); };
+        _keyboard.Edited += Commit;
+        _keyboard.ColourPicked += SetPaint;
+        _keyboard.HotChanged += _ => ShowStatus();
+        var mode = Part<SelectorBar>("Mode");
+        mode.SelectionChanged += (_, _) =>
+        {
+            _keyboard.SelectMode = mode.SelectedItem == Part<SelectorBarItem>("SelectMode");
+            ShowStatus();
+        };
+        _colours.Chosen += ChooseColour;
+        _used.Chosen += ChooseColour;
+        Part<Flyout>("CustomFlyout").Opening += (_, _) => SetPicker();
+        Part<Flyout>("CustomFlyout").Closed += (_, _) => Commit(ColourStep());
+        _picker.ColorChanged += (_, e) =>
+        {
+            if (!_settingPicker)
+                UseColour(new Rgb(e.NewColor.R, e.NewColor.G, e.NewColor.B));
+        };
+        _undo.Click += (_, _) => Undo();
+        _redo.Click += (_, _) => Redo();
+        _revert.Click += (_, _) => Revert();
+        _reset.Click += (_, _) => ResetColours();
+        _save.Click += async (_, _) => await Save(_current);
+        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control, Undo);
+        Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo);
+        Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo);
+        Shortcut(VirtualKey.S, VirtualKeyModifiers.Control, async () => await Save(_current));
+        AppWindow.Closing += OnClosing;
+        SetPaint(Colours[0]);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
         _root.Loaded += (_, _) => Ready();
         LoadProfiles();
     }
 
-    /// <summary>1400 by 680 effective pixels, or most of the screen if that is smaller.</summary>
+    /// <summary>1400 by 760 effective pixels, or most of the screen if that is smaller.</summary>
     private void SizeToScreen()
     {
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         var k = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        int w = (int)Math.Min(1400 * k, area.Width * 0.92), h = (int)Math.Min(680 * k, area.Height * 0.92);
+        int w = (int)Math.Min(1400 * k, area.Width * 0.92), h = (int)Math.Min(760 * k, area.Height * 0.92);
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.PreferredMinimumWidth = (int)(720 * k);
-            presenter.PreferredMinimumHeight = (int)(480 * k);
+            presenter.PreferredMinimumHeight = (int)(560 * k);
         }
     }
 
@@ -172,7 +284,7 @@ internal sealed partial class EditorWindow : Window
             _listSplit.IsPaneOpen = listOpen;
             _listHeading.Opacity = listOpen ? 1 : 0;
             foreach (var item in _profiles.Items.OfType<ListViewItem>())
-                ((FrameworkElement)((FrameworkElement)item.Content).FindName("Text")).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
+                ShowItem((Entry)item.Tag);
         }
         var inline = width >= DetailsOverlayAt;
         if (inline == _detailsInline)
@@ -196,13 +308,16 @@ internal sealed partial class EditorWindow : Window
             try
             {
                 var doc = ProfileDocument.Load(path);
-                entry = new Entry(path, doc.Name, doc.IsIdleLayout ? "Idle layout" : string.Join(", ", doc.Games), doc, null);
+                doc.ToLightingProfile(path); // finds problems loading leaves until the profile is shown
+                entry = new Entry(path, doc.Name, new ProfileHistory(doc), null) { Written = File.GetLastWriteTimeUtc(path) };
             }
             catch (Exception e) when (e is ProfileException or IOException or UnauthorizedAccessException)
             {
-                entry = new Entry(path, Path.GetFileName(path), "Cannot be read", null, e.Message);
+                entry = new Entry(path, Path.GetFileName(path), null, e.Message);
             }
-            _profiles.Items.Add(Item(entry));
+            entry.Item = new ListViewItem { Tag = entry, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            ShowItem(entry);
+            _profiles.Items.Add(entry.Item);
         }
         if (_profiles.Items.Count == 0)
             Open(null);
@@ -211,11 +326,14 @@ internal sealed partial class EditorWindow : Window
                 string.Equals(Path.GetFileNameWithoutExtension(((Entry)i.Tag).Path), _options.Select, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static ListViewItem Item(Entry entry)
+    /// <summary>Fills in a profile's place in the list: colours, name, games and whether it has unsaved changes.</summary>
+    private void ShowItem(Entry entry)
     {
         var content = (Grid)XamlReader.Load(ItemTemplate);
+        var detail = entry.IsChanged ? $"Not saved, {entry.Detail}" : entry.Detail;
         ((TextBlock)content.FindName("Name")).Text = entry.Name;
-        ((TextBlock)content.FindName("Detail")).Text = entry.Detail;
+        ((TextBlock)content.FindName("Detail")).Text = detail;
+        ((FrameworkElement)content.FindName("Text")).Visibility = _listOpen == false ? Visibility.Collapsed : Visibility.Visible;
         // The profile's colours as stripes: its base, then the most used.
         var swatch = (Grid)content.FindName("Swatch");
         var colours = entry.Document is { } d ? new[] { d.Base }.Concat(d.UsedColours()).Distinct().Take(4).ToList() : [];
@@ -226,29 +344,293 @@ internal sealed partial class EditorWindow : Window
             Grid.SetColumn(stripe, i);
             swatch.Children.Add(stripe);
         }
-        var item = new ListViewItem { Content = content, Tag = entry, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(item, $"{entry.Name}, {entry.Detail}");
-        ToolTipService.SetToolTip(item, $"{entry.Name}\n{entry.Detail}");
-        return item;
+        entry.Item!.Content = content;
+        AutomationProperties.SetName(entry.Item, $"{entry.Name}, {detail}");
+        ToolTipService.SetToolTip(entry.Item, $"{entry.Name}\n{detail}");
     }
 
     private void Open(Entry? entry)
     {
+        Finish();
         _current = entry;
-        _profileName.Text = entry?.Name ?? "No profiles";
-        LightingProfile? profile = null;
-        if (entry?.Document is { } doc)
+        _keyboard.Show(entry?.Document, entry?.Path ?? "");
+        ShowProfile();
+    }
+
+    /// <summary>Brings everything around the keyboard up to date with the profile.</summary>
+    private void ShowProfile()
+    {
+        var history = _current?.History;
+        _profileName.Text = _current?.Name ?? "No profiles";
+        Title = _current is null ? "Legion Lighting Profiles" : $"{_current.Name}{(_current.IsChanged ? " (not saved)" : "")} - Legion Lighting Profiles";
+        _tools.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
+        _used.Show(history?.Document.UsedColours().Take(12).ToList() ?? []);
+        _used.Mark(_keyboard.PaintColour);
+        void Enable(Button button, string action, string keys, string? step)
+        {
+            button.IsEnabled = step is not null;
+            var what = step is null ? action : $"{action}: {char.ToLowerInvariant(step[0])}{step[1..]}";
+            ToolTipService.SetToolTip(button, $"{what} ({keys})");
+            AutomationProperties.SetName(button, what);
+        }
+        Enable(_undo, "Undo", "Ctrl+Z", history?.UndoStep);
+        Enable(_redo, "Redo", "Ctrl+Y", history?.RedoStep);
+        _save.IsEnabled = _revert.IsEnabled = _current?.IsChanged == true;
+        _reset.IsEnabled = history is not null;
+        if (_current is not null)
+            ShowItem(_current);
+        ShowSelection();
+        ShowStatus();
+    }
+
+    // ---- Editing ----
+
+    private void Shortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
+    {
+        var shortcut = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        shortcut.Invoked += (_, e) =>
+        {
+            e.Handled = true;
+            if (_asking)
+                return;
+            Finish();
+            action();
+        };
+        _root.KeyboardAccelerators.Add(shortcut);
+        _root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+    }
+
+    /// <summary>Records a drag or a colour still being chosen, before something else uses the profile.</summary>
+    private void Finish()
+    {
+        _keyboard.EndGesture();
+        Commit(ColourStep());
+    }
+
+    /// <summary>Records what has changed as one step to undo, if anything has.</summary>
+    private void Commit(string step)
+    {
+        if (_current?.History?.Commit(step) == true)
+            ShowProfile();
+    }
+
+    private void Undo()
+    {
+        if (_current?.History?.Undo() is { } step)
+            AfterJump($"Undone: {step}");
+    }
+
+    private void Redo()
+    {
+        if (_current?.History?.Redo() is { } step)
+            AfterJump($"Redone: {step}");
+    }
+
+    private void Revert()
+    {
+        if (_current?.History?.Revert("Revert to the saved profile") == true)
+            AfterJump("Back to the saved profile. Undo brings your changes back.");
+    }
+
+    private void AfterJump(string message)
+    {
+        _keyboard.Refresh(_current!.Document);
+        ShowProfile();
+        Announce(message);
+    }
+
+    /// <summary>Resets the selected keys and zones to the base colour, or with none selected, all of them.</summary>
+    private void ResetColours()
+    {
+        if (_current?.Document is not { } doc)
+            return;
+        var selected = _keyboard.Selection.ToList();
+        if (selected.Count == 0)
+            doc.ResetColours();
+        else
+            PaintLamps(doc, selected, doc.Base);
+        _keyboard.Refresh(doc);
+        Commit(selected.Count == 0 ? "Reset all colours" : $"Reset {CountLamps(selected)}");
+    }
+
+    private static void PaintLamps(ProfileDocument doc, List<LampView> lamps, Rgb colour)
+    {
+        doc.Paint(lamps.Select(l => l.Key).OfType<string>(), colour);
+        foreach (var lamp in lamps)
+        {
+            if (lamp.Zone is { } zone)
+                doc.Paint(zone.Zone, colour);
+        }
+    }
+
+    private void ChooseColour(Rgb colour)
+    {
+        UseColour(colour);
+        Commit(ColourStep());
+    }
+
+    /// <summary>Makes a colour the paint colour and, with keys selected, paints them, without recording a step yet.</summary>
+    private void UseColour(Rgb colour)
+    {
+        SetPaint(colour);
+        var selected = _keyboard.Selection.ToList();
+        if (selected.Count == 0 || _current?.Document is not { } doc)
+            return;
+        PaintLamps(doc, selected, colour);
+        _keyboard.Refresh(doc);
+    }
+
+    private string ColourStep() => $"Paint {CountLamps(_keyboard.Selection.ToList())}";
+
+    private void SetPaint(Rgb colour)
+    {
+        _keyboard.PaintColour = colour;
+        _colours.Mark(colour);
+        _used.Mark(colour);
+        _customChip.Child = Palette.Chip(colour, 20);
+        _customName.Text = Editor.Stage.NameOf(colour);
+        AutomationProperties.SetName(_custom, $"Paint colour: {Stage(colour)}. Choose any colour");
+        ShowStatus();
+    }
+
+    private void SetPicker()
+    {
+        _settingPicker = true;
+        _picker.Color = Editor.Stage.ToColor(_keyboard.PaintColour);
+        _settingPicker = false;
+    }
+
+    // ---- Saving ----
+
+    private async Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null)
+    {
+        if (_asking)
+            return ContentDialogResult.None;
+        _asking = true;
+        try
+        {
+            return await new ContentDialog
+            {
+                XamlRoot = _root.XamlRoot,
+                RequestedTheme = _root.ActualTheme,
+                Title = title,
+                Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = primary,
+                SecondaryButtonText = secondary ?? "",
+                CloseButtonText = primary == "OK" ? "" : "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+            }.ShowAsync();
+        }
+        finally
+        {
+            _asking = false;
+        }
+    }
+
+    /// <summary>Writes a profile to its file. False if it was not written.</summary>
+    private async Task<bool> Save(Entry? entry)
+    {
+        if (entry?.History is not { IsChanged: true } history)
+            return false;
+        var file = Path.GetFileName(entry.Path);
+        // Written beside the file and then moved over it, so a failure part way leaves the old one whole.
+        var temporary = entry.Path + ".tmp";
+        try
+        {
+            var reasons = new List<string>();
+            if (File.Exists(entry.Path))
+            {
+                var text = File.ReadAllText(entry.Path);
+                if (File.GetLastWriteTimeUtc(entry.Path) != entry.Written)
+                    reasons.Add("It was changed outside the editor after it was opened. Saving replaces those changes.");
+                if (text.Contains("//", StringComparison.Ordinal) || text.Contains("/*", StringComparison.Ordinal))
+                    reasons.Add("It has comments, which saving removes.");
+            }
+            if (reasons.Count > 0 && await Ask($"Replace {file}?", string.Join("\n\n", reasons), "Replace") != ContentDialogResult.Primary)
+                return false;
+
+            File.WriteAllText(temporary, history.Document.ToJson(KeyboardLayout.Uk.Keys.Select(k => k.Key).OfType<string>()));
+            File.Move(temporary, entry.Path, overwrite: true);
+            entry.Written = File.GetLastWriteTimeUtc(entry.Path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             try
             {
-                profile = doc.ToLightingProfile(entry.Path);
+                File.Delete(temporary);
             }
-            catch (ProfileException e)
+            catch (Exception d) when (d is IOException or UnauthorizedAccessException)
             {
-                _current = entry with { Problem = e.Message };
+                // Left behind; the next save replaces it.
+            }
+            await Ask($"Could not save {file}", $"{e.Message}\n\nYour changes are still here. Check that the file is not open elsewhere or read-only, then save again.", "OK");
+            return false;
+        }
+        history.MarkSaved();
+        if (entry == _current)
+            ShowProfile();
+        else
+            ShowItem(entry);
+        Announce($"Saved {file}");
+        return true;
+    }
+
+    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        Finish();
+        var changed = _profiles.Items.OfType<ListViewItem>().Select(i => (Entry)i.Tag).Where(e => e.IsChanged).ToList();
+        if (_closing || changed.Count == 0)
+            return;
+        args.Cancel = true;
+        var answer = await Ask(changed.Count == 1 ? $"Save changes to {changed[0].Name}?" : $"Save changes to {changed.Count} profiles?",
+            changed.Count == 1 ? "Closing without saving loses them." : $"{string.Join("\n", changed.Select(e => e.Name))}\n\nClosing without saving loses the changes.",
+            changed.Count == 1 ? "Save" : "Save all", "Don't save");
+        if (answer == ContentDialogResult.None)
+            return;
+        if (answer == ContentDialogResult.Primary)
+        {
+            foreach (var entry in changed)
+            {
+                if (!await Save(entry))
+                    return;
             }
         }
-        _keyboard.Show(entry?.Document, profile);
+        _closing = true;
+        Close();
+    }
+
+    // ---- Status ----
+
+    /// <summary>Shows a message until the next thing happens, and has screen readers read it.</summary>
+    private void Announce(string message)
+    {
+        _status.Text = message;
+        FrameworkElementAutomationPeer.FromElement(_status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private void ShowStatus()
+    {
+        var selected = _keyboard.Selection.ToList();
+        _reset.Content = selected.Count == 0 ? "Reset all colours" : "Reset selected";
+        if (_current is null)
+        {
+            _status.Text = $"Put profiles in {_options.ProfilesFolder} and open the editor again.";
+            return;
+        }
+        if (_current.Document is not { } doc)
+        {
+            _status.Text = "";
+            return;
+        }
+        var coloured = doc.KeyColours.Count + doc.Zones.Count + doc.Groups.Count > 0;
+        // Wave and the like replace the colours beneath, so painting would seem to do nothing.
+        var covered = doc.Effects.Any(e => EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind));
+        _status.Text = _keyboard.Hot is { } hot ? hot.SpokenName
+            : selected.Count > 0 ? $"{CountLamps(selected)} selected. Pick a colour to paint them, or press Esc to clear."
+            : _keyboard.SelectMode ? "Click or drag to select. Hold Ctrl to add more."
+            : covered ? "This profile's effects cover some or all of the colours you paint."
+            : !coloured ? "Pick a colour, then click or drag across keys."
+            : "Click or drag to paint. Right-click resets a key. Alt+click picks up its colour.";
     }
 
     // ---- Details ----
@@ -257,16 +639,11 @@ internal sealed partial class EditorWindow : Window
     {
         _details.Children.Clear();
         var selected = _keyboard.Selection.ToList();
-        _status.Text = _current is null
-            ? $"Put profiles in {_options.ProfilesFolder} and open the editor again."
-            : selected.Count == 0
-                ? "Click a key to see its colour. Hold Ctrl to select more. With the keyboard: arrow keys to move, Space to select."
-                : $"{CountLamps(selected)} selected. Press Esc to clear.";
         if (_current is null)
             return;
         if (_current.Problem is { } problem)
         {
-            Heading(_current.Document is null ? "This profile cannot be read" : "This profile has a problem");
+            Heading("This profile cannot be read");
             Fact("What is wrong", problem);
             Fact("What to do", $"Correct {Path.GetFileName(_current.Path)} in a text editor, then open the editor again.");
             return;

@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
@@ -16,8 +17,11 @@ using Windows.UI.Core;
 namespace LegionLightingProfiles.Editor;
 
 /// <summary>
-/// Draws a profile on the keyboard, animating its effects. Every key is a control: Tab
-/// reaches the keyboard, the arrow keys move around it and Space selects.
+/// Draws a profile on the keyboard, animating its effects, and paints and selects on it.
+/// With the mouse: click or drag paints, right-click or drag resets to the base colour,
+/// Alt+click picks up a colour, and Ctrl or select mode selects, with a box when dragging.
+/// With the keyboard: Tab reaches it, the arrow keys move around it, Space paints or
+/// selects and Delete resets.
 /// </summary>
 internal sealed partial class KeyboardView : UserControl
 {
@@ -42,9 +46,44 @@ internal sealed partial class KeyboardView : UserControl
     private readonly Rgb[] _colours;
     private ProfileDocument? _document;
     private EffectEngine? _engine;
+    private string _path = "";
+    private (ILampLayout Layout, (float X, float Y)[] Positions)? _engineLamps;
+    private float _unit = 1;
+    private Point _origin;
+
+    private enum Gesture { None, Paint, Reset, Select }
+
+    private Gesture _gesture;
+    private Point _from, _last;
+    private LampView? _hot;
+    private readonly HashSet<object> _touched = [], _changed = []; // lamps passed over, and those that changed colour
+    private HashSet<LampView> _selectedBefore = [];
+    private readonly Rectangle _box = new()
+    {
+        Stroke = new SolidColorBrush(Stage.Text), StrokeDashArray = [3, 2], Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)),
+        IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+    };
+
+    /// <summary>The key or zone under the mouse, or null.</summary>
+    public LampView? Hot => _hot;
+
+    /// <summary>The colour painting uses.</summary>
+    public Rgb PaintColour { get; set; } = new(255, 255, 255);
+
+    /// <summary>When on, clicking, dragging and Space select instead of painting.</summary>
+    public bool SelectMode { get; set; }
 
     /// <summary>Raised when the selected keys or zones change.</summary>
     public event Action? SelectionChanged;
+
+    /// <summary>Raised when a click, drag or key press has changed the profile, with what it did, for example "Paint W".</summary>
+    public event Action<string>? Edited;
+
+    /// <summary>Raised when Alt+click picks up a colour.</summary>
+    public event Action<Rgb>? ColourPicked;
+
+    /// <summary>Raised with the key or zone under the mouse, or null.</summary>
+    public event Action<LampView?>? HotChanged;
 
     public IEnumerable<LampView> Selection => _lamps.Where(l => l.IsSelected);
 
@@ -65,10 +104,11 @@ internal sealed partial class KeyboardView : UserControl
             _canvas.Children.Add(lamp);
             if (!lamp.CanLight)
                 continue;
-            lamp.PointerPressed += OnPointerPressed;
             lamp.KeyDown += OnLampKeyDown;
             lamp.SelectRequested += l => Select(new[] { l });
+            lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : Selection.Where(o => o != l).ToArray());
         }
+        _canvas.Children.Add(_box);
         // The engine's order: the keys, then the zones as DrawnKeyboard lists them.
         _lit = [.. _lamps.Where(l => l.Key is not null), .. _keyboard.Zones.Select(z => _lamps.First(l => l.Zone == z))];
         _colours = new Rgb[_lit.Count];
@@ -80,7 +120,18 @@ internal sealed partial class KeyboardView : UserControl
 
         // Dark whatever the window's theme, so focus rings and text suit the stage.
         RequestedTheme = ElementTheme.Dark;
-        Content = new Border { Background = new SolidColorBrush(Stage.Back), CornerRadius = new CornerRadius(8), Child = _canvas };
+        var stage = new Border { Background = new SolidColorBrush(Stage.Back), CornerRadius = new CornerRadius(8), Child = _canvas };
+        Content = stage;
+        stage.PointerPressed += OnPointerPressed;
+        stage.PointerMoved += OnPointerMoved;
+        stage.PointerReleased += (_, e) =>
+        {
+            // The last move can be left out when the mouse is quick, so the drag ends where it was let go.
+            MoveTo(e.GetCurrentPoint(_canvas).Position);
+            stage.ReleasePointerCapture(e.Pointer);
+        };
+        stage.PointerCaptureLost += (_, _) => EndGesture();
+        stage.PointerExited += (_, _) => SetHot(null);
         AutomationProperties.SetName(_canvas, "Keyboard");
         AutomationProperties.SetName(this, "Keyboard");
         IsTabStop = false;
@@ -89,23 +140,48 @@ internal sealed partial class KeyboardView : UserControl
         KeyDown += OnKeyDown;
     }
 
-    public void Show(ProfileDocument? document, LightingProfile? profile)
+    /// <summary>Shows another profile, with nothing selected.</summary>
+    public void Show(ProfileDocument? document, string path)
     {
-        Animate(false);
+        _gesture = Gesture.None;
+        _path = path;
         _document = document;
-        _engine = null;
+        Refresh();
         Select(Array.Empty<LampView>());
-        if (profile is { Effects.Count: > 0 })
-        {
-            var (layout, positions) = _keyboard.Lamps();
-            _engine = new EffectEngine(profile, layout, positions);
-        }
+    }
+
+    /// <summary>Draws the same profile again after it changed; after an undo it is another document.</summary>
+    public void Refresh(ProfileDocument? document)
+    {
+        _document = document;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
         foreach (var lamp in _lamps)
             lamp.Description = Describe(lamp);
+        ShowColours();
+    }
+
+    private void ShowColours()
+    {
+        _engine = null;
+        if (_document is { Effects.Count: > 0 } doc)
+        {
+            try
+            {
+                var (layout, positions) = _engineLamps ??= _keyboard.Lamps();
+                _engine = new EffectEngine(doc.ToLightingProfile(_path), layout, positions);
+            }
+            catch (ProfileException)
+            {
+                // Shown without its effects; the window says what is wrong.
+            }
+        }
         Draw();
         // Animation follows Settings > Accessibility > Visual effects > Animation effects.
-        if (_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-            Animate(true);
+        Animate(_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled);
     }
 
     /// <summary>As wide as there is room for, and only as tall as the drawing needs.</summary>
@@ -150,6 +226,8 @@ internal sealed partial class KeyboardView : UserControl
         Place(_glow, extent);
         foreach (var lamp in _lamps)
             lamp.Arrange(unit, origin);
+        _unit = unit;
+        _origin = origin;
     }
 
     private void Animate(bool on)
@@ -257,9 +335,15 @@ internal sealed partial class KeyboardView : UserControl
 
     public void Select(IReadOnlyCollection<LampView> lamps)
     {
+        var changed = false;
         foreach (var lamp in _lamps)
-            lamp.IsSelected = lamps.Contains(lamp);
-        SelectionChanged?.Invoke();
+        {
+            var selected = lamp.CanLight && lamps.Contains(lamp);
+            changed |= selected != lamp.IsSelected;
+            lamp.IsSelected = selected;
+        }
+        if (changed)
+            SelectionChanged?.Invoke();
     }
 
     public LampView? Find(string keyOrZone) =>
@@ -274,15 +358,163 @@ internal sealed partial class KeyboardView : UserControl
         SelectionChanged?.Invoke();
     }
 
+    private LampView? Hit(Point p)
+    {
+        double x = (p.X - _origin.X) / _unit, y = (p.Y - _origin.Y) / _unit;
+        return _lit.FirstOrDefault(l => l.Contains(x, y));
+    }
+
+    private void SetHot(LampView? lamp)
+    {
+        if (lamp == _hot)
+            return;
+        if (_hot is not null)
+            _hot.IsHot = false;
+        _hot = lamp;
+        if (lamp is not null)
+            lamp.IsHot = true;
+        HotChanged?.Invoke(lamp);
+    }
+
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        var lamp = (LampView)sender;
-        lamp.Focus(FocusState.Pointer);
-        if (IsDown(VirtualKey.Control))
-            Toggle(lamp);
-        else
-            Select(new[] { lamp });
+        if (_document is null || _gesture != Gesture.None)
+            return;
+        var point = e.GetCurrentPoint(_canvas);
+        var right = point.Properties.IsRightButtonPressed;
+        if (!right && !point.Properties.IsLeftButtonPressed)
+            return;
         e.Handled = true;
+        var hit = Hit(point.Position);
+        hit?.Focus(FocusState.Pointer);
+        if (!right && e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu))
+        {
+            if (hit is not null)
+                ColourPicked?.Invoke(ColourOf(hit));
+            return;
+        }
+        var add = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
+        _from = _last = point.Position;
+        _touched.Clear();
+        _changed.Clear();
+        if (!right && (SelectMode || add))
+        {
+            // Ctrl keeps what was selected, and takes out a key clicked again.
+            _gesture = Gesture.Select;
+            var selected = add ? Selection.ToHashSet() : [];
+            if (hit is not null && !selected.Remove(hit))
+                selected.Add(hit);
+            _selectedBefore = selected;
+            Select(selected);
+        }
+        else
+        {
+            _gesture = right ? Gesture.Reset : Gesture.Paint;
+            if (hit is null && !right)
+                Select(Array.Empty<LampView>()); // a click on the empty deck
+            else
+                Paint(hit);
+        }
+        ((UIElement)sender).CapturePointer(e.Pointer);
+    }
+
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        var position = e.GetCurrentPoint(_canvas).Position;
+        SetHot(_document is null ? null : Hit(position));
+        // Newest first: the positions Windows bundled into this move, so a quick curve keeps its shape.
+        if (_gesture is Gesture.Paint or Gesture.Reset)
+        {
+            foreach (var point in e.GetIntermediatePoints(_canvas).Reverse())
+                MoveTo(point.Position);
+        }
+        MoveTo(position);
+    }
+
+    private void MoveTo(Point position)
+    {
+        if (_gesture == Gesture.None)
+            return;
+        if (_gesture == Gesture.Select)
+        {
+            SelectBox(position);
+            return;
+        }
+        // Along the line from the last point, so a fast drag does not skip keys.
+        double dx = position.X - _last.X, dy = position.Y - _last.Y;
+        var steps = (int)Math.Ceiling(Math.Sqrt(dx * dx + dy * dy) / Math.Max(1, _unit * 0.25));
+        for (var i = 1; i <= steps; i++)
+            Paint(Hit(new Point(_last.X + dx * i / steps, _last.Y + dy * i / steps)));
+        _last = position;
+    }
+
+    private void SelectBox(Point to)
+    {
+        double x0 = Math.Min(_from.X, to.X), x1 = Math.Max(_from.X, to.X), y0 = Math.Min(_from.Y, to.Y), y1 = Math.Max(_from.Y, to.Y);
+        if (_box.Visibility == Visibility.Collapsed && x1 - x0 < 4 && y1 - y0 < 4)
+            return;
+        _box.Visibility = Visibility.Visible;
+        Canvas.SetLeft(_box, x0);
+        Canvas.SetTop(_box, y0);
+        _box.Width = x1 - x0;
+        _box.Height = y1 - y0;
+        double left = (x0 - _origin.X) / _unit, right = (x1 - _origin.X) / _unit, top = (y0 - _origin.Y) / _unit, bottom = (y1 - _origin.Y) / _unit;
+        Select(_lit.Where(l => _selectedBefore.Contains(l)
+            || l.Bounds.X < right && l.Bounds.X + l.Bounds.W > left && l.Bounds.Y < bottom && l.Bounds.Y + l.Bounds.H > top).ToHashSet());
+    }
+
+    /// <summary>Ends a click or drag, however it ended, as one step to undo.</summary>
+    public void EndGesture()
+    {
+        var gesture = _gesture;
+        _gesture = Gesture.None;
+        _box.Visibility = Visibility.Collapsed;
+        if (gesture is Gesture.Paint or Gesture.Reset && _changed.Count > 0)
+            Edited?.Invoke(StepName(gesture));
+    }
+
+    private string StepName(Gesture gesture)
+    {
+        var what = _changed.Count == 1
+            ? _changed.First() is LightingZone z ? LightingZones.DisplayName(z) : _lamps.First(l => l.Key == (string)_changed.First()).Title
+            : _changed.All(c => c is string) ? $"{_changed.Count} keys" : $"{_changed.Count} keys and zones";
+        return $"{(gesture == Gesture.Reset ? "Reset" : "Paint")} {what}";
+    }
+
+    private Rgb ColourOf(LampView lamp) => lamp.Zone is { } z ? _document!.ColourOf(z.Zone) : _document!.ColourOf(lamp.Key!);
+
+    private void Paint(LampView? lamp)
+    {
+        if (_document is null || lamp is null)
+            return;
+        // Both vents are one zone, and both Enter keys one key.
+        object target = lamp.Zone is { } z ? z.Zone : lamp.Key!;
+        if (!_touched.Add(target))
+            return;
+        var colour = _gesture == Gesture.Reset ? _document.Base : PaintColour;
+        if (ColourOf(lamp) == colour)
+            return;
+        if (lamp.Zone is { } zone)
+            _document.Paint(zone.Zone, colour);
+        else
+            _document.Paint(lamp.Key!, colour);
+        _changed.Add(target);
+        ShowColours();
+        foreach (var l in _lamps.Where(l => lamp.Zone is null ? l.Key == lamp.Key : l.Zone?.Zone == lamp.Zone.Zone))
+            l.Description = Describe(l);
+    }
+
+    /// <summary>Paints or resets lamps from the keyboard, as one step.</summary>
+    private void PaintNow(Gesture gesture, IEnumerable<LampView> lamps)
+    {
+        if (_gesture != Gesture.None)
+            return; // the mouse is in the middle of a drag
+        _touched.Clear();
+        _changed.Clear();
+        _gesture = gesture;
+        foreach (var lamp in lamps)
+            Paint(lamp);
+        EndGesture();
     }
 
     private void OnLampKeyDown(object sender, KeyRoutedEventArgs e)
@@ -298,8 +530,12 @@ internal sealed partial class KeyboardView : UserControl
         };
         if (next is not null)
             next.Focus(FocusState.Keyboard);
-        else if (e.Key == VirtualKey.Space)
+        else if (e.Key == VirtualKey.Space && (SelectMode || IsDown(VirtualKey.Control)))
             Toggle(lamp);
+        else if (e.Key == VirtualKey.Space)
+            PaintNow(Gesture.Paint, new[] { lamp });
+        else if (e.Key == VirtualKey.Delete)
+            PaintNow(Gesture.Reset, lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
         else if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down))
             return;
         e.Handled = true;

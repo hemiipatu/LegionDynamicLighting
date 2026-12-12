@@ -26,6 +26,7 @@ internal sealed partial class LampView : UserControl
     private readonly TextBlock _legend = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextLineBounds = TextLineBounds.Tight };
     private readonly Border _legendBox = new();
     private readonly SolidColorBrush _fill = new(Stage.Cap), _edge = new(Stage.Line), _ink = new(Stage.Muted);
+    private SolidColorBrush HotEdge => field ??= new SolidColorBrush(Stage.Text);
     private Color? _shown;
     private bool _known;
 
@@ -37,7 +38,36 @@ internal sealed partial class LampView : UserControl
     public bool CanLight => Key is not null || Zone is not null;
 
     /// <summary>What a screen reader says after the name: colour and group.</summary>
-    public string Description { get; set; } = "";
+    public string Description
+    {
+        get;
+        set
+        {
+            if (value == field)
+                return;
+            var old = SpokenName;
+            field = value;
+            // Read out when the focused key is painted.
+            if (FrameworkElementAutomationPeer.FromElement(this) is { } peer)
+                peer.RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, old, SpokenName);
+        }
+    } = "";
+
+    public string SpokenName => Description.Length == 0 ? Title : $"{Title}, {Description}";
+
+    /// <summary>True while the mouse is over the lamp, which brightens its edge.</summary>
+    public bool IsHot
+    {
+        get;
+        set
+        {
+            if (value == field)
+                return;
+            field = value;
+            _cap.Stroke = value ? HotEdge : _edge;
+            _cap.StrokeThickness = value ? 2 : 1;
+        }
+    }
 
     public bool IsSelected
     {
@@ -54,6 +84,9 @@ internal sealed partial class LampView : UserControl
 
     /// <summary>Raised when a screen reader asks for this lamp to be selected.</summary>
     public event Action<LampView>? SelectRequested;
+
+    /// <summary>Raised when a screen reader asks for this lamp to be added to the selection, or taken out.</summary>
+    public event Action<LampView, bool>? SelectionChangeRequested;
 
     public LampView(KeyCap cap) : this(cap.Label, cap.Parts)
     {
@@ -91,6 +124,9 @@ internal sealed partial class LampView : UserControl
         grid.Children.Add(_legendBox);
         Content = grid;
     }
+
+    /// <summary>Whether a point, in key units, is on the lamp. The ISO Enter key is not a rectangle.</summary>
+    public bool Contains(double x, double y) => _parts.Any(p => x >= p.X && x < p.X + p.W && y >= p.Y && y < p.Y + p.H);
 
     /// <summary>Places the lamp for a size of one key, in effective pixels.</summary>
     public void Arrange(float unit, Point origin)
@@ -197,7 +233,7 @@ internal sealed partial class LampView : UserControl
     {
         private LampView Lamp => (LampView)Owner;
 
-        protected override string GetNameCore() => Lamp.Description.Length == 0 ? Lamp.Title : $"{Lamp.Title}, {Lamp.Description}";
+        protected override string GetNameCore() => Lamp.SpokenName;
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
         protected override string GetClassNameCore() => Lamp.Zone is null ? "Key" : "LightingZone";
         protected override IList<AutomationPeer> GetChildrenCore() => [];
@@ -207,7 +243,7 @@ internal sealed partial class LampView : UserControl
         public bool IsSelected => Lamp.IsSelected;
         public IRawElementProviderSimple? SelectionContainer => null;
         public void Select() => Lamp.SelectRequested?.Invoke(Lamp);
-        public void AddToSelection() => Lamp.IsSelected = true;
-        public void RemoveFromSelection() => Lamp.IsSelected = false;
+        public void AddToSelection() => Lamp.SelectionChangeRequested?.Invoke(Lamp, true);
+        public void RemoveFromSelection() => Lamp.SelectionChangeRequested?.Invoke(Lamp, false);
     }
 }

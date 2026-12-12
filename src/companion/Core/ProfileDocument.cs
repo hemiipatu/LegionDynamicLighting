@@ -110,6 +110,31 @@ public sealed class ProfileDocument
     }
 
     /// <summary>
+    /// Paints several keys at once. Groups wholly among them change colour and keep their
+    /// keys; a key from a group only partly among them leaves it.
+    /// </summary>
+    public void Paint(IEnumerable<string> keys, Rgb colour)
+    {
+        var rest = keys.Select(k => Canonical(k) ?? k).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in Groups.Where(g => g.Keys.Count > 0 && g.Keys.All(rest.Contains)))
+        {
+            group.Colour = colour;
+            rest.ExceptWith(group.Keys);
+        }
+        foreach (var key in rest)
+            Paint(key, colour);
+    }
+
+    /// <summary>Sets every key and zone back to the base colour. Groups stay, at the base colour.</summary>
+    public void ResetColours()
+    {
+        KeyColours.Clear();
+        Zones.Clear();
+        foreach (var group in Groups)
+            group.Colour = Base;
+    }
+
+    /// <summary>
     /// Makes a named group of keys. They take the colour most of them already have, and
     /// leave any group they were in.
     /// </summary>
@@ -173,6 +198,25 @@ public sealed class ProfileDocument
         .OrderByDescending(g => g.Count())
         .Select(g => g.Key)
         .ToList();
+
+    /// <summary>A separate copy: changing one leaves the other as it was.</summary>
+    public ProfileDocument Clone()
+    {
+        var copy = new ProfileDocument { Name = Name, Games = [.. Games], Priority = Priority, Brightness = Brightness, Base = Base };
+        foreach (var (zone, colour) in Zones)
+            copy.Zones[zone] = colour;
+        foreach (var (key, colour) in KeyColours)
+            copy.KeyColours[key] = colour;
+        foreach (var group in Groups)
+        {
+            var same = new NamedKeyGroup(group.Name, group.Colour);
+            same.Keys.AddRange(group.Keys);
+            copy.Groups.Add(same);
+        }
+        copy.Effects.AddRange(Effects.Select(e => e.Clone()));
+        copy.Kept.AddRange(Kept.Select(g => new ProfileKeyGroup { Name = g.Name, Colour = g.Colour, Keys = g.Keys is null ? null : [.. g.Keys] }));
+        return copy;
+    }
 
     public static ProfileDocument FromFile(ProfileFile file, string fallbackName)
     {
