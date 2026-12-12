@@ -16,7 +16,7 @@ namespace LegionLightingProfiles.Editor;
 /// <summary>
 /// The editor window: profiles on the left, the keyboard in the middle and details of
 /// whatever is selected on the right. Each profile keeps its own undo history while the
-/// window is open, so moving between profiles loses nothing. It does not light the real keyboard yet.
+/// window is open, so moving between profiles loses nothing.
 /// </summary>
 internal sealed partial class EditorWindow : Window
 {
@@ -50,10 +50,21 @@ internal sealed partial class EditorWindow : Window
                   <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <FontIcon Glyph="&#xE7F4;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw"/>
-                      <TextBlock Text="Shown on screen only" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                    </StackPanel>
+                    <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Center" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="LiveIcon" FontSize="16"/>
+                        <TextBlock x:Name="LiveText"/>
+                      </StackPanel>
+                      <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                          <StackPanel Width="300" Spacing="12">
+                            <TextBlock x:Name="LiveAbout" TextWrapping="Wrap"/>
+                            <ToggleSwitch x:Name="LiveOn" Header="Light the real keyboard" IsOn="True" AutomationProperties.AutomationId="LightKeyboard"/>
+                            <HyperlinkButton x:Name="LiveSettings" Content="Open Dynamic Lighting settings" NavigateUri="ms-settings:personalization-lighting" Padding="0,4" Visibility="Collapsed"/>
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
                     <Button x:Name="ShowDetails" Grid.Column="2" Content="Details" Visibility="Collapsed"/>
                   </Grid>
                   <Grid Grid.Row="1">
@@ -147,6 +158,7 @@ internal sealed partial class EditorWindow : Window
     private readonly Grid _root;
     private readonly ListView _profiles;
     private readonly StackPanel _details;
+    private readonly KeyboardPreview _preview;
     private readonly ScrollViewer _detailScroll;
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
@@ -243,6 +255,15 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup);
         Shortcut(VirtualKey.S, VirtualKeyModifiers.Control, async () => await Save(_current));
         AppWindow.Closing += OnClosing;
+        Log.To = options.Report is null ? null : options.Write;
+        _preview = new KeyboardPreview(DispatcherQueue);
+        _preview.StateChanged += ShowKeyboardState;
+        _keyboard.Drawn += Light;
+        Activated += (_, e) => _preview.InFront(e.WindowActivationState != WindowActivationState.Deactivated);
+        Closed += (_, _) => _preview.Dispose();
+        var live = Part<ToggleSwitch>("LiveOn");
+        live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
+        ShowKeyboardState();
         SetPaint(Colours[0]);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
@@ -488,6 +509,44 @@ internal sealed partial class EditorWindow : Window
         _settingPicker = true;
         _picker.Color = Editor.Stage.ToColor(_keyboard.PaintColour);
         _settingPicker = false;
+    }
+
+    // ---- The real keyboard ----
+
+    private void Light(ProfileDocument? document)
+    {
+        try
+        {
+            _preview.Show(document?.ToLightingProfile(_current!.Path));
+        }
+        catch (ProfileException)
+        {
+            // Not something the keyboard can show; it keeps what it had.
+        }
+    }
+
+    /// <summary>Says whether the real keyboard is showing the profile and, when it is not, what to do.</summary>
+    private void ShowKeyboardState()
+    {
+        const string Keyboard = "\uE765", Screen = "\uE7F4", Warning = "\uE7BA";
+        var (icon, text, about) = _preview.State switch
+        {
+            KeyboardState.Live => (Keyboard, "Keyboard live", "Your keyboard shows this profile as you edit it."),
+            KeyboardState.Off => (Screen, "Shown on screen only", "Your keyboard is not changed while you edit."),
+            KeyboardState.Paused => (Keyboard, "Keyboard paused", "Another window is in front, so Windows has taken back the keyboard. It lights again when you return."),
+            KeyboardState.NotFound => (Warning, "Keyboard not found", "Check that the LegionDynamicLighting driver is installed. You can still edit and save profiles."),
+            KeyboardState.NotGiven => (Warning, "Keyboard not available", "Windows has not let this app light the keyboard. In its settings, turn on Dynamic Lighting and let apps in the foreground control it. You can still edit and save profiles."),
+            KeyboardState.WindowsTooOld => (Warning, "Keyboard not available", "Lighting the keyboard needs Windows 11 build 23466 or later. You can still edit and save profiles."),
+            _ => (Keyboard, "Connecting", "Looking for the keyboard."),
+        };
+        var button = (Button)_root.FindName("Live");
+        ((FontIcon)_root.FindName("LiveIcon")).Glyph = icon;
+        ((TextBlock)_root.FindName("LiveText")).Text = text;
+        ((TextBlock)_root.FindName("LiveAbout")).Text = about;
+        ((FrameworkElement)_root.FindName("LiveSettings")).Visibility = _preview.State == KeyboardState.NotGiven ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(button, $"{text}. Keyboard options");
+        ToolTipService.SetToolTip(button, about);
+        FrameworkElementAutomationPeer.FromElement(button)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     // ---- Saving ----

@@ -37,7 +37,6 @@ internal sealed partial class KeyboardView : UserControl
     private static readonly TimeSpan FrameGap = TimeSpan.FromMilliseconds(30);
     private TimeSpan _lastFrame;
     private bool _animating;
-    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DrawnKeyboard _keyboard;
     private readonly List<LampView> _lamps = [];
     private readonly List<LampView> _lit;
@@ -84,6 +83,9 @@ internal sealed partial class KeyboardView : UserControl
 
     /// <summary>Raised with the key or zone under the mouse, or null.</summary>
     public event Action<LampView?>? HotChanged;
+
+    /// <summary>Raised each time the drawing changes, also part way through a drag, with the profile shown.</summary>
+    public event Action<ProfileDocument?>? Drawn;
 
     public IEnumerable<LampView> Selection => _lamps.Where(l => l.IsSelected);
 
@@ -138,6 +140,12 @@ internal sealed partial class KeyboardView : UserControl
         SizeChanged += (_, _) => ArrangeLamps();
         Unloaded += (_, _) => Animate(false);
         KeyDown += OnKeyDown;
+        // Ripple and Reactive follow keys pressed here, as they do on the real keyboard. Nothing is kept of what is typed.
+        AddHandler(KeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            if (!e.KeyStatus.WasKeyDown)
+                _engine?.Press((ushort)e.Key, Stopwatch.GetElapsedTime(0).TotalSeconds);
+        }), true);
     }
 
     /// <summary>Shows another profile, with nothing selected.</summary>
@@ -180,6 +188,7 @@ internal sealed partial class KeyboardView : UserControl
             }
         }
         Draw();
+        Drawn?.Invoke(_document);
         // Animation follows Settings > Accessibility > Visual effects > Animation effects.
         Animate(_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled);
     }
@@ -243,20 +252,20 @@ internal sealed partial class KeyboardView : UserControl
 
     private void OnRendering(object? sender, object e)
     {
-        var now = _clock.Elapsed;
+        var now = Stopwatch.GetElapsedTime(0);
         if (now - _lastFrame < FrameGap)
             return;
         _lastFrame = now;
         Draw();
         if (FrameTimes.Count < 10_000)
-            FrameTimes.Add((_clock.Elapsed - now).TotalMilliseconds);
+            FrameTimes.Add((Stopwatch.GetElapsedTime(0) - now).TotalMilliseconds);
     }
 
     private void Draw()
     {
         if (_engine is not null)
         {
-            _engine.Frame(_clock.Elapsed.TotalSeconds).CopyTo(_colours, 0);
+            _engine.Frame(Stopwatch.GetElapsedTime(0).TotalSeconds).CopyTo(_colours, 0);
         }
         else
         {
