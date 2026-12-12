@@ -203,9 +203,12 @@ public sealed class ProfileDocument
     }
 
     /// <summary>A group name not used yet: the given one, or it with a number after it.</summary>
-    public string UniqueGroupName(string name)
+    public string UniqueGroupName(string name) => UniqueName(Groups.Select(g => g.Name), name);
+
+    /// <summary>A name not among these: the given one, or it with a number after it.</summary>
+    public static string UniqueName(IEnumerable<string> names, string name)
     {
-        var taken = Groups.Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidate = name;
         for (var n = 2; taken.Contains(candidate); n++)
             candidate = $"{name} {n}";
@@ -358,12 +361,15 @@ public sealed class ProfileDocument
     public string ToJson(IEnumerable<string>? keyOrder = null) =>
         JsonSerializer.Serialize(ToFile(keyOrder), ProfileLoader.JsonOptions) + Environment.NewLine;
 
-    public static ProfileDocument Load(string path)
+    public static ProfileDocument Load(string path) => Parse(File.ReadAllText(path), path);
+
+    /// <summary>Reads a profile from its text; path is for messages, and its name if it has none.</summary>
+    public static ProfileDocument Parse(string text, string path)
     {
         ProfileFile? file;
         try
         {
-            file = JsonSerializer.Deserialize<ProfileFile>(File.ReadAllText(path), ProfileLoader.JsonOptions);
+            file = JsonSerializer.Deserialize<ProfileFile>(text, ProfileLoader.JsonOptions);
         }
         catch (JsonException e)
         {

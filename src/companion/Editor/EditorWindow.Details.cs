@@ -107,7 +107,7 @@ internal sealed partial class EditorWindow
             _ when selected.Count > 0 => $"selected {string.Join(",", selected.Select(l => l.Title))} {string.Join(",", selected.Select(l => l.Key is null ? -1 : doc.Groups.FindIndex(g => g.Contains(l.Key))))} {string.Join("|", doc.Groups.Select(g => g.Name))}",
             _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()}",
         };
-        return $"{_current!.Path} {page}";
+        return $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_current!)} {page}";
     }
 
     private string EffectSignature(ProfileDocument doc, ProfileEffect effect, List<LampView> selected)
@@ -187,7 +187,8 @@ internal sealed partial class EditorWindow
     {
         Heading("This profile cannot be read");
         Text(problem);
-        Text($"Correct {System.IO.Path.GetFileName(_current!.Path)} in a text editor, then open the editor again.");
+        Text($"Correct {_current!.File} in a text editor, then open the editor again.");
+        ActionButton("Delete profile", "DeleteProfile", () => Delete(_current));
     }
 
     private void ShowProfileDetails(ProfileDocument doc)
@@ -274,6 +275,10 @@ internal sealed partial class EditorWindow
         if (doc.Effects.Count > 1)
             Text("Each is drawn over the ones above it.", tight: true);
         ActionButton("Add effect", "AddEffect", () => AddEffect([]));
+
+        Heading("This profile");
+        ActionButton("Duplicate profile", "DuplicateProfile", () => Duplicate(_current!));
+        ActionButton("Delete profile", "DeleteProfile", () => Delete(_current!));
     }
 
     private void ShowSelected(ProfileDocument doc, List<LampView> selected)
@@ -301,15 +306,18 @@ internal sealed partial class EditorWindow
             var others = doc.Groups.Where(g => !keys.All(g.Contains)).ToList();
             if (others.Count > 0)
             {
-                var menu = new MenuFlyout();
-                foreach (var group in others)
+                var button = Named(new DropDownButton { Content = "Add to group", HorizontalAlignment = HorizontalAlignment.Stretch }, "AddToGroup");
+                FreshMenu(() =>
                 {
-                    var n = doc.Groups.IndexOf(group);
-                    var item = new MenuFlyoutItem { Text = group.Name };
-                    item.Click += (_, _) => Change($"Add {Count(keys.Count, "key", "keys")} to {group.Name}", d => d.AddToGroup(d.Groups[n], keys));
-                    menu.Items.Add(item);
-                }
-                _details.Children.Add(Named(new DropDownButton { Content = "Add to group", Flyout = menu, HorizontalAlignment = HorizontalAlignment.Stretch }, "AddToGroup"));
+                    var menu = new MenuFlyout();
+                    foreach (var group in others)
+                    {
+                        var n = doc.Groups.IndexOf(group);
+                        AddTo(menu, group.Name, () => Change($"Add {Count(keys.Count, "key", "keys")} to {group.Name}", d => d.AddToGroup(d.Groups[n], keys)));
+                    }
+                    return menu;
+                }, menu => button.Flyout = menu);
+                _details.Children.Add(button);
             }
             if (inside.Count > 0)
             {

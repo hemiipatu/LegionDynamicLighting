@@ -30,9 +30,15 @@ internal sealed partial class EditorWindow : Window
           <SplitView x:Name="ListSplit" Grid.Row="1" DisplayMode="CompactInline" IsPaneOpen="True" OpenPaneLength="272" CompactPaneLength="64" PaneBackground="Transparent">
             <SplitView.Pane>
               <Grid>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <TextBlock x:Name="ListHeading" Text="Profiles" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="20,12,12,8" AutomationProperties.HeadingLevel="Level1"/>
                 <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
+                <Button x:Name="New" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="New profile (Ctrl+N)" AutomationProperties.AutomationId="NewProfile" AutomationProperties.Name="New profile">
+                  <StackPanel Orientation="Horizontal" Spacing="20">
+                    <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                    <TextBlock x:Name="NewText" Text="New profile"/>
+                  </StackPanel>
+                </Button>
               </Grid>
             </SplitView.Pane>
             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
@@ -140,15 +146,21 @@ internal sealed partial class EditorWindow : Window
     ];
 
     /// <summary>A profile in the list. One that cannot be read has a problem and no history.</summary>
-    private sealed class Entry(string path, string name, ProfileHistory? history, string? problem)
+    private sealed class Entry(string? path, string name, ProfileHistory? history, string? problem)
     {
-        public string Path { get; } = path;
+        /// <summary>Its file, or null for a new profile not saved yet.</summary>
+        public string? Path { get; set; } = path;
+
+        /// <summary>The file's name, for messages and for finding problems.</summary>
+        public string File => Path is null ? "new profile" : System.IO.Path.GetFileName(Path);
         public string Name => Document?.Name ?? name;
         public string Detail => Document is null ? "Cannot be read" : Document.IsIdleLayout ? "Idle layout" : string.Join(", ", Document.Games);
         public ProfileHistory? History { get; } = history;
         public ProfileDocument? Document => History?.Document;
         public string? Problem { get; } = problem;
-        public bool IsChanged => History?.IsChanged == true;
+        /// <summary>True when there is something of the user's to lose, which an untouched new profile does not have.</summary>
+        public bool IsEdited => History?.IsChanged == true;
+        public bool IsChanged => IsEdited || Path is null;
         /// <summary>When the file was last written as far as the editor knows, to notice changes made elsewhere.</summary>
         public DateTime Written { get; set; }
         public ListViewItem? Item { get; set; }
@@ -253,6 +265,15 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo);
         Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo);
         Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup);
+        FreshMenu(NewMenu, menu => Part<Button>("New").Flyout = menu);
+        _profiles.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Delete || _current is null)
+                return;
+            e.Handled = true;
+            Delete(_current);
+        };
+        Shortcut(VirtualKey.N, VirtualKeyModifiers.Control, NewBlank);
         Shortcut(VirtualKey.S, VirtualKeyModifiers.Control, async () => await Save(_current));
         AppWindow.Closing += OnClosing;
         Log.To = options.Report is null ? null : options.Write;
@@ -296,6 +317,7 @@ internal sealed partial class EditorWindow : Window
             _listOpen = listOpen;
             _listSplit.IsPaneOpen = listOpen;
             _listHeading.Opacity = listOpen ? 1 : 0;
+            ((TextBlock)_root.FindName("NewText")).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in _profiles.Items.OfType<ListViewItem>())
                 ShowItem((Entry)item.Tag);
         }
@@ -329,9 +351,7 @@ internal sealed partial class EditorWindow : Window
             {
                 entry = new Entry(path, Path.GetFileName(path), null, e.Message);
             }
-            entry.Item = new ListViewItem { Tag = entry, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            ShowItem(entry);
-            _profiles.Items.Add(entry.Item);
+            AddItem(entry);
         }
         if (_profiles.Items.Count == 0)
             Open(null);
@@ -362,7 +382,7 @@ internal sealed partial class EditorWindow : Window
         Finish();
         _current = entry;
         _page = Page.Selection;
-        _keyboard.Show(entry?.Document, entry?.Path ?? "");
+        _keyboard.Show(entry?.Document, entry?.File ?? "");
         ShowProfile();
     }
 
@@ -372,6 +392,7 @@ internal sealed partial class EditorWindow : Window
         var history = _current?.History;
         _profileName.Text = _current?.Name ?? "No profiles";
         Title = _current is null ? "Legion Lighting Profiles" : $"{_current.Name}{(_current.IsChanged ? " (not saved)" : "")} - Legion Lighting Profiles";
+        ((Button)_root.FindName("Live")).Visibility = history is null ? Visibility.Collapsed : Visibility.Visible; // nothing to show on it
         _tools.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
         _used.Show(history?.Document.UsedColours().Take(12).ToList() ?? []);
         _used.Mark(_keyboard.PaintColour);
@@ -384,7 +405,8 @@ internal sealed partial class EditorWindow : Window
         }
         Enable(_undo, "Undo", "Ctrl+Z", _pending ?? history?.UndoStep);
         Enable(_redo, "Redo", "Ctrl+Y", history?.RedoStep);
-        _save.IsEnabled = _revert.IsEnabled = _current?.IsChanged == true || _pending is not null;
+        _save.IsEnabled = _current?.IsChanged == true || _pending is not null;
+        _revert.IsEnabled = _current?.IsEdited == true || _pending is not null;
         _reset.IsEnabled = history is not null;
         if (_current is not null)
             ShowItem(_current);
@@ -439,8 +461,9 @@ internal sealed partial class EditorWindow : Window
 
     private void Revert()
     {
-        if (_current?.History?.Revert("Revert to the saved profile") == true)
-            AfterJump("Back to the saved profile. Undo brings your changes back.");
+        var isNew = _current?.Path is null;
+        if (_current?.History?.Revert(isNew ? "Start again" : "Revert to the saved profile") == true)
+            AfterJump($"Back to {(isNew ? "how it started" : "the saved profile")}. Undo brings your changes back.");
     }
 
     private void AfterJump(string message)
@@ -517,7 +540,7 @@ internal sealed partial class EditorWindow : Window
     {
         try
         {
-            _preview.Show(document?.ToLightingProfile(_current!.Path));
+            _preview.Show(document?.ToLightingProfile(_current!.File));
         }
         catch (ProfileException)
         {
@@ -551,7 +574,7 @@ internal sealed partial class EditorWindow : Window
 
     // ---- Saving ----
 
-    private async Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null)
+    private async Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null, bool loses = false)
     {
         if (_asking)
             return ContentDialogResult.None;
@@ -567,7 +590,7 @@ internal sealed partial class EditorWindow : Window
                 PrimaryButtonText = primary,
                 SecondaryButtonText = secondary ?? "",
                 CloseButtonText = primary == "OK" ? "" : "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
+                DefaultButton = loses ? ContentDialogButton.Close : ContentDialogButton.Primary,
             }.ShowAsync();
         }
         finally
@@ -579,18 +602,19 @@ internal sealed partial class EditorWindow : Window
     /// <summary>Writes a profile to its file. False if it was not written.</summary>
     private async Task<bool> Save(Entry? entry)
     {
-        if (entry?.History is not { IsChanged: true } history)
+        if (entry is not { IsChanged: true, History: { } history })
             return false;
-        var file = Path.GetFileName(entry.Path);
+        var path = entry.Path ?? ProfileDocument.NewFileName(_options.ProfilesFolder, entry.Name);
+        var file = Path.GetFileName(path);
         // Written beside the file and then moved over it, so a failure part way leaves the old one whole.
-        var temporary = entry.Path + ".tmp";
+        var temporary = path + ".tmp";
         try
         {
             var reasons = new List<string>();
-            if (File.Exists(entry.Path))
+            if (entry.Path is not null && File.Exists(path))
             {
-                var text = File.ReadAllText(entry.Path);
-                if (File.GetLastWriteTimeUtc(entry.Path) != entry.Written)
+                var text = File.ReadAllText(path);
+                if (File.GetLastWriteTimeUtc(path) != entry.Written)
                     reasons.Add("It was changed outside the editor after it was opened. Saving replaces those changes.");
                 if (text.Contains("//", StringComparison.Ordinal) || text.Contains("/*", StringComparison.Ordinal))
                     reasons.Add("It has comments, which saving removes.");
@@ -598,9 +622,11 @@ internal sealed partial class EditorWindow : Window
             if (reasons.Count > 0 && await Ask($"Replace {file}?", string.Join("\n\n", reasons), "Replace") != ContentDialogResult.Primary)
                 return false;
 
+            Directory.CreateDirectory(_options.ProfilesFolder);
             File.WriteAllText(temporary, history.Document.ToJson(KeyboardLayout.Uk.Keys.Select(k => k.Key).OfType<string>()));
-            File.Move(temporary, entry.Path, overwrite: true);
-            entry.Written = File.GetLastWriteTimeUtc(entry.Path);
+            File.Move(temporary, path, overwrite: entry.Path is not null);
+            entry.Path = path;
+            entry.Written = File.GetLastWriteTimeUtc(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -627,7 +653,7 @@ internal sealed partial class EditorWindow : Window
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         Finish();
-        var changed = _profiles.Items.OfType<ListViewItem>().Select(i => (Entry)i.Tag).Where(e => e.IsChanged).ToList();
+        var changed = _profiles.Items.OfType<ListViewItem>().Select(i => (Entry)i.Tag).Where(e => e.IsEdited).ToList();
         if (_closing || changed.Count == 0)
             return;
         args.Cancel = true;
@@ -663,7 +689,7 @@ internal sealed partial class EditorWindow : Window
         _reset.Content = selected.Count == 0 ? "Reset all colours" : "Reset selected";
         if (_current is null)
         {
-            _status.Text = $"Put profiles in {_options.ProfilesFolder} and open the editor again.";
+            _status.Text = "Choose New profile to make your first layout.";
             return;
         }
         if (_current.Document is not { } doc)

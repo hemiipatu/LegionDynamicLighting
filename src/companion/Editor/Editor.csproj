@@ -44,6 +44,11 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>
+  <!-- Built in, so New profile has its examples even when the files are gone. -->
+  <ItemGroup>
+    <EmbeddedResource Include="../profiles/warzone.json" LogicalName="example-game.json" />
+    <EmbeddedResource Include="../profiles/idle.json.example" LogicalName="example-idle.json" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="../App/app.ico" Link="app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../profiles/*.json" LinkBase="profiles" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

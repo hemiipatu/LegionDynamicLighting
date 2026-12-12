@@ -46,6 +46,26 @@ public class DetailEditingTests
         Assert.Equal("movement 2", b.Name);
     }
 
+    [Fact]
+    public void NamesNewProfilesAndTheirFilesApart()
+    {
+        Assert.Equal("New profile", ProfileDocument.UniqueName(["Warzone"], "New profile"));
+        Assert.Equal("New profile 3", ProfileDocument.UniqueName(["new profile", "New profile 2"], "New profile"));
+
+        var folder = Directory.CreateTempSubdirectory("profiles-").FullName;
+        try
+        {
+            Assert.Equal("call-of-duty-warzone.json", Path.GetFileName(ProfileDocument.NewFileName(folder, "Call of Duty: Warzone")));
+            File.WriteAllText(Path.Combine(folder, "warzone.json"), "{}");
+            Assert.Equal("warzone-2.json", Path.GetFileName(ProfileDocument.NewFileName(folder, "Warzone")));
+            Assert.Equal("profile.json", Path.GetFileName(ProfileDocument.NewFileName(folder, "..\\:/")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Pairs))]
     public void ChangingTypeAlwaysLeavesAnEffectThatLoads(EffectKind from, EffectKind to)
