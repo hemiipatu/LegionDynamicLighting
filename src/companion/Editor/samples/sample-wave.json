@@ -1,0 +1,13 @@
+{
+  "name": "Sample: rainbow wave and starlight",
+  "games": ["sample-game.exe"],
+  "base": "#101828",
+  "accent": "#0078D4",
+  "keys": [
+    { "name": "Movement", "colour": "#FFFFFF", "keys": ["W", "A", "S", "D"] }
+  ],
+  "effects": [
+    { "type": "wave", "size": 0.5 },
+    { "type": "starlight", "colours": ["#FFFFFF"], "size": 0.3 }
+  ]
+}

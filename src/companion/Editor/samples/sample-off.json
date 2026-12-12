@@ -1,0 +1,5 @@
+{
+  "name": "Sample: everything off, with a long profile name that has to be shortened",
+  "games": ["first-example-game.exe", "second-example-game.exe", "third-example-game.exe"],
+  "base": "off"
+}

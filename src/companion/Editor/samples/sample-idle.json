@@ -1,0 +1,10 @@
+{
+  "name": "Sample: idle",
+  "brightness": 0.6,
+  "base": "#1A0A30",
+  "accent": "#6500FF",
+  "keys": [
+    { "name": "Function row", "colour": "#6500FF", "keys": ["Escape", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"] },
+    { "name": "Arrows", "colour": "#00D4FF", "keys": ["Up", "Down", "Left", "Right"] }
+  ]
+}

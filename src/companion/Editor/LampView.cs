@@ -1,0 +1,213 @@
+using LegionLightingProfiles.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Windows.Foundation;
+using Windows.UI;
+using XamlPath = Microsoft.UI.Xaml.Shapes.Path;
+
+namespace LegionLightingProfiles.Editor;
+
+/// <summary>
+/// One key or zone panel: a real control, so it takes focus, shows the Windows focus
+/// ring and is read out by screen readers.
+/// </summary>
+internal sealed partial class LampView : UserControl
+{
+    private const float KeyGap = 0.08f, ZoneGap = 0.02f;
+
+    private readonly IReadOnlyList<KeyRect> _parts;
+    private readonly XamlPath _cap = new() { StrokeThickness = 1 };
+    private readonly XamlPath _outline = new() { Stroke = new SolidColorBrush(Stage.Text), Fill = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), StrokeThickness = 2, StrokeDashArray = [3, 2], Visibility = Visibility.Collapsed };
+    private readonly TextBlock _legend = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextLineBounds = TextLineBounds.Tight };
+    private readonly Border _legendBox = new();
+    private readonly SolidColorBrush _fill = new(Stage.Cap), _edge = new(Stage.Line), _ink = new(Stage.Muted);
+    private Color? _shown;
+    private bool _known;
+
+    /// <summary>The profile key name, or null for a zone or a key Windows cannot light (Fn).</summary>
+    public string? Key { get; }
+    public ZonePart? Zone { get; }
+    public string Title { get; }
+    public KeyRect Bounds { get; }
+    public bool CanLight => Key is not null || Zone is not null;
+
+    /// <summary>What a screen reader says after the name: colour and group.</summary>
+    public string Description { get; set; } = "";
+
+    public bool IsSelected
+    {
+        get => _outline.Visibility == Visibility.Visible;
+        set
+        {
+            if (value == IsSelected)
+                return;
+            _outline.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (FrameworkElementAutomationPeer.FromElement(this) is { } peer)
+                peer.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !value, value);
+        }
+    }
+
+    /// <summary>Raised when a screen reader asks for this lamp to be selected.</summary>
+    public event Action<LampView>? SelectRequested;
+
+    public LampView(KeyCap cap) : this(cap.Label, cap.Parts)
+    {
+        Key = cap.Key;
+        Bounds = cap.Bounds;
+        Title = Speak(cap);
+        _legend.Opacity = cap.Key is null ? 0.6 : 1;
+        IsTabStop = cap.Key is not null;
+    }
+
+    public LampView(ZonePart zone) : this(zone.Zone == LightingZone.Vents ? "Vent" : zone.Name, new[] { zone.Bounds })
+    {
+        Zone = zone;
+        Bounds = zone.Bounds;
+        Title = zone.Name;
+        _legend.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+    }
+
+    private LampView(string label, IReadOnlyList<KeyRect> parts)
+    {
+        _parts = parts;
+        Title = label;
+        IsTabStop = true;
+        UseSystemFocusVisuals = true;
+        _legend.Text = label;
+        _legend.Foreground = _ink;
+        _legendBox.Child = _legend;
+        _legendBox.HorizontalAlignment = HorizontalAlignment.Left;
+        _legendBox.VerticalAlignment = VerticalAlignment.Top;
+        _cap.Fill = _fill;
+        _cap.Stroke = _edge;
+        var grid = new Grid();
+        grid.Children.Add(_cap);
+        grid.Children.Add(_outline);
+        grid.Children.Add(_legendBox);
+        Content = grid;
+    }
+
+    /// <summary>Places the lamp for a size of one key, in effective pixels.</summary>
+    public void Arrange(float unit, Point origin)
+    {
+        Width = Bounds.W * unit;
+        Height = Bounds.H * unit;
+        Canvas.SetLeft(this, origin.X + Bounds.X * unit);
+        Canvas.SetTop(this, origin.Y + Bounds.Y * unit);
+        var gap = Zone is null ? KeyGap : ZoneGap;
+        _cap.Data = Outline(unit, gap, 0.5);
+        _outline.Data = Outline(unit, gap, 1);
+        _legendBox.Width = _parts[0].W * unit;
+        _legendBox.Height = _parts[0].H * unit;
+        _legend.FontSize = Math.Max(8, unit * (Zone is not null ? 0.2 : _legend.Text.Length > 3 ? 0.19 : 0.26));
+        FocusVisualMargin = new Thickness(-1);
+        CornerRadius = new CornerRadius(unit * 0.1);
+    }
+
+    /// <summary>Shows a colour; null is a key that cannot be lit.</summary>
+    public void Show(Rgb? rgb, double brightness)
+    {
+        Color? lit = rgb is { IsOff: false } c ? Stage.Lit(c, brightness) : null;
+        if (_known && _shown == lit)
+            return;
+        var wasLit = _shown is not null;
+        _shown = lit;
+        if (lit is { } colour)
+        {
+            _fill.Color = Stage.Mix(Stage.Cap, colour, Zone?.Zone == LightingZone.LightBar ? 0.8 : 0.34);
+            _edge.Color = Stage.Mix(Stage.Cap, colour, 0.65);
+        }
+        if (_known && wasLit == lit.HasValue)
+            return;
+        _known = true;
+        // Off is shown by a darker cap and a dashed edge as well as by having no colour.
+        if (lit is null)
+        {
+            _fill.Color = rgb is null ? Stage.Cap : Stage.Off;
+            _edge.Color = Stage.Line;
+        }
+        _cap.StrokeDashArray = lit is null && rgb is not null ? [3, 2] : null;
+        _ink.Color = lit is null ? Stage.Muted : Stage.Text;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private static string Speak(KeyCap cap) => cap.Key switch
+    {
+        null => cap.Label,
+        "Space" => "Space",
+        "Up" => "Up arrow", "Down" => "Down arrow", "Left" => "Left arrow", "Right" => "Right arrow",
+        "LeftShift" => "Left Shift", "RightShift" => "Right Shift",
+        "LeftCtrl" => "Left Ctrl", "RightCtrl" => "Right Ctrl",
+        "LeftAlt" => "Left Alt", "RightAlt" => cap.Label == "AltGr" ? "Alt Gr" : "Right Alt",
+        "LeftWin" => "Windows key",
+        var k when k.StartsWith("Num", StringComparison.Ordinal) => $"Numpad {cap.Label}",
+        _ => cap.Label,
+    };
+
+    private PathGeometry Outline(float unit, float gap, double inset)
+    {
+        Rect Local(KeyRect r) => new(
+            (r.X - Bounds.X + gap) * unit + inset, (r.Y - Bounds.Y + gap) * unit + inset,
+            Math.Max(1, (r.W - 2 * gap) * unit - 2 * inset), Math.Max(1, (r.H - 2 * gap) * unit - 2 * inset));
+
+        var top = Local(_parts[0]);
+        if (_parts.Count != 2)
+            return Rounded([new(top.Left, top.Top), new(top.Right, top.Top), new(top.Right, top.Bottom), new(top.Left, top.Bottom)], unit * 0.1);
+        // The ISO Enter key is one L-shaped outline, so no line shows where its parts meet.
+        var bottom = Local(_parts[1]);
+        return Rounded(
+        [
+            new(top.Left, top.Top), new(top.Right, top.Top), new(top.Right, bottom.Bottom),
+            new(bottom.Left, bottom.Bottom), new(bottom.Left, top.Bottom), new(top.Left, top.Bottom),
+        ], unit * 0.1);
+    }
+
+    private static PathGeometry Rounded(Point[] corners, double radius)
+    {
+        static Point Towards(Point from, Point to, double distance)
+        {
+            var dx = to.X - from.X;
+            var dy = to.Y - from.Y;
+            var length = Math.Sqrt(dx * dx + dy * dy);
+            var t = length == 0 ? 0 : Math.Min(distance, length / 2) / length;
+            return new Point(from.X + dx * t, from.Y + dy * t);
+        }
+        var figure = new PathFigure { IsClosed = true };
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var corner = corners[i];
+            var before = Towards(corner, corners[(i + corners.Length - 1) % corners.Length], radius);
+            var after = Towards(corner, corners[(i + 1) % corners.Length], radius);
+            if (i == 0)
+                figure.StartPoint = before;
+            else
+                figure.Segments.Add(new LineSegment { Point = before });
+            figure.Segments.Add(new QuadraticBezierSegment { Point1 = corner, Point2 = after });
+        }
+        return new PathGeometry { Figures = [figure] };
+    }
+
+    private sealed partial class Peer(LampView owner) : FrameworkElementAutomationPeer(owner), ISelectionItemProvider
+    {
+        private LampView Lamp => (LampView)Owner;
+
+        protected override string GetNameCore() => Lamp.Description.Length == 0 ? Lamp.Title : $"{Lamp.Title}, {Lamp.Description}";
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+        protected override string GetClassNameCore() => Lamp.Zone is null ? "Key" : "LightingZone";
+        protected override IList<AutomationPeer> GetChildrenCore() => [];
+        protected override object? GetPatternCore(PatternInterface pattern) =>
+            pattern == PatternInterface.SelectionItem && Lamp.CanLight ? this : base.GetPatternCore(pattern);
+
+        public bool IsSelected => Lamp.IsSelected;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() => Lamp.SelectRequested?.Invoke(Lamp);
+        public void AddToSelection() => Lamp.IsSelected = true;
+        public void RemoveFromSelection() => Lamp.IsSelected = false;
+    }
+}

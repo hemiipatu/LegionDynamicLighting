@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>LegionLightingEditor</AssemblyName>
+    <RootNamespace>LegionLightingProfiles.Editor</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>true</SelfContained>
+    <!-- The window is built in C# with no .xaml files, because the XAML compiler only runs on Windows. -->
+    <WinUIVersion>2.7.2</WinUIVersion>
+    <UseWinUI>true</UseWinUI>
+    <!-- For the tray host, to check that the two share a process. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../App/app.ico</ApplicationIcon>
+    <!-- No resources of our own to index; MergeResources below merges the ones WinUI needs. -->
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <AppxGeneratePrisForPortableLibrariesEnabled>false</AppxGeneratePrisForPortableLibrariesEnabled>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <!-- WinUI has to be unpacked to run, so a single exe unpacks everything the first time it starts. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- The check wants the SDK's own resources.pri step, which MergeResources replaces. -->
+    <WindowsAppSDKSingleFileVerifyConfiguration>false</WindowsAppSDKSingleFileVerifyConfiguration>
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="$(WinUIVersion)" />
+    <ProjectReference Include="../Core/Core.csproj" />
+    <!-- WinForms is named in full where it is used, so its types do not clash with WinUI's. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../App/app.ico" Link="app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../profiles/*.json" LinkBase="profiles" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="samples/*.json" Link="profiles/%(Filename)%(Extension)" ExcludeFromSingleFile="true" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- mt.exe only runs on Windows. Set after the SDK's own targets have chosen theirs. -->
+  <Target Name="UseManifestMergeScript" BeforeTargets="CreateWinRTRegistration" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <PropertyGroup>
+      <ManifestTool>$(MSBuildProjectDirectory)/../../../tools/merge-manifests.py</ManifestTool>
+    </PropertyGroup>
+  </Target>
+  <!-- An unpackaged app loads resources.pri: WinUI's control styles, and its text such as colour names. -->
+  <Target Name="MergeResources" AfterTargets="ResolveReferences" BeforeTargets="AssignTargetPaths" DependsOnTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents">
+    <PropertyGroup>
+      <_MergedPri>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)resources.pri</_MergedPri>
+      <_PriWork>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)pri</_PriWork>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WinUIPri Include="$(NuGetPackageRoot)microsoft.windowsappsdk.*/$(WinUIVersion)/runtimes-framework/win-x64/native/*.pri" />
+      <_MakePri Include="$(NuGetPackageRoot)microsoft.windows.sdk.buildtools/*/bin/*/x64/makepri.exe" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_MakePriExe>%(_MakePri.FullPath)</_MakePriExe>
+    </PropertyGroup>
+    <Exec Command="python3 -I ../../../tools/merge-resources.py &quot;$(_MakePriExe)&quot; &quot;$(_PriWork)&quot; &quot;$(_MergedPri)&quot; @(_WinUIPri->'&quot;%(FullPath)&quot;', ' ')" />
+    <ItemGroup>
+      <Content Include="$(_MergedPri)" Link="resources.pri" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>
