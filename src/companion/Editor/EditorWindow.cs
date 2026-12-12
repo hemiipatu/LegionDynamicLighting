@@ -38,9 +38,12 @@ internal sealed partial class EditorWindow : Window
             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
               <SplitView x:Name="DetailSplit" PanePlacement="Right" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="304" PaneBackground="Transparent">
                 <SplitView.Pane>
-                  <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
-                    <StackPanel x:Name="Details" Padding="20,20,20,24" Spacing="16"/>
-                  </ScrollViewer>
+                  <Grid>
+                    <Border x:Name="DetailBack" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed"/>
+                    <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                      <StackPanel x:Name="Details" Padding="20,20,20,24" Spacing="16"/>
+                    </ScrollViewer>
+                  </Grid>
                 </SplitView.Pane>
                 <Grid Padding="24,18,24,16" RowSpacing="12">
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -115,20 +118,6 @@ internal sealed partial class EditorWindow : Window
         </Grid>
         """;
 
-    private const string FactTemplate = """
-        <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Spacing="4">
-          <TextBlock x:Name="Label" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Border x:Name="Chip" Width="20" Height="20" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="Value" TextWrapping="Wrap" MaxWidth="260" VerticalAlignment="Center" IsTextSelectionEnabled="True"/>
-          </StackPanel>
-        </StackPanel>
-        """;
-
-    private const string TitleTemplate = """
-        <TextBlock xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>
-        """;
-
     /// <summary>Below these widths, in effective pixels, the list shrinks and then the details slide over.</summary>
     private const double ListShrinksAt = 1180, DetailsOverlayAt = 960;
 
@@ -158,6 +147,7 @@ internal sealed partial class EditorWindow : Window
     private readonly Grid _root;
     private readonly ListView _profiles;
     private readonly StackPanel _details;
+    private readonly ScrollViewer _detailScroll;
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
     private readonly Button _showDetails;
@@ -183,6 +173,7 @@ internal sealed partial class EditorWindow : Window
         T Part<T>(string name) => (T)_root.FindName(name);
         _profiles = Part<ListView>("Profiles");
         _details = Part<StackPanel>("Details");
+        _detailScroll = Part<ScrollViewer>("DetailScroll");
         _listSplit = Part<SplitView>("ListSplit");
         _detailSplit = Part<SplitView>("DetailSplit");
         _profileName = Part<TextBlock>("ProfileName");
@@ -222,7 +213,7 @@ internal sealed partial class EditorWindow : Window
         SizeToScreen();
 
         _profiles.SelectionChanged += (_, _) => Open((_profiles.SelectedItem as ListViewItem)?.Tag as Entry);
-        _keyboard.SelectionChanged += () => { ShowSelection(); ShowStatus(); };
+        _keyboard.SelectionChanged += OnSelectionChanged;
         _keyboard.Edited += Commit;
         _keyboard.ColourPicked += SetPaint;
         _keyboard.HotChanged += _ => ShowStatus();
@@ -241,14 +232,15 @@ internal sealed partial class EditorWindow : Window
             if (!_settingPicker)
                 UseColour(new Rgb(e.NewColor.R, e.NewColor.G, e.NewColor.B));
         };
-        _undo.Click += (_, _) => Undo();
-        _redo.Click += (_, _) => Redo();
-        _revert.Click += (_, _) => Revert();
-        _reset.Click += (_, _) => ResetColours();
-        _save.Click += async (_, _) => await Save(_current);
+        _undo.Click += (_, _) => { Finish(); Undo(); };
+        _redo.Click += (_, _) => { Finish(); Redo(); };
+        _revert.Click += (_, _) => { Finish(); Revert(); };
+        _reset.Click += (_, _) => { Finish(); ResetColours(); };
+        _save.Click += async (_, _) => { Finish(); await Save(_current); };
         Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control, Undo);
         Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo);
         Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo);
+        Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup);
         Shortcut(VirtualKey.S, VirtualKeyModifiers.Control, async () => await Save(_current));
         AppWindow.Closing += OnClosing;
         SetPaint(Colours[0]);
@@ -292,6 +284,7 @@ internal sealed partial class EditorWindow : Window
         _detailsInline = inline;
         _detailSplit.DisplayMode = inline ? SplitViewDisplayMode.Inline : SplitViewDisplayMode.Overlay;
         _detailSplit.IsPaneOpen = inline;
+        ((Border)_root.FindName("DetailBack")).Visibility = inline ? Visibility.Collapsed : Visibility.Visible; // it slides over the keyboard
         _showDetails.Visibility = inline ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -337,13 +330,7 @@ internal sealed partial class EditorWindow : Window
         // The profile's colours as stripes: its base, then the most used.
         var swatch = (Grid)content.FindName("Swatch");
         var colours = entry.Document is { } d ? new[] { d.Base }.Concat(d.UsedColours()).Distinct().Take(4).ToList() : [];
-        for (var i = 0; i < colours.Count; i++)
-        {
-            swatch.ColumnDefinitions.Add(new ColumnDefinition());
-            var stripe = new Border { Background = new SolidColorBrush(colours[i].IsOff ? Editor.Stage.Off : Editor.Stage.ToColor(colours[i])) };
-            Grid.SetColumn(stripe, i);
-            swatch.Children.Add(stripe);
-        }
+        Stripes(swatch, colours);
         entry.Item!.Content = content;
         AutomationProperties.SetName(entry.Item, $"{entry.Name}, {detail}");
         ToolTipService.SetToolTip(entry.Item, $"{entry.Name}\n{detail}");
@@ -353,6 +340,7 @@ internal sealed partial class EditorWindow : Window
     {
         Finish();
         _current = entry;
+        _page = Page.Selection;
         _keyboard.Show(entry?.Document, entry?.Path ?? "");
         ShowProfile();
     }
@@ -373,13 +361,13 @@ internal sealed partial class EditorWindow : Window
             ToolTipService.SetToolTip(button, $"{what} ({keys})");
             AutomationProperties.SetName(button, what);
         }
-        Enable(_undo, "Undo", "Ctrl+Z", history?.UndoStep);
+        Enable(_undo, "Undo", "Ctrl+Z", _pending ?? history?.UndoStep);
         Enable(_redo, "Redo", "Ctrl+Y", history?.RedoStep);
-        _save.IsEnabled = _revert.IsEnabled = _current?.IsChanged == true;
+        _save.IsEnabled = _revert.IsEnabled = _current?.IsChanged == true || _pending is not null;
         _reset.IsEnabled = history is not null;
         if (_current is not null)
             ShowItem(_current);
-        ShowSelection();
+        ShowDetails();
         ShowStatus();
     }
 
@@ -400,17 +388,19 @@ internal sealed partial class EditorWindow : Window
         _root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
-    /// <summary>Records a drag or a colour still being chosen, before something else uses the profile.</summary>
+    /// <summary>Records a drag, or a colour or text still being changed, before something else uses the profile.</summary>
     private void Finish()
     {
         _keyboard.EndGesture();
-        Commit(ColourStep());
+        Commit(_pending ?? ColourStep());
     }
 
     /// <summary>Records what has changed as one step to undo, if anything has.</summary>
     private void Commit(string step)
     {
-        if (_current?.History?.Commit(step) == true)
+        var pending = _pending is not null;
+        _pending = null;
+        if (_current?.History?.Commit(step) == true || pending)
             ShowProfile();
     }
 
@@ -633,59 +623,7 @@ internal sealed partial class EditorWindow : Window
             : "Click or drag to paint. Right-click resets a key. Alt+click picks up its colour.";
     }
 
-    // ---- Details ----
-
-    private void ShowSelection()
-    {
-        _details.Children.Clear();
-        var selected = _keyboard.Selection.ToList();
-        if (_current is null)
-            return;
-        if (_current.Problem is { } problem)
-        {
-            Heading("This profile cannot be read");
-            Fact("What is wrong", problem);
-            Fact("What to do", $"Correct {Path.GetFileName(_current.Path)} in a text editor, then open the editor again.");
-            return;
-        }
-        var doc = _current.Document!;
-        if (selected.Count == 0)
-        {
-            Heading("Profile");
-            Fact("When it shows", doc.IsIdleLayout ? "Idle layout: shows when no game is running" : $"Shows when {Any(doc.Games)} is running");
-            if (!doc.IsIdleLayout)
-                Fact("Priority", doc.Priority.ToString(System.Globalization.CultureInfo.CurrentCulture));
-            Fact("Base colour", Stage(doc.Base), doc.Base);
-            Fact("Brightness", doc.Brightness is { } b ? $"{Math.Round(b * 100)}%" : "Default");
-            if (doc.Groups.Count > 0)
-            {
-                Heading("Groups");
-                foreach (var g in doc.Groups)
-                    Fact(Count(g.Keys.Count, "key", "keys"), g.Name, g.Colour);
-            }
-            if (doc.Effects.Count > 0)
-            {
-                Heading("Effects, first drawn underneath");
-                foreach (var e in doc.Effects)
-                    Fact((e.Keys?.Count ?? 0) + (e.Zones?.Count ?? 0) == 0 ? "Whole keyboard" : "Some keys or zones",
-                        EffectKinds.TryParse(e.Type, out var kind) ? EffectKinds.DisplayName(kind) : e.Type ?? "Unknown");
-            }
-            return;
-        }
-        if (selected.Count == 1)
-        {
-            var lamp = selected[0];
-            var colour = lamp.Zone is { } zone ? doc.ColourOf(zone.Zone) : doc.ColourOf(lamp.Key!);
-            Heading(lamp.Title);
-            Fact("Colour", Stage(colour), colour);
-            if (lamp.Key is not null)
-                Fact("Group", doc.GroupOf(lamp.Key)?.Name ?? "None");
-            return;
-        }
-        Heading($"{CountLamps(selected)} selected");
-        foreach (var colour in selected.GroupBy(l => l.Zone is { } z ? doc.ColourOf(z.Zone) : doc.ColourOf(l.Key!)).OrderByDescending(g => g.Count()))
-            Fact(CountLamps([.. colour]), Stage(colour.Key), colour.Key);
-    }
+    // ---- Words ----
 
     private static string Stage(Rgb c) => c.IsOff ? "Off" : $"{Editor.Stage.NameOf(c)} ({c})";
     private static string CountLamps(List<LampView> lamps) =>
@@ -694,34 +632,6 @@ internal sealed partial class EditorWindow : Window
         : Count(lamps.Count, "key or zone", "keys or zones");
     private static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
     private static string Any(List<string> names) => names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} or {names[^1]}";
-
-    private void Heading(string text)
-    {
-        var heading = (TextBlock)XamlReader.Load(TitleTemplate);
-        heading.Text = text;
-        if (_details.Children.Count > 0)
-            heading.Margin = new Thickness(0, 12, 0, 0);
-        _details.Children.Add(heading);
-    }
-
-    private void Fact(string label, string value, Rgb? colour = null)
-    {
-        var fact = (StackPanel)XamlReader.Load(FactTemplate);
-        ((TextBlock)fact.FindName("Label")).Text = label;
-        var text = (TextBlock)fact.FindName("Value");
-        text.Text = value;
-        var chip = (Border)fact.FindName("Chip");
-        if (colour is { } c)
-        {
-            chip.Background = new SolidColorBrush(c.IsOff ? Editor.Stage.Off : Editor.Stage.ToColor(c));
-            text.MaxWidth = 232;
-        }
-        else
-        {
-            chip.Visibility = Visibility.Collapsed;
-        }
-        _details.Children.Add(fact);
-    }
 
     // ---- Measurements ----
 

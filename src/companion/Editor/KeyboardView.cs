@@ -346,10 +346,17 @@ internal sealed partial class KeyboardView : UserControl
             SelectionChanged?.Invoke();
     }
 
+    /// <summary>The lamps of these keys, by profile name. A key the drawing does not have is left out.</summary>
+    public IEnumerable<LampView> Find(IEnumerable<string> keys)
+    {
+        var names = keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _lamps.Where(l => l.Key is not null && names.Contains(ProfileDocument.Canonical(l.Key) ?? l.Key)).ToArray();
+    }
+
     public LampView? Find(string keyOrZone) =>
         _lamps.FirstOrDefault(l => string.Equals(l.Key ?? l.Title, keyOrZone, StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsDown(VirtualKey key) =>
+    public static bool IsDown(VirtualKey key) =>
         InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 
     private void Toggle(LampView lamp)

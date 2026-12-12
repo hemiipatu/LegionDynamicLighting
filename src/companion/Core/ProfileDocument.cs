@@ -181,6 +181,27 @@ public sealed class ProfileDocument
         Groups.Remove(group);
     }
 
+    /// <summary>Renames a group, with a number after the name if another group has it.</summary>
+    public void RenameGroup(NamedKeyGroup group, string name)
+    {
+        group.Name = "";
+        group.Name = UniqueGroupName(name.Trim());
+    }
+
+    /// <summary>
+    /// Adds a game by its program's name, with or without a folder and ".exe". False if
+    /// it is blank or already there.
+    /// </summary>
+    public bool AddGame(string program)
+    {
+        var name = Path.GetFileName(program.Trim().Trim('"').Replace('\\', '/'));
+        var process = LightingProfile.NormaliseGame(name);
+        if (process.Length == 0 || Games.Any(g => LightingProfile.NormaliseGame(g) == process))
+            return false;
+        Games.Add(name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe");
+        return true;
+    }
+
     /// <summary>A group name not used yet: the given one, or it with a number after it.</summary>
     public string UniqueGroupName(string name)
     {
