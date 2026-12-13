@@ -280,6 +280,7 @@ internal sealed partial class EditorWindow
         ActionButton("Add effect", "AddEffect", () => AddEffect([]));
 
         Heading("This profile");
+        ActionButton("Save to keyboard\u2026", "SaveToKeyboard", SaveToKeyboard, "Store its colours in the keyboard itself, for when this app is not running");
         ActionButton("Duplicate profile", "DuplicateProfile", () => Duplicate(_current!));
         ActionButton("Delete profile", "DeleteProfile", () => Delete(_current!));
     }

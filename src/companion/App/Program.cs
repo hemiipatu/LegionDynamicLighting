@@ -20,7 +20,7 @@ internal static class Program
 
         if (args.Length > 0 && args[0].Equals("edit", StringComparison.OrdinalIgnoreCase))
         {
-            EditorHost.RunAlone(args[1..]); // without the tray, for trying the editor out
+            EditorHost.RunAlone(args[1..], new EditorKeyboardMemory(null)); // without the tray, for trying the editor out
             return 0;
         }
 

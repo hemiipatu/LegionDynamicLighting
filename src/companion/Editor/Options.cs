@@ -11,7 +11,7 @@ internal sealed record Options(string ProfilesFolder, string? Report = null, Edi
     /// <summary>Where the exe is, and the profiles and settings beside it.</summary>
     public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
 
-    public static Options Parse(string[] args)
+    public static Options Parse(string[] args, IEditorKeyboardMemory memory)
     {
         string? Value(string name)
         {
@@ -24,7 +24,7 @@ internal sealed record Options(string ProfilesFolder, string? Report = null, Edi
             Value("--theme") switch { "light" => EditorTheme.Light, "dark" => EditorTheme.Dark, _ => null },
             Value("--select"),
             Value("--keys"),
-            Value("--import"));
+            Value("--import")) { Memory = memory };
     }
 
     /// <summary>Where messages go besides the report file, such as the app's log.</summary>
@@ -32,6 +32,8 @@ internal sealed record Options(string ProfilesFolder, string? Report = null, Edi
 
     /// <summary>The real keyboard; null for the editor to find it itself.</summary>
     public IEditorKeyboard? Keyboard { get; init; }
+
+    public required IEditorKeyboardMemory Memory { get; init; }
 
     public void Write(string line)
     {

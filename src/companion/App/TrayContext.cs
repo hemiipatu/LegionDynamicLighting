@@ -74,7 +74,7 @@ internal sealed class TrayContext : ApplicationContext
         _lighting = new LightingController(_ui);
         _lighting.Changed += UpdateMenu;
         _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
-        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, Log.Write);
+        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write);
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
 
         Directory.CreateDirectory(Program.ProfilesFolder);
@@ -221,7 +221,7 @@ internal sealed class TrayContext : ApplicationContext
             OpenOldEditor();
     }
 
-    /// <summary>The WinForms editor, kept until the new one can also save to the keyboard.</summary>
+    /// <summary>The WinForms editor, kept until the new one has been in use for a while.</summary>
     private void OpenOldEditor()
     {
         if (_editor.IsOpen)

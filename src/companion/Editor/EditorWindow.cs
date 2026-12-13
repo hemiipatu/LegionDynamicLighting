@@ -587,7 +587,10 @@ internal sealed partial class EditorWindow : Window
 
     // ---- Saving ----
 
-    private async Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null, bool loses = false)
+    private Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null, bool loses = false) =>
+        Ask(title, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, primary, secondary, loses);
+
+    private async Task<ContentDialogResult> Ask(string title, UIElement content, string primary, string? secondary = null, bool loses = false)
     {
         if (_asking)
             return ContentDialogResult.None;
@@ -599,7 +602,7 @@ internal sealed partial class EditorWindow : Window
                 XamlRoot = _root.XamlRoot,
                 RequestedTheme = _root.ActualTheme,
                 Title = title,
-                Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+                Content = content,
                 PrimaryButtonText = primary,
                 SecondaryButtonText = secondary ?? "",
                 CloseButtonText = primary == "OK" ? "" : "Cancel",
@@ -668,7 +671,8 @@ internal sealed partial class EditorWindow : Window
         if (_closing)
             return;
         Finish();
-        if (!Entries.Any(e => e.IsEdited))
+        args.Cancel = _savingToKeyboard; // a moment, and stopping halfway would hide how it went
+        if (args.Cancel || !Entries.Any(e => e.IsEdited))
             return;
         args.Cancel = true;
         await RequestClose();
@@ -679,7 +683,7 @@ internal sealed partial class EditorWindow : Window
     {
         ToFront();
         Finish();
-        if (_asking) // the question on screen is answered first
+        if (_asking || _savingToKeyboard) // the question on screen is answered first
             return false;
         var changed = Entries.Where(e => e.IsEdited).ToList();
         if (changed.Count > 0 && !await MayClose(changed))

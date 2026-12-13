@@ -11,7 +11,7 @@ namespace LegionLightingProfiles.Editor;
 /// Opens the editor for the tray app. WinUI gets a thread of its own the first time, and
 /// keeps it, as it cannot be started twice in one process. Called on the app's thread.
 /// </summary>
-public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, Action<string> log) : IDisposable
+public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, IEditorKeyboardMemory memory, Action<string> log) : IDisposable
 {
     private Thread? _thread;
     private volatile EditorApp? _app;
@@ -39,7 +39,7 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
 
     private void Start()
     {
-        var options = new Options(profilesFolder) { Log = log, Keyboard = keyboard };
+        var options = new Options(profilesFolder) { Log = log, Keyboard = keyboard, Memory = memory };
         _thread = new Thread(() =>
         {
             try
@@ -82,7 +82,7 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
     }
 
     /// <summary>Runs only the editor, until its window closes, with the options in the command line.</summary>
-    public static void RunAlone(string[] args) => EditorApp.Run(Options.Parse(args), openNow: true);
+    public static void RunAlone(string[] args, IEditorKeyboardMemory memory) => EditorApp.Run(Options.Parse(args, memory), openNow: true);
 }
 
 internal sealed partial class EditorApp : Application, IXamlMetadataProvider
