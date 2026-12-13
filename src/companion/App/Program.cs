@@ -1,11 +1,13 @@
 using System.Runtime.InteropServices;
 using LegionLightingProfiles.Core;
+using LegionLightingProfiles.Editor;
 
 namespace LegionLightingProfiles;
 
 internal static class Program
 {
-    public static string AppFolder => AppContext.BaseDirectory;
+    /// <summary>Where the exe is. BaseDirectory is where the single exe unpacked itself.</summary>
+    public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
     public static string ProfilesFolder => Path.Combine(AppFolder, "profiles");
 
     [STAThread]
@@ -15,6 +17,12 @@ internal static class Program
             return RunCommand(args[1..]);
         if (args.Length > 0 && KeyboardCommand.Names.FirstOrDefault(n => n.Equals(args[0], StringComparison.OrdinalIgnoreCase)) is { } command)
             return RunCommand(args[1..], command);
+
+        if (args.Length > 0 && args[0].Equals("edit", StringComparison.OrdinalIgnoreCase))
+        {
+            EditorHost.RunAlone(args[1..]); // without the tray, for trying the editor out
+            return 0;
+        }
 
         using var single = new Mutex(true, @"Local\LegionLightingProfiles", out var first);
         if (!first)

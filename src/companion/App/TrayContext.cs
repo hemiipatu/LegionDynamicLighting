@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using LegionLightingProfiles.Core;
+using LegionLightingProfiles.Editor;
 using Windows.ApplicationModel;
 
 namespace LegionLightingProfiles;
@@ -27,7 +28,10 @@ internal sealed class TrayContext : ApplicationContext
     private bool _first = true;
     private volatile bool _reloadPending = true;
     private string _folderSignature = "";
-    private EditorForm? _editor;
+    private readonly EditorHost _editor;
+    private readonly TrayKeyboard _editorKeyboard;
+    private EditorForm? _oldEditor;
+    private readonly SynchronizationContext _ui;
     private LightingProfile? _preview;
 
     public TrayContext()
@@ -39,6 +43,7 @@ internal sealed class TrayContext : ApplicationContext
             _device,
             new ToolStripSeparator(),
             new ToolStripMenuItem("Edit profiles...", null, (_, _) => OpenEditor()) { Font = new Font(menu.Font, FontStyle.Bold) },
+            new ToolStripMenuItem("Edit in the earlier editor...", null, (_, _) => OpenOldEditor()),
             _pause,
             new ToolStripMenuItem("Reload profiles", null, (_, _) => _reloadPending = true),
             new ToolStripMenuItem("Open profiles folder", null, (_, _) => OpenProfilesFolder()),
@@ -48,7 +53,7 @@ internal sealed class TrayContext : ApplicationContext
             _problems,
             _startup,
             new ToolStripSeparator(),
-            new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()),
+            new ToolStripMenuItem("Exit", null, (_, _) => Exit()),
         ]);
         _pause.CheckedChanged += (_, _) => Tick();
         _problems.Click += (_, _) => ShowProblems();
@@ -65,8 +70,12 @@ internal sealed class TrayContext : ApplicationContext
         _icon.DoubleClick += (_, _) => OpenEditor();
 
         // The menu above created the WinForms synchronisation context; device events use it.
-        _lighting = new LightingController(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
+        _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        _lighting = new LightingController(_ui);
         _lighting.Changed += UpdateMenu;
+        _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
+        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, Log.Write);
+        _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
 
         Directory.CreateDirectory(Program.ProfilesFolder);
         try
@@ -167,6 +176,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void UpdateMenu()
     {
+        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl);
         _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
             : _pause.Checked ? "Paused"
             : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"
@@ -197,20 +207,57 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OpenEditor()
     {
-        if (_editor is { IsDisposed: false })
+        // One editor at a time: they would not see each other's unsaved changes.
+        if (_editor.HasFailed || _oldEditor is not null)
+            OpenOldEditor();
+        else
+            _editor.Open();
+    }
+
+    private void OnEditorClosed()
+    {
+        _reloadPending = true;
+        if (_editor.HasFailed)
+            OpenOldEditor();
+    }
+
+    /// <summary>The WinForms editor, kept until the new one can also save to the keyboard.</summary>
+    private void OpenOldEditor()
+    {
+        if (_editor.IsOpen)
         {
-            if (_editor.WindowState == FormWindowState.Minimized)
-                _editor.WindowState = FormWindowState.Normal;
-            _editor.Activate();
+            _editor.Open();
             return;
         }
-        _editor = new EditorForm(Program.ProfilesFolder, ShowPreview);
-        _editor.FormClosed += (_, _) =>
+        if (_oldEditor is { IsDisposed: false })
         {
-            _editor = null;
+            if (_oldEditor.WindowState == FormWindowState.Minimized)
+                _oldEditor.WindowState = FormWindowState.Normal;
+            _oldEditor.Activate();
+            return;
+        }
+        _oldEditor = new EditorForm(Program.ProfilesFolder, ShowPreview);
+        _oldEditor.FormClosed += (_, _) =>
+        {
+            _oldEditor = null;
             _reloadPending = true;
         };
-        _editor.Show();
+        _oldEditor.Show();
+    }
+
+    /// <summary>Exits once the editor has closed, which asks about unsaved changes and can be cancelled.</summary>
+    private void Exit()
+    {
+        if (!_editor.IsOpen)
+        {
+            ExitThread();
+            return;
+        }
+        _editor.RequestClose(closed => _ui.Post(_ =>
+        {
+            if (closed)
+                ExitThread();
+        }, null));
     }
 
     /// <summary>Shows the editor's profile on the keyboard, or with null goes back to the usual rules.</summary>
@@ -249,7 +296,7 @@ internal sealed class TrayContext : ApplicationContext
         var error = new StringWriter();
         var args = new List<string> { form.LltFile, "--game", form.Game };
         if (form.ProfileName.Length > 0)
-            args.AddRange(["--name", form.ProfileName]);
+            args.AddRange(new[] { "--name", form.ProfileName });
         if (form.Replace)
             args.Add("--force");
         var code = ImportCommand.RunSafely(args, Program.ProfilesFolder, output, error);
@@ -326,7 +373,8 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _timer.Dispose();
-            _editor?.Dispose();
+            _editor.Dispose();
+            _oldEditor?.Dispose();
             _watcher?.Dispose();
             _lighting.Dispose();
             _icon.Dispose();

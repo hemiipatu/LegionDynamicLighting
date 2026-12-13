@@ -245,7 +245,7 @@ internal sealed class KeyboardView : Control
     {
         public int LampCount => count;
         public IReadOnlyList<int> IndicesForKey(ushort virtualKey) => byKey.TryGetValue(virtualKey, out var l) ? l : [];
-        public IReadOnlyList<int> AccentIndices => [.. zones.Keys];
+        public IReadOnlyList<int> AccentIndices => zones.Keys.ToArray();
         public IReadOnlyDictionary<int, LightingZone> ZoneLamps => zones;
     }
 

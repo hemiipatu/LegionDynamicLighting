@@ -14,6 +14,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <!-- Self-contained, so Windows needs no .NET runtime installed. -->
     <SelfContained>true</SelfContained>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -22,5 +25,8 @@
   <ItemGroup>
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
     <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../Editor/Editor.csproj" />
+    <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../WinUI.targets" />
 </Project>

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Legion Lighting Profiles into dist/LegionLightingProfiles/ (self-contained win-x64,
 # single file) with its package manifest, example profiles and install scripts, then zips it
-# beside the folder with a SHA-256 checksum. Runs on Linux (WSL) or Windows (Git Bash).
+# beside the folder with a SHA-256 checksum. Runs in WSL or on Windows (Git Bash), as WinUI needs makepri.exe.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

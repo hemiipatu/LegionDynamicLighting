@@ -14,6 +14,40 @@ namespace LegionLightingProfiles
 
 namespace LegionLightingProfiles.Editor
 {
+    /// <summary>The real keyboard as the editor sees it. The tray app shares the one it already lights.</summary>
+    public interface IEditorKeyboard
+    {
+        bool IsFound { get; }
+
+        /// <summary>Whether Windows lets the app light it now.</summary>
+        bool HasControl { get; }
+
+        /// <summary>Raised on any thread when either changes.</summary>
+        event Action? Changed;
+
+        /// <summary>Shows a profile, or with null goes back to what it would show without the editor. Called on the editor's thread.</summary>
+        void Show(LightingProfile? profile);
+    }
+
+    /// <summary>The keyboard found by the editor itself, when it runs without the tray app.</summary>
+    internal sealed class OwnKeyboard : IEditorKeyboard, IDisposable
+    {
+        private readonly LightingController _lighting;
+
+        public OwnKeyboard(DispatcherQueue queue)
+        {
+            _lighting = new LightingController(new DispatcherQueueSynchronizationContext(queue));
+            _lighting.Changed += () => Changed?.Invoke();
+            _lighting.Start();
+        }
+
+        public bool IsFound => _lighting.DeviceCount > 0;
+        public bool HasControl => _lighting.HasControl;
+        public event Action? Changed;
+        public void Show(LightingProfile? profile) => _lighting.Show(profile);
+        public void Dispose() => _lighting.Dispose();
+    }
+
     /// <summary>What the real keyboard is doing while a profile is edited.</summary>
     internal enum KeyboardState
     {
@@ -36,7 +70,8 @@ namespace LegionLightingProfiles.Editor
     /// </summary>
     internal sealed class KeyboardPreview : IDisposable
     {
-        private readonly LightingController _lighting;
+        private readonly DispatcherQueue _queue;
+        private readonly IEditorKeyboard _lighting;
         private readonly DispatcherQueueTimer _gap, _settle;
         private LightingProfile? _profile;
         private bool _on = true, _inFront, _settled, _pending, _disposed;
@@ -45,10 +80,11 @@ namespace LegionLightingProfiles.Editor
 
         public event Action? StateChanged;
 
-        public KeyboardPreview(DispatcherQueue queue)
+        public KeyboardPreview(DispatcherQueue queue, IEditorKeyboard? keyboard)
         {
-            _lighting = new LightingController(new DispatcherQueueSynchronizationContext(queue));
-            _lighting.Changed += Update;
+            _queue = queue;
+            _lighting = keyboard ?? new OwnKeyboard(queue);
+            _lighting.Changed += OnChanged;
             _gap = queue.CreateTimer();
             _gap.IsRepeating = false;
             _gap.Tick += (_, _) =>
@@ -66,9 +102,10 @@ namespace LegionLightingProfiles.Editor
                 Update();
             };
             _settle.Start();
-            _lighting.Start();
             Update();
         }
+
+        private void OnChanged() => _queue.TryEnqueue(Update);
 
         /// <summary>Whether to light the real keyboard. Turning it off hands it back to Windows.</summary>
         public bool IsOn
@@ -133,7 +170,7 @@ namespace LegionLightingProfiles.Editor
                 Settle();
             var state = !_on ? KeyboardState.Off
                 : !LightingController.BackgroundControlSupported ? KeyboardState.WindowsTooOld
-                : _lighting.DeviceCount == 0 ? _settled ? KeyboardState.NotFound : KeyboardState.Connecting
+                : !_lighting.IsFound ? _settled ? KeyboardState.NotFound : KeyboardState.Connecting
                 : _lighting.HasControl ? KeyboardState.Live
                 : !_inFront ? KeyboardState.Paused
                 : _settled ? KeyboardState.NotGiven
@@ -150,8 +187,9 @@ namespace LegionLightingProfiles.Editor
             _disposed = true;
             _gap.Stop();
             _settle.Stop();
-            _lighting.Changed -= Update;
-            _lighting.Dispose();
+            _lighting.Changed -= OnChanged;
+            _lighting.Show(null);
+            (_lighting as IDisposable)?.Dispose();
         }
     }
 }

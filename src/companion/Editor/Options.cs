@@ -3,10 +3,10 @@ using LegionLightingProfiles.Core;
 namespace LegionLightingProfiles.Editor;
 
 /// <summary>
-/// The prototype's command line. Profiles are found next to the exe, not in BaseDirectory,
-/// which for a single-file build is where it unpacked itself.
+/// How the editor is opened: by the tray app, or on its own with a command line for trying things out.
+/// Files are found next to the exe, not in BaseDirectory, which is where the single exe unpacked itself.
 /// </summary>
-internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, string? Report, EditorTheme? Theme, string? Select, string? Keys, string? Import)
+internal sealed record Options(string ProfilesFolder, string? Report = null, EditorTheme? Theme = null, string? Select = null, string? Keys = null, string? Import = null)
 {
     /// <summary>Where the exe is, and the profiles and settings beside it.</summary>
     public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
@@ -20,8 +20,6 @@ internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, 
         }
         return new Options(
             Value("--profiles") ?? Path.Combine(AppFolder, "profiles"),
-            args.Contains("--tray"),
-            args.Contains("--host-test"),
             Value("--report"),
             Value("--theme") switch { "light" => EditorTheme.Light, "dark" => EditorTheme.Dark, _ => null },
             Value("--select"),
@@ -29,9 +27,15 @@ internal sealed record Options(string ProfilesFolder, bool Tray, bool HostTest, 
             Value("--import"));
     }
 
-    /// <summary>Adds a line to the report file, if one was asked for.</summary>
+    /// <summary>Where messages go besides the report file, such as the app's log.</summary>
+    public Action<string>? Log { get; init; }
+
+    /// <summary>The real keyboard; null for the editor to find it itself.</summary>
+    public IEditorKeyboard? Keyboard { get; init; }
+
     public void Write(string line)
     {
+        Log?.Invoke(line);
         if (Report is not null)
             File.AppendAllText(Report, line + Environment.NewLine);
     }

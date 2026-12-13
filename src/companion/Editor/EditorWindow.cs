@@ -24,7 +24,7 @@ internal sealed partial class EditorWindow : Window
     private const string Shell = """
         <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <TitleBar x:Name="TitleBar" Title="Legion Lighting Profiles" Subtitle="Prototype">
+          <TitleBar x:Name="TitleBar" Title="Legion Lighting Profiles">
             <TitleBar.IconSource><ImageIconSource x:Name="TitleIcon"/></TitleBar.IconSource>
           </TitleBar>
           <SplitView x:Name="ListSplit" Grid.Row="1" DisplayMode="CompactInline" IsPaneOpen="True" OpenPaneLength="272" CompactPaneLength="64" PaneBackground="Transparent">
@@ -288,8 +288,8 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.N, VirtualKeyModifiers.Control, NewBlank);
         Shortcut(VirtualKey.S, VirtualKeyModifiers.Control, async () => await Save(_current));
         AppWindow.Closing += OnClosing;
-        Log.To = options.Report is null ? null : options.Write;
-        _preview = new KeyboardPreview(DispatcherQueue);
+        Log.To = options.Write;
+        _preview = new KeyboardPreview(DispatcherQueue, options.Keyboard);
         _preview.StateChanged += ShowKeyboardState;
         Activated += (_, e) => _preview.InFront(e.WindowActivationState != WindowActivationState.Deactivated);
         Closed += (_, _) => _preview.Dispose();
@@ -665,26 +665,53 @@ internal sealed partial class EditorWindow : Window
 
     private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (_closing)
+            return;
         Finish();
-        var changed = _profiles.Items.OfType<ListViewItem>().Select(i => (Entry)i.Tag).Where(e => e.IsEdited).ToList();
-        if (_closing || changed.Count == 0)
+        if (!Entries.Any(e => e.IsEdited))
             return;
         args.Cancel = true;
+        await RequestClose();
+    }
+
+    /// <summary>Brings the window to the front and closes it, asking first about unsaved changes. False if it stays open.</summary>
+    public async Task<bool> RequestClose()
+    {
+        ToFront();
+        Finish();
+        if (_asking) // the question on screen is answered first
+            return false;
+        var changed = Entries.Where(e => e.IsEdited).ToList();
+        if (changed.Count > 0 && !await MayClose(changed))
+            return false;
+        _closing = true;
+        Close();
+        return true;
+    }
+
+    public void ToFront()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+            presenter.Restore();
+        Activate();
+    }
+
+    private async Task<bool> MayClose(List<Entry> changed)
+    {
         var answer = await Ask(changed.Count == 1 ? $"Save changes to {changed[0].Name}?" : $"Save changes to {changed.Count} profiles?",
             changed.Count == 1 ? "Closing without saving loses them." : $"{string.Join("\n", changed.Select(e => e.Name))}\n\nClosing without saving loses the changes.",
             changed.Count == 1 ? "Save" : "Save all", "Don't save");
         if (answer == ContentDialogResult.None)
-            return;
+            return false;
         if (answer == ContentDialogResult.Primary)
         {
             foreach (var entry in changed)
             {
                 if (!await Save(entry))
-                    return;
+                    return false;
             }
         }
-        _closing = true;
-        Close();
+        return true;
     }
 
     // ---- Status ----
@@ -746,8 +773,6 @@ internal sealed partial class EditorWindow : Window
         if (_options.Report is null)
             return;
         _options.Write($"Window ready {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms after the process started");
-        if (_options.HostTest)
-            return;
         // Each second: effect frames drawn, the UI thread time they took and the CPU used.
         var cpu = Environment.CpuUsage.TotalTime;
         var second = 0;
