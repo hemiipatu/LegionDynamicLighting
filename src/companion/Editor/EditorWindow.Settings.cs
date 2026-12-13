@@ -168,8 +168,22 @@ internal sealed partial class EditorWindow
     /// <summary>Draws the keyboard again if the layout is another one. The profile itself is not changed.</summary>
     private void UseLayout()
     {
-        if (_keyboard.Layout == ChosenLayout)
+        if (_keyboard.Layout != ChosenLayout)
+            DrawAgain();
+    }
+
+    /// <summary>Takes up or leaves the colours of a Windows contrast theme.</summary>
+    private void UseContrast()
+    {
+        if (!_windowsTheme.HighContrast && !Editor.Stage.Contrast)
             return;
+        Editor.Stage.Use(_windowsTheme.HighContrast);
+        DrawAgain();
+        SetPaint(_keyboard.PaintColour);
+    }
+
+    private void DrawAgain()
+    {
         Finish();
         var old = _keyboard;
         _keyboard = MakeKeyboard();
@@ -183,8 +197,9 @@ internal sealed partial class EditorWindow
         var keyboard = new KeyboardView(ChosenLayout);
         keyboard.SelectionChanged += OnSelectionChanged;
         keyboard.Edited += Commit;
-        keyboard.ColourPicked += SetPaint;
+        keyboard.ColourPicked += PickUp;
         keyboard.HotChanged += _ => ShowStatus();
+        keyboard.FocusedChanged += ShowStatus;
         keyboard.Drawn += Light;
         ((ContentControl)_root.FindName("Stage")).Content = keyboard;
         return keyboard;

@@ -22,9 +22,10 @@ internal sealed partial class LampView : UserControl
 
     private readonly IReadOnlyList<KeyRect> _parts;
     private readonly XamlPath _cap = new() { StrokeThickness = 1 };
-    private readonly XamlPath _outline = new() { Stroke = new SolidColorBrush(Stage.Text), Fill = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), StrokeThickness = 2, StrokeDashArray = [3, 2], Visibility = Visibility.Collapsed };
-    private readonly TextBlock _legend = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextLineBounds = TextLineBounds.Tight };
+    private readonly XamlPath _outline = new() { Stroke = new SolidColorBrush(Stage.Selection), Fill = Stage.Contrast ? null : new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)), StrokeThickness = Stage.Contrast ? 4 : 2, StrokeDashArray = [3, 2], Visibility = Visibility.Collapsed };
+    private readonly TextBlock _legend = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, TextLineBounds = TextLineBounds.Tight, IsTextScaleFactorEnabled = false }; // it has to fit the key, which grows with the window
     private readonly Border _legendBox = new();
+    private readonly SolidColorBrush? _label; // behind the name in a contrast theme
     private readonly SolidColorBrush _fill = new(Stage.Cap), _edge = new(Stage.Line), _ink = new(Stage.Muted);
     private SolidColorBrush HotEdge => field ??= new SolidColorBrush(Stage.Text);
     private Color? _shown;
@@ -77,10 +78,18 @@ internal sealed partial class LampView : UserControl
             if (value == IsSelected)
                 return;
             _outline.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (_label is not null)
+            {
+                _label.Color = value ? Stage.Selection : Stage.Back;
+                _legend.Foreground = value ? new SolidColorBrush(Stage.SelectionText) : _ink;
+            }
             if (FrameworkElementAutomationPeer.FromElement(this) is { } peer)
                 peer.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !value, value);
         }
     }
+
+    /// <summary>Raised when a screen reader asks for what Space does: to paint it or, in select mode, select it.</summary>
+    public event Action<LampView>? InvokeRequested;
 
     /// <summary>Raised when a screen reader asks for this lamp to be selected.</summary>
     public event Action<LampView>? SelectRequested;
@@ -113,7 +122,16 @@ internal sealed partial class LampView : UserControl
         UseSystemFocusVisuals = true;
         _legend.Text = label;
         _legend.Foreground = _ink;
-        _legendBox.Child = _legend;
+        if (Stage.Contrast)
+        {
+            _legend.HighContrastAdjustment = ElementHighContrastAdjustment.None;
+            _label = new SolidColorBrush(Stage.Back);
+            _legendBox.Child = new Border { Visibility = label.Length == 0 ? Visibility.Collapsed : Visibility.Visible, Background = _label, Padding = new Thickness(3, 2, 3, 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = _legend };
+        }
+        else
+        {
+            _legendBox.Child = _legend;
+        }
         _legendBox.HorizontalAlignment = HorizontalAlignment.Left;
         _legendBox.VerticalAlignment = VerticalAlignment.Top;
         _cap.Fill = _fill;
@@ -155,8 +173,10 @@ internal sealed partial class LampView : UserControl
         _shown = lit;
         if (lit is { } colour)
         {
-            _fill.Color = Stage.Mix(Stage.Cap, colour, Zone?.Zone == LightingZone.LightBar ? 0.8 : 0.34);
-            _edge.Color = Stage.Mix(Stage.Cap, colour, 0.65);
+            // In a contrast theme the name has a plain box behind it, so the colour itself can be shown in full.
+            _fill.Color = Stage.Contrast ? colour : Stage.Mix(Stage.Cap, colour, Zone?.Zone == LightingZone.LightBar ? 0.8 : 0.34);
+            _edge.Color = Stage.Contrast ? Stage.Line : Stage.Mix(Stage.Cap, colour, 0.65);
+            _ink.Color = Stage.Contrast ? Stage.Text : Stage.InkOn(_fill.Color);
         }
         if (_known && wasLit == lit.HasValue)
             return;
@@ -166,9 +186,9 @@ internal sealed partial class LampView : UserControl
         {
             _fill.Color = rgb is null ? Stage.Cap : Stage.Off;
             _edge.Color = Stage.Line;
+            _ink.Color = Stage.Muted;
         }
         _cap.StrokeDashArray = lit is null && rgb is not null ? [3, 2] : null;
-        _ink.Color = lit is null ? Stage.Muted : Stage.Text;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
@@ -229,7 +249,7 @@ internal sealed partial class LampView : UserControl
         return new PathGeometry { Figures = [figure] };
     }
 
-    private sealed partial class Peer(LampView owner) : FrameworkElementAutomationPeer(owner), ISelectionItemProvider
+    private sealed partial class Peer(LampView owner) : FrameworkElementAutomationPeer(owner), ISelectionItemProvider, IInvokeProvider
     {
         private LampView Lamp => (LampView)Owner;
 
@@ -238,10 +258,11 @@ internal sealed partial class LampView : UserControl
         protected override string GetClassNameCore() => Lamp.Zone is null ? "Key" : "LightingZone";
         protected override IList<AutomationPeer> GetChildrenCore() => [];
         protected override object? GetPatternCore(PatternInterface pattern) =>
-            pattern == PatternInterface.SelectionItem && Lamp.CanLight ? this : base.GetPatternCore(pattern);
+            pattern is PatternInterface.SelectionItem or PatternInterface.Invoke && Lamp.CanLight ? this : base.GetPatternCore(pattern);
 
         public bool IsSelected => Lamp.IsSelected;
-        public IRawElementProviderSimple? SelectionContainer => null;
+        public IRawElementProviderSimple? SelectionContainer => GetParent() is { } keyboard ? ProviderFromPeer(keyboard) : null;
+        public void Invoke() => Lamp.InvokeRequested?.Invoke(Lamp);
         public void Select() => Lamp.SelectRequested?.Invoke(Lamp);
         public void AddToSelection() => Lamp.SelectionChangeRequested?.Invoke(Lamp, true);
         public void RemoveFromSelection() => Lamp.SelectionChangeRequested?.Invoke(Lamp, false);

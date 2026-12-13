@@ -27,7 +27,7 @@ internal sealed partial class EditorWindow : Window
           <TitleBar x:Name="TitleBar" Title="Legion Lighting Profiles">
             <TitleBar.IconSource><ImageIconSource x:Name="TitleIcon"/></TitleBar.IconSource>
           </TitleBar>
-          <SplitView x:Name="ListSplit" Grid.Row="1" DisplayMode="CompactInline" IsPaneOpen="True" OpenPaneLength="272" CompactPaneLength="64" PaneBackground="Transparent">
+          <SplitView x:Name="ListSplit" IsTabStop="False" Grid.Row="1" DisplayMode="CompactInline" IsPaneOpen="True" OpenPaneLength="272" CompactPaneLength="64" PaneBackground="Transparent">
             <SplitView.Pane>
               <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -49,15 +49,19 @@ internal sealed partial class EditorWindow : Window
             </SplitView.Pane>
             <Border Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
               <Grid x:Name="Content">
-              <SplitView x:Name="DetailSplit" PanePlacement="Right" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="304" PaneBackground="Transparent">
+              <SplitView x:Name="DetailSplit" IsTabStop="False" TabFocusNavigation="Local" PanePlacement="Right" DisplayMode="Inline" IsPaneOpen="True" OpenPaneLength="304" PaneBackground="Transparent">
+                <!-- Tab goes to the keyboard before the panel on its right, which SplitView has first. Only controls can say so. -->
                 <SplitView.Pane>
+                  <ContentControl TabIndex="2" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" TabFocusNavigation="Local">
                   <Grid>
                     <Border x:Name="DetailBack" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed"/>
-                    <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                    <ScrollViewer x:Name="DetailScroll" IsTabStop="False" AutomationProperties.Name="Details" VerticalScrollBarVisibility="Auto" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
                       <StackPanel x:Name="Details" Padding="20,20,20,24" Spacing="16"/>
                     </ScrollViewer>
                   </Grid>
+                  </ContentControl>
                 </SplitView.Pane>
+                <ContentControl TabIndex="1" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" TabFocusNavigation="Local">
                 <Grid Padding="24,18,24,16" RowSpacing="12">
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                   <Grid ColumnSpacing="12">
@@ -87,8 +91,10 @@ internal sealed partial class EditorWindow : Window
                       <SelectorBarItem x:Name="SelectMode" Text="Select"><SelectorBarItem.Icon><FontIcon Glyph="&#xE8B3;"/></SelectorBarItem.Icon></SelectorBarItem>
                     </SelectorBar>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                      <Button x:Name="Undo" AutomationProperties.Name="Undo" Padding="10,7"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
-                      <Button x:Name="Redo" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
+                      <Button x:Name="SelectAll" Content="Select all keys" Visibility="Collapsed" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Select every key (Ctrl+A on the keyboard)" AutomationProperties.AutomationId="SelectAll"/>
+                      <Button x:Name="ClearSelection" Content="Clear selection" Visibility="Collapsed" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Select nothing (Esc on the keyboard)" AutomationProperties.AutomationId="ClearSelection"/>
+                      <Button x:Name="Undo" AllowFocusWhenDisabled="True" AutomationProperties.Name="Undo" Padding="10,7"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
+                      <Button x:Name="Redo" AllowFocusWhenDisabled="True" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
                     </StackPanel>
                   </Grid>
                   <Grid Grid.Row="2" RowSpacing="12" VerticalAlignment="Top">
@@ -115,14 +121,15 @@ internal sealed partial class EditorWindow : Window
                   </Grid>
                   <Grid Grid.Row="3" ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock x:Name="Status" AutomationProperties.AutomationId="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
                       <Button x:Name="Reset" Content="Reset all colours"/>
-                      <Button x:Name="Revert" Content="Revert" ToolTipService.ToolTip="Go back to the saved profile"/>
-                      <Button x:Name="Save" Content="Save" MinWidth="96" Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="Save this profile (Ctrl+S)"/>
+                      <Button x:Name="Revert" AllowFocusWhenDisabled="True" Content="Revert" ToolTipService.ToolTip="Go back to the saved profile"/>
+                      <Button x:Name="Save" AllowFocusWhenDisabled="True" Content="Save" MinWidth="96" Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="Save this profile (Ctrl+S)"/>
                     </StackPanel>
                   </Grid>
                 </Grid>
+                </ContentControl>
               </SplitView>
               </Grid>
             </Border>
@@ -178,6 +185,7 @@ internal sealed partial class EditorWindow : Window
     }
 
     private readonly Options _options;
+    private readonly Microsoft.UI.System.ThemeSettings _windowsTheme; // kept, or its event stops
     private readonly Grid _root;
     private readonly ListView _profiles;
     private readonly StackPanel _details;
@@ -203,6 +211,8 @@ internal sealed partial class EditorWindow : Window
     {
         _options = options;
         _settings = EditorSettings.Load(Options.AppFolder);
+        _windowsTheme = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
+        Editor.Stage.Use(_windowsTheme.HighContrast);
         _root = (Grid)XamlReader.Load(Shell);
         T Part<T>(string name) => (T)_root.FindName(name);
         _profiles = Part<ListView>("Profiles");
@@ -258,6 +268,13 @@ internal sealed partial class EditorWindow : Window
             _keyboard.SelectMode = mode.SelectedItem == Part<SelectorBarItem>("SelectMode");
             ShowStatus();
         };
+        Part<Button>("SelectAll").Click += (_, _) => { Finish(); _keyboard.SelectAllKeys(); };
+        Part<Button>("ClearSelection").Click += (_, _) =>
+        {
+            Finish();
+            _keyboard.FocusLamp(); // the button is about to go
+            _keyboard.Select([]);
+        };
         _colours.Chosen += ChooseColour;
         _used.Chosen += ChooseColour;
         Part<Flyout>("CustomFlyout").Opening += (_, _) => SetPicker();
@@ -272,6 +289,8 @@ internal sealed partial class EditorWindow : Window
         _revert.Click += (_, _) => { Finish(); Revert(); };
         _reset.Click += (_, _) => { Finish(); ResetColours(); };
         _save.Click += async (_, _) => { Finish(); await Save(_current); };
+        Shortcut(VirtualKey.F6, VirtualKeyModifiers.None, () => NextPart(1));
+        Shortcut(VirtualKey.F6, VirtualKeyModifiers.Shift, () => NextPart(-1));
         Shortcut((VirtualKey)188, VirtualKeyModifiers.Control, OpenSettings); // the comma
         Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control, Undo, onProfile: true);
         Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo, onProfile: true);
@@ -297,6 +316,7 @@ internal sealed partial class EditorWindow : Window
         live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
         ShowKeyboardState();
         SetPaint(Colours[0]);
+        _windowsTheme.Changed += (_, _) => DispatcherQueue.TryEnqueue(UseContrast);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
         _root.Loaded += (_, _) => Ready();
@@ -540,6 +560,45 @@ internal sealed partial class EditorWindow : Window
         ShowStatus();
     }
 
+    /// <summary>Paints with a colour taken from a key from now on.</summary>
+    private void PickUp(Rgb colour)
+    {
+        SetPaint(colour);
+        Announce($"Painting with {Stage(colour)}.");
+    }
+
+    private void ShowSelectionTools()
+    {
+        var any = _keyboard.Selection.Any();
+        ((Button)_root.FindName("SelectAll")).Visibility = _keyboard.SelectMode || any ? Visibility.Visible : Visibility.Collapsed;
+        ((Button)_root.FindName("ClearSelection")).Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Moves between the profiles, the keyboard and the side panel.</summary>
+    private void NextPart(int by)
+    {
+        if (InSettings)
+            return;
+        var at = FocusIn(_profiles) is not null ? 0 : FocusIn(_details) is not null ? 2 : 1;
+        for (var i = 1; i <= 2; i++)
+        {
+            switch ((at + by * i + 6) % 3)
+            {
+                case 0 when _profiles.SelectedItem is ListViewItem item:
+                    item.Focus(FocusState.Keyboard);
+                    return;
+                case 1 when _current?.Document is not null:
+                    _keyboard.FocusLamp();
+                    return;
+                case 2 when _details.Children.Count > 0:
+                    if (_showDetails.Visibility == Visibility.Visible)
+                        _detailSplit.IsPaneOpen = true;
+                    (FocusManager.FindFirstFocusableElement(_details) as Control)?.Focus(FocusState.Keyboard);
+                    return;
+            }
+        }
+    }
+
     private void SetPicker()
     {
         _settingPicker = true;
@@ -724,11 +783,12 @@ internal sealed partial class EditorWindow : Window
     private void Announce(string message)
     {
         _status.Text = message;
-        FrameworkElementAutomationPeer.FromElement(_status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        FrameworkElementAutomationPeer.CreatePeerForElement(_status)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, message, "Status");
     }
 
     private void ShowStatus()
     {
+        ShowSelectionTools();
         var selected = _keyboard.Selection.ToList();
         _reset.Content = selected.Count == 0 ? "Reset all colours" : "Reset selected";
         if (_current is null)
@@ -745,7 +805,8 @@ internal sealed partial class EditorWindow : Window
         // Wave and the like replace the colours beneath, so painting would seem to do nothing.
         var covered = doc.Effects.Any(e => EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind));
         _status.Text = _keyboard.Hot is { } hot ? hot.SpokenName
-            : selected.Count > 0 ? $"{CountLamps(selected)} selected. Pick a colour to paint them, or press Esc to clear."
+            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(!_keyboard.SelectMode ? "paints" : at.IsSelected ? "deselects" : "selects")} it, Enter picks up its colour, Delete resets it."
+            : selected.Count > 0 ? $"{CountLamps(selected)} selected. Pick a colour to paint {(selected.Count == 1 ? "it" : "them")}, or press Esc to clear."
             : _keyboard.SelectMode ? "Click or drag to select. Hold Ctrl to add more."
             : covered ? "This profile's effects cover some or all of the colours you paint."
             : !coloured ? "Pick a colour, then click or drag across keys."

@@ -101,15 +101,16 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the side panel on the right shows the profile, or whatever you select on the keyboard.
 
 - **New profile** (Ctrl+N): a blank one with every light off, a copy of the open one, an example, or **Import from Lenovo Legion Toolkit...**. It is only written to `profiles` when you save it, in a file named after it.
-- **Paint keys:** pick a colour from the palette or **In this profile**, or open the paint colour to choose any, then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour. The light bar, vents and logo are drawn where they are on the laptop and painted the same way.
+- **Paint keys:** pick a colour from the palette or **In this profile**, or open the paint colour to choose any, then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour, as does **Paint with this colour** for a selected key. The light bar, vents and logo are drawn where they are on the laptop and painted the same way.
 - **Off:** the slashed swatch at the end of the palette turns keys and zones off.
-- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. Ctrl+A selects every key, and Esc clears the selection.
+- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. **Select all keys** (Ctrl+A) and **Clear selection** (Esc) are above the keyboard.
 - **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". A key is in one group at most, and painting it on its own takes it out. The light bar, vents and logo are never in a group.
 - **Effects:** **Add effect** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Later effects draw over earlier ones.
 - **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Revert** goes back to the saved profile.
 - **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
+- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space paints or selects, Ctrl+Space always selects, Enter picks up a colour and Delete resets. Screen readers hear each key's name, colour and group, and Windows contrast themes are followed.
 - **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, and the profiles folder. The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
 
 The earlier editor is still in the tray menu as **Edit in the earlier editor...** while the new one settles in. Only one of the two can be open at a time.

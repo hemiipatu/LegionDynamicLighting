@@ -5,6 +5,8 @@ using LegionLightingProfiles.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -21,7 +23,7 @@ namespace LegionLightingProfiles.Editor;
 /// With the mouse: click or drag paints, right-click or drag resets to the base colour,
 /// Alt+click picks up a colour, and Ctrl or select mode selects, with a box when dragging.
 /// With the keyboard: Tab reaches it, the arrow keys move around it, Space paints or
-/// selects and Delete resets.
+/// selects, Enter picks up a colour and Delete resets.
 /// </summary>
 internal sealed partial class KeyboardView : UserControl
 {
@@ -29,7 +31,7 @@ internal sealed partial class KeyboardView : UserControl
     // The glow is soft, so it is worked out small and stretched.
     private const int GlowPerKey = 8;
 
-    private readonly Canvas _canvas = new() { TabFocusNavigation = KeyboardNavigationMode.Once };
+    private readonly Canvas _canvas = new();
     private readonly Border _deck = new() { Background = new SolidColorBrush(Stage.Deck), BorderBrush = new SolidColorBrush(Stage.Line), BorderThickness = new Thickness(1) };
     private readonly Image _glow = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
     // Effects are drawn from WinUI's render event, at most this often, which gives a steady 33 frames a
@@ -59,7 +61,7 @@ internal sealed partial class KeyboardView : UserControl
     private HashSet<LampView> _selectedBefore = [];
     private readonly Rectangle _box = new()
     {
-        Stroke = new SolidColorBrush(Stage.Text), StrokeDashArray = [3, 2], Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)),
+        Stroke = new SolidColorBrush(Stage.Selection), StrokeDashArray = [3, 2], Fill = new SolidColorBrush(Windows.UI.Color.FromArgb(36, 255, 255, 255)),
         IsHitTestVisible = false, Visibility = Visibility.Collapsed,
     };
 
@@ -78,11 +80,17 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Raised when a click, drag or key press has changed the profile, with what it did, for example "Paint W".</summary>
     public event Action<string>? Edited;
 
-    /// <summary>Raised when Alt+click picks up a colour.</summary>
+    /// <summary>Raised when Alt+click or Enter picks up a colour.</summary>
     public event Action<Rgb>? ColourPicked;
 
     /// <summary>Raised with the key or zone under the mouse, or null.</summary>
     public event Action<LampView?>? HotChanged;
+
+    /// <summary>The key or zone the focus was moved to with the keyboard, or null.</summary>
+    public LampView? Focused { get; private set; }
+
+    /// <summary>Raised when that changes.</summary>
+    public event Action? FocusedChanged;
 
     /// <summary>Raised each time the drawing changes, also part way through a drag, with the profile shown.</summary>
     public event Action<ProfileDocument?>? Drawn;
@@ -111,6 +119,16 @@ internal sealed partial class KeyboardView : UserControl
             if (!lamp.CanLight)
                 continue;
             lamp.KeyDown += OnLampKeyDown;
+            lamp.GotFocus += (_, _) =>
+            {
+                // Tab comes back to the key last used, as it does in a list.
+                foreach (var other in _lamps)
+                    other.IsTabStop = other == lamp;
+                SetFocused(lamp.FocusState == FocusState.Keyboard ? lamp : null);
+            };
+            lamp.LostFocus += (_, _) => SetFocused(null);
+            lamp.IsTabStop = _lamps.Count == 1;
+            lamp.InvokeRequested += Act;
             lamp.SelectRequested += l => Select(new[] { l });
             lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : Selection.Where(o => o != l).ToArray());
         }
@@ -138,8 +156,8 @@ internal sealed partial class KeyboardView : UserControl
         };
         stage.PointerCaptureLost += (_, _) => EndGesture();
         stage.PointerExited += (_, _) => SetHot(null);
-        AutomationProperties.SetName(_canvas, "Keyboard");
         AutomationProperties.SetName(this, "Keyboard");
+        AutomationProperties.SetHelpText(this, "The arrow keys move around it. Space paints a key, or selects it in select mode. Enter picks up its colour and Delete resets it.");
         IsTabStop = false;
         SizeChanged += (_, _) => ArrangeLamps();
         Unloaded += (_, _) => Animate(false);
@@ -211,7 +229,9 @@ internal sealed partial class KeyboardView : UserControl
 
     private string Describe(LampView lamp)
     {
-        if (_document is not { } doc || !lamp.CanLight)
+        if (!lamp.CanLight)
+            return "cannot be lit";
+        if (_document is not { } doc)
             return "";
         if (lamp.Zone is { } zone)
             return Stage.NameOf(doc.ColourOf(zone.Zone));
@@ -279,7 +299,8 @@ internal sealed partial class KeyboardView : UserControl
         var brightness = _document?.Brightness ?? 1;
         for (var i = 0; i < _lit.Count; i++)
             _lit[i].Show(_colours[i], brightness);
-        DrawGlow(brightness);
+        if (!Stage.Contrast)
+            DrawGlow(brightness);
     }
 
     /// <summary>The light spilling onto the deck: each lit lamp's colour, drawn small and blurred.</summary>
@@ -384,6 +405,23 @@ internal sealed partial class KeyboardView : UserControl
         return _lit.FirstOrDefault(l => l.Contains(x, y));
     }
 
+    /// <summary>Moves the focus to the key last used, or the first.</summary>
+    public void FocusLamp() => _lit.FirstOrDefault(l => l.IsTabStop)?.Focus(FocusState.Keyboard);
+
+    private static void FocusOn(LampView lamp, FocusState how)
+    {
+        lamp.IsTabStop = true; // or it cannot take the focus
+        lamp.Focus(how);
+    }
+
+    private void SetFocused(LampView? lamp)
+    {
+        if (lamp == Focused)
+            return;
+        Focused = lamp;
+        FocusedChanged?.Invoke();
+    }
+
     private void SetHot(LampView? lamp)
     {
         if (lamp == _hot)
@@ -406,7 +444,8 @@ internal sealed partial class KeyboardView : UserControl
             return;
         e.Handled = true;
         var hit = Hit(point.Position);
-        hit?.Focus(FocusState.Pointer);
+        if (hit is not null)
+            FocusOn(hit, FocusState.Pointer);
         if (!right && e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu))
         {
             if (hit is not null)
@@ -537,6 +576,17 @@ internal sealed partial class KeyboardView : UserControl
         EndGesture();
     }
 
+    /// <summary>What Space does: paints a lamp or, in select mode, selects it.</summary>
+    private void Act(LampView lamp)
+    {
+        if (_document is null)
+            return;
+        if (SelectMode)
+            Toggle(lamp);
+        else
+            PaintNow(Gesture.Paint, new[] { lamp });
+    }
+
     private void OnLampKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var lamp = (LampView)sender;
@@ -549,11 +599,13 @@ internal sealed partial class KeyboardView : UserControl
             _ => null,
         };
         if (next is not null)
-            next.Focus(FocusState.Keyboard);
-        else if (e.Key == VirtualKey.Space && (SelectMode || IsDown(VirtualKey.Control)))
+            FocusOn(next, FocusState.Keyboard);
+        else if (e.Key == VirtualKey.Space && _document is not null && IsDown(VirtualKey.Control))
             Toggle(lamp);
         else if (e.Key == VirtualKey.Space)
-            PaintNow(Gesture.Paint, new[] { lamp });
+            Act(lamp);
+        else if (e.Key == VirtualKey.Enter && _document is not null)
+            ColourPicked?.Invoke(ColourOf(lamp));
         else if (e.Key == VirtualKey.Delete)
             PaintNow(Gesture.Reset, lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
         else if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down))
@@ -588,9 +640,32 @@ internal sealed partial class KeyboardView : UserControl
         if (e.Key == VirtualKey.Escape)
             Select(Array.Empty<LampView>());
         else if (e.Key == VirtualKey.A && IsDown(VirtualKey.Control))
-            Select(_lamps.Where(l => l.Key is not null).ToArray());
+            SelectAllKeys();
         else
             return;
         e.Handled = true;
+    }
+
+    public void SelectAllKeys()
+    {
+        if (_document is not null)
+            Select(_lamps.Where(l => l.Key is not null).ToArray());
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    /// <summary>A list of keys and zones, of which several can be selected.</summary>
+    private sealed partial class Peer(KeyboardView owner) : FrameworkElementAutomationPeer(owner), ISelectionProvider
+    {
+        private KeyboardView View => (KeyboardView)Owner;
+
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.List;
+        protected override string GetClassNameCore() => "Keyboard";
+        protected override object? GetPatternCore(PatternInterface pattern) =>
+            pattern == PatternInterface.Selection ? this : base.GetPatternCore(pattern);
+
+        public bool CanSelectMultiple => true;
+        public bool IsSelectionRequired => false;
+        public IRawElementProviderSimple[] GetSelection() => View.Selection.Select(l => ProviderFromPeer(CreatePeerForElement(l))).ToArray();
     }
 }

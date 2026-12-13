@@ -293,6 +293,7 @@ internal sealed partial class EditorWindow
             .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList());
         ColourField("Colour", "SelectedColour", ColourStep(), () => colours().FirstOrDefault(), (d, c) => PaintLamps(d, _keyboard.Selection.ToList(), c),
             () => colours() is { Count: > 1 } many ? $"{many.Count} different colours" : null);
+        ActionButton("Paint with this colour", "PickUpColour", () => PickUp(colours().FirstOrDefault()), "Use it as the paint colour (Alt+click a key, or Enter on it)");
 
         if (keys.Count > 0)
         {
