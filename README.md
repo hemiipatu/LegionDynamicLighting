@@ -53,7 +53,7 @@ To check a laptop: in Device Manager, open **Human Interface Devices** and look 
 
 For the full steps and what each one changes, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
 
-1. **Download** the `LegionDynamicLighting-x64-unsigned` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it.
+1. **Download** `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it.
 
 2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in the extracted folder:
    ```powershell
@@ -70,7 +70,7 @@ For the full steps and what each one changes, see the [Installation Guide](docs/
 
 5. **Open Settings > Personalization > Dynamic Lighting.** The keyboard appears as **Legion Spectrum Keyboard (LampArray)**.
 
-To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
+To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
 
 ## 🎮 Per-Game Lighting Profiles
 
@@ -86,7 +86,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 
 ### Install
 
-1. **Download** the `LegionLightingProfiles-x64` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
+1. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
 2. **Register it** (no administrator rights needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
@@ -95,7 +95,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 3. **Start** Legion Lighting Profiles from the Start menu, then open **Settings > Personalization > Dynamic Lighting > Background light control** and pick it.
 4. **Optional:** tray icon > **Start with Windows**.
 
-Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the folder. Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
+Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the folder. Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again. [Updating](docs/INSTALLATION_GUIDE.md#-updating) the driver does the same.
 
 ### Editing Profiles
 
@@ -215,7 +215,8 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL and releases)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
-│   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
+│   ├── releases/                       (Introductions for the release notes)
+│   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
 ├── src/
 │   ├── companion/                      (Legion Lighting Profiles: per-game layouts, C# / .NET 10)
@@ -299,7 +300,8 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
 - The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
-- It has no network access and stores nothing outside its registry settings.
+- Neither the driver nor the app connects to the internet. Only the app's install script does, once, to download Microsoft's build tools from nuget.org.
+- The driver only reads its optional registry settings. The app keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
 To report a vulnerability privately, see the [Security Policy](SECURITY.md).
@@ -394,7 +396,8 @@ tools/package-companion.sh
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
-| `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
+| `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
+| `docs/releases/` | Introductions for the release notes, one file per version | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |

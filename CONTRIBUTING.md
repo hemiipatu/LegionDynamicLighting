@@ -50,6 +50,6 @@ The driver itself only builds with the Windows Driver Kit; CI builds it on every
 
 The driver and the app share one version, in the `VERSION` file.
 
-1. Change `VERSION` in a pull request and merge it.
+1. Change `VERSION` in a pull request and merge it. To introduce the release in its notes, add `docs/releases/v<version>.md` too.
 2. Run **Build and Create Release** from the Actions tab on `master` with the same version. It starts as a dry run, which only builds the files and notes to look at.
 3. Run it again with **Dry run** unticked to publish. It makes the `v<version>` tag and the release, with checksums and notes from the commits since the last one.
