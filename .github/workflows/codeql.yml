@@ -16,7 +16,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    # The app is for Windows and is built there, as in ci.yml.
+    runs-on: ${{ matrix.language == 'csharp' && 'windows-2022' || 'ubuntu-latest' }}
     timeout-minutes: 45
     permissions:
       actions: read
@@ -26,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [ 'c-cpp', 'actions' ]
+        language: [ 'c-cpp', 'csharp', 'actions' ]
 
     steps:
       - name: Checkout Repository
@@ -34,14 +35,23 @@ jobs:
         with:
           persist-credentials: false
 
-      # build-mode "none" analyses the source without building it. If a compiled language needs a
-      # real build (e.g. a .NET Framework project that only builds on Windows), switch that language
-      # to "manual", change runs-on, and add the build steps between Initialize and Analyze.
+      - name: Set up .NET
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # build-mode "none" analyses the source without building it. The app is built ("manual"), so
+      # its calls into WinUI and Windows are understood.
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
-          build-mode: none
+          build-mode: ${{ matrix.language == 'csharp' && 'manual' || 'none' }}
+
+      - name: Build the App
+        if: matrix.language == 'csharp'
+        run: dotnet build src/companion/App/App.csproj -c Release --nologo
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4

@@ -307,8 +307,8 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 ### Automated Checks
 
 - CI builds the driver on a Windows runner, checks the INF and the install scripts, and runs the core unit tests on Linux, on pushes and pull requests.
-- CodeQL scans the code and GitHub Actions workflows on pushes, pull requests, and weekly.
-- Dependabot keeps the GitHub Actions up to date weekly.
+- CodeQL scans the driver, the app and the GitHub Actions workflows on pushes, pull requests, and weekly.
+- Dependabot checks weekly for updates to the GitHub Actions and the app's NuGet packages.
 
 ## 🧪 What Still Needs Testing
 
@@ -390,7 +390,7 @@ tools/package-companion.sh
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
-| `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
+| `.github/dependabot.yml` | Weekly GitHub Actions and NuGet updates | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
