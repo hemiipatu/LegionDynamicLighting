@@ -106,7 +106,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. **Select all keys** (Ctrl+A) and **Clear selection** (Esc) are above the keyboard.
 - **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". A key is in one group at most, and painting it on its own takes it out. The light bar, vents and logo are never in a group.
 - **Effects:** **Add effect** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Later effects draw over earlier ones.
-- **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout.
+- **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Revert** goes back to the saved profile.
 - **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.

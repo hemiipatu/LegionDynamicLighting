@@ -105,7 +105,7 @@ internal sealed partial class EditorWindow
             Page.Group => $"group {_pageIndex} {string.Join(",", doc.Groups[_pageIndex].Keys)}",
             Page.Effect => EffectSignature(doc, doc.Effects[_pageIndex], selected),
             _ when selected.Count > 0 => $"selected {string.Join(",", selected.Select(l => l.Title))} {string.Join(",", selected.Select(l => l.Key is null ? -1 : doc.Groups.FindIndex(g => g.Contains(l.Key))))} {string.Join("|", doc.Groups.Select(g => g.Name))}",
-            _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()} {_current?.Notes?.Count}",
+            _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()} {HasIdle} {_current?.Notes?.Count}",
         };
         return $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_current!)} {page}";
     }
@@ -241,6 +241,12 @@ internal sealed partial class EditorWindow
             _sync.Add(() => priority.Value = Doc.Priority);
             _details.Children.Add(priority);
             Text("When games from several profiles are running, the highest priority shows.", tight: true);
+            if (!HasIdle)
+            {
+                Heading("When no game is running");
+                Text("Windows shows its own lighting, and this layout can take up to 30 seconds to appear when you start the game. With an idle layout, it appears within a second.");
+                ActionButton("Create an idle layout", "CreateIdle", NewIdle, "Start from the example idle layout");
+            }
         }
 
         Heading("Lighting");
@@ -500,6 +506,9 @@ internal sealed partial class EditorWindow
             Zones = zones.Count == 0 ? null : zones.Select(LightingZones.FieldName).ToList(),
         }));
     }
+
+    /// <summary>Whether any profile, saved or not, shows when no game is running.</summary>
+    private bool HasIdle => Entries.Any(e => e.Document is { IsIdleLayout: true });
 
     /// <summary>Another profile with no games, if this one has none either.</summary>
     private string? OtherIdle() => _current?.Document is not { IsIdleLayout: true } ? null

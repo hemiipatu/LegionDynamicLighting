@@ -77,6 +77,12 @@ internal sealed partial class EditorWindow
             AddNew(doc.Clone(), $"{doc.Name} copy");
     }
 
+    private void NewIdle()
+    {
+        NewFromExample("example-idle.json");
+        Announce("Made an idle layout from the example. Change it as you like, then save it to use it.");
+    }
+
     private void NewFromExample(string name)
     {
         using var reader = new StreamReader(typeof(EditorWindow).Assembly.GetManifestResourceStream(name)!);
