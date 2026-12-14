@@ -136,6 +136,9 @@ jobs:
           {
             echo "## LegionDynamicLighting $VERSION"
             echo
+            # An introduction for this version, if there is one
+            INTRO="docs/releases/v$VERSION.md"
+            if [ -f "$INTRO" ]; then cat "$INTRO"; echo; fi
             echo "See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/INSTALLATION_GUIDE.md) to install or update. The driver is not signed: its installer signs it with a certificate made on your PC."
             echo
             echo "### Files"
