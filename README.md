@@ -16,6 +16,10 @@
 
 **LegionDynamicLighting** lets Windows Dynamic Lighting (Settings > Personalization > Dynamic Lighting) control the per-key RGB keyboard on Lenovo Legion laptops from before 2025, such as the Legion 7 16IAX7. Those keyboards use Lenovo's own lighting protocol rather than the HID LampArray standard Dynamic Lighting needs, so Windows does not list them. This driver creates a virtual LampArray device and passes the colours Windows sets on to the real keyboard.
 
+It comes with an optional app, [Legion Lighting Profiles](#-per-game-lighting-profiles), for your own layout in each game:
+
+![The profile editor in the dark theme: a drawn keyboard showing a rainbow wave, with the profiles on the left and the profile's settings on the right](docs/images/editor.png)
+
 ### What It Does
 
 1. **Adds a LampArray device:** a virtual HID device that Windows lists under Dynamic Lighting, with one lamp per key, placed using the keyboard's own key map and tagged with the key it lights, so games can light individual keys.
@@ -75,6 +79,8 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 ## 🎮 Per-Game Lighting Profiles
 
 **Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game runs, and goes back to an idle layout (or to Windows' own effect) when it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
+
+![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange](docs/images/game-layout.png)
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
@@ -215,6 +221,7 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL and releases)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
+│   ├── images/                         (Screenshots for the README)
 │   ├── releases/                       (Introductions for the release notes)
 │   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
