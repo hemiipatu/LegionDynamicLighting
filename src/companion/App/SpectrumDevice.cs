@@ -56,6 +56,7 @@ internal sealed class SpectrumDevice : IDisposable
     /// <summary>The keyboard's current profile, 1 to 6.</summary>
     public int CurrentSlot() => SpectrumProtocol.Profile(Transact(SpectrumProtocol.GetProfileRequest()));
 
+    /// <summary>A stored profile's effects. Asking for them also switches the keyboard to that profile; see <see cref="KeepSlot"/>.</summary>
     public List<SpectrumEffect> ReadEffects(int slot)
     {
         // The driver shares the keyboard, so a reply can belong to its request; check and ask again.
@@ -74,6 +75,35 @@ internal sealed class SpectrumDevice : IDisposable
     {
         SetFeature(SpectrumProtocol.SetEffectsRequest(slot, effects));
         Thread.Sleep(100); // as Lenovo Legion Toolkit waits after changing a profile
+    }
+
+    /// <summary>
+    /// Does something with the stored profiles and puts the keyboard back on the profile it
+    /// was on, by reading that one: the keyboard switches to whichever is read.
+    /// </summary>
+    public T KeepSlot<T>(Func<T> work)
+    {
+        var before = CurrentSlot();
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            try
+            {
+                if (before is >= SpectrumProtocol.FirstSlot and <= SpectrumProtocol.LastSlot && CurrentSlot() != before)
+                {
+                    ReadEffects(before);
+                    if (CurrentSlot() is var now && now != before)
+                        Log.Write($"The keyboard stayed on profile {now} instead of going back to {before}");
+                }
+            }
+            catch (SpectrumException e)
+            {
+                Log.Write($"Could not put the keyboard back on profile {before}: {e.Message}"); // the work itself went through, or has its own error
+            }
+        }
     }
 
     private byte[] Transact(byte[] request)
@@ -253,14 +283,14 @@ internal static class KeyboardMemory
     /// <summary>Saves a keyboard profile's effects to a file; returns its path.</summary>
     public static string Backup(SpectrumDevice device, int slot, string? path = null)
     {
-        var effects = device.ReadEffects(slot);
+        var effects = device.KeepSlot(() => device.ReadEffects(slot));
         path ??= Path.Combine(BackupFolder, $"profile-{slot}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, KeyboardBackup.From(slot, effects).ToJson());
         return path;
     }
 
-    private static string Write(SpectrumDevice device, int slot, IReadOnlyList<SpectrumEffect> effects)
+    private static string Write(SpectrumDevice device, int slot, IReadOnlyList<SpectrumEffect> effects) => device.KeepSlot(() =>
     {
         var backup = Backup(device, slot);
         device.WriteEffects(slot, effects);
@@ -268,5 +298,5 @@ internal static class KeyboardMemory
         if (stored.Count != effects.Count || !stored.Zip(effects).All(p => p.First.SameAs(p.Second)))
             throw new SpectrumException($"Keyboard profile {slot} reads back differently from what was written. Its previous contents are in {backup}");
         return backup;
-    }
+    });
 }

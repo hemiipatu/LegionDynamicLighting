@@ -165,7 +165,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
 The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours in one of them.
 
-- **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard.
+- **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard. The keyboard stays on it even if you save to another, so save to that one to see the layout there.
 - **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
 - **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Settings** > **Restore a backup...** in the editor, writes a backup back.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
@@ -296,7 +296,7 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
-- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. It never changes the keyboard's brightness or firmware.
+- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
 - It has no network access and stores nothing outside its registry settings.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
