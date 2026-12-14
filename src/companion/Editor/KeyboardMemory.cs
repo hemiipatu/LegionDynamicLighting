@@ -15,4 +15,12 @@ public interface IEditorKeyboardMemory
     /// <exception cref="SpectrumException">The keyboard refused it or could not be reached.</exception>
     /// <exception cref="IOException">The backup could not be written, so nothing was stored.</exception>
     Task<SavedToKeyboard> Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout);
+
+    /// <summary>Where the backups go.</summary>
+    string BackupFolder { get; }
+
+    /// <summary>Writes a backup into a keyboard profile, after backing that up too. Returns the new backup's path.</summary>
+    /// <exception cref="SpectrumException">The keyboard refused it or could not be reached.</exception>
+    /// <exception cref="IOException">The new backup could not be written, so nothing was stored.</exception>
+    Task<string> Restore(KeyboardBackup backup, int slot);
 }

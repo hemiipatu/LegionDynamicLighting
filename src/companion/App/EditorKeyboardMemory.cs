@@ -18,6 +18,10 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
         return new SavedToKeyboard(result.Backup, result.Unmatched);
     });
 
+    public string BackupFolder => KeyboardMemory.BackupFolder;
+
+    public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
+
     private Task<T> Run<T>(Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

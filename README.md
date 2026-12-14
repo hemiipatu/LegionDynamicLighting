@@ -112,9 +112,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
 - **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space paints or selects, Ctrl+Space always selects, Enter picks up a colour and Delete resets. Screen readers hear each key's name, colour and group, and Windows contrast themes are followed.
-- **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, and the profiles folder. The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
-
-The earlier editor is still in the tray menu as **Edit in the earlier editor...** while the new one settles in. Only one of the two can be open at a time.
+- **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, the profiles folder, and putting back a [keyboard backup](#saving-to-the-keyboard). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
 
 ### Profiles
 
@@ -169,7 +167,7 @@ The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and
 
 - **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard.
 - **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
-- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu writes a backup back.
+- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Settings** > **Restore a backup...** in the editor, writes a backup back.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
 
 From a command line:
@@ -376,7 +374,7 @@ tools/package-companion.sh
 | `scripts/Install-LegionDynamicLighting.ps1` | Checks the PC, signs the catalog with a local certificate, creates the device and installs the driver | Windows |
 | `scripts/Uninstall-LegionDynamicLighting.ps1` | Removes the device, driver package and certificate, and checks nothing is left | Windows |
 | `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
-| `src/companion/App/` | Legion Lighting Profiles: tray menu, earlier profile editor, game detection, Dynamic Lighting control, LLT import dialog | Windows |
+| `src/companion/App/` | Legion Lighting Profiles: tray menu, game detection, Dynamic Lighting control, the keyboard's own memory | Windows |
 | `src/companion/Editor/` | Profile editor (WinUI 3), a library the app opens | Windows |
 | `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model | All |
 | `src/companion/Tests/` | Unit tests for `src/companion/Core` | All |

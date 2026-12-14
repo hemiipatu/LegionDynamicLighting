@@ -55,6 +55,16 @@ internal sealed partial class EditorWindow
                 <Button x:Name="OpenFolder" Grid.Column="1" Content="Open folder" VerticalAlignment="Center" AutomationProperties.AutomationId="OpenFolder"/>
               </Grid>
             </Border>
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="16">
+              <Grid ColumnSpacing="24">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Keyboard backups"/>
+                  <TextBlock Text="Save to keyboard keeps a copy of what the keyboard profile held before. Restoring one puts it back." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button x:Name="Restore" Grid.Column="1" Content="Restore a backup…" VerticalAlignment="Center" AutomationProperties.AutomationId="RestoreKeyboard"/>
+              </Grid>
+            </Border>
           </StackPanel>
           </Grid>
         </ScrollViewer>
@@ -123,6 +133,7 @@ internal sealed partial class EditorWindow
             Directory.CreateDirectory(_options.ProfilesFolder);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.GetFullPath(_options.ProfilesFolder)) { UseShellExecute = true })?.Dispose();
         });
+        ((Button)page.FindName("Restore")).Click += (_, _) => RestoreKeyboard();
         page.KeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape)

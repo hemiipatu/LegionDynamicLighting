@@ -7,6 +7,9 @@ using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace LegionLightingProfiles.Editor;
 
+/// <summary>What the tray menu opens the editor for.</summary>
+public enum EditorTask { Edit, Import, SaveToKeyboard, RestoreKeyboard }
+
 /// <summary>
 /// Opens the editor for the tray app. WinUI gets a thread of its own the first time, and
 /// keeps it, as it cannot be started twice in one process. Called on the app's thread.
@@ -25,19 +28,19 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
     /// <summary>Raised on the editor's thread when it has closed, or could not open.</summary>
     public event Action? Closed;
 
-    /// <summary>Opens the editor, or brings it to the front.</summary>
-    public void Open()
+    /// <summary>Opens the editor, or brings it to the front, and starts a task in it. A newly opened one starts on the profile given.</summary>
+    public void Open(EditorTask task = EditorTask.Edit, string? profile = null)
     {
         if (_failed)
             return;
         _isOpen = true;
         if (_app is { } app)
-            app.Queue.TryEnqueue(app.OpenEditor);
+            app.Queue.TryEnqueue(() => app.OpenEditor(task, profile));
         else if (_thread is null)
-            Start();
+            Start(task, profile);
     }
 
-    private void Start()
+    private void Start(EditorTask task, string? profile)
     {
         var options = new Options(profilesFolder) { Log = log, Keyboard = keyboard, Memory = memory };
         _thread = new Thread(() =>
@@ -52,7 +55,7 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
                         Closed?.Invoke();
                     };
                     _app = app;
-                    app.OpenEditor();
+                    app.OpenEditor(task, profile);
                 });
             }
             catch (Exception e)
@@ -137,18 +140,21 @@ internal sealed partial class EditorApp : Application, IXamlMetadataProvider
         _started?.Invoke(this);
     }
 
-    public void OpenEditor()
+    public void OpenEditor(EditorTask task = EditorTask.Edit, string? profile = null)
     {
         if (_window is null)
         {
-            _window = new EditorWindow(_options);
+            _window = new EditorWindow(profile is null ? _options : _options with { Select = Path.GetFileNameWithoutExtension(profile) }, task, showing: profile is not null);
             _window.Closed += (_, _) =>
             {
                 _window = null;
                 EditorClosed?.Invoke();
             };
+            _window.ToFront();
+            return;
         }
         _window.ToFront();
+        _window.Do(task);
     }
 
     public async Task<bool> RequestClose() => _window is null || await _window.RequestClose();

@@ -207,7 +207,9 @@ internal sealed partial class EditorWindow : Window
     private bool? _listOpen, _detailsInline;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _measure; // kept, or it is collected before it fires
 
-    public EditorWindow(Options options)
+    /// <param name="task">What to start with, once the window is up.</param>
+    /// <param name="showing">Whether the profile it opens on is the one the keyboard is showing.</param>
+    public EditorWindow(Options options, EditorTask task = EditorTask.Edit, bool showing = false)
     {
         _options = options;
         _settings = EditorSettings.Load(Options.AppFolder);
@@ -241,6 +243,9 @@ internal sealed partial class EditorWindow : Window
 
         Title = "Legion Lighting Profiles";
         SystemBackdrop = new MicaBackdrop();
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        TaskbarIdentity.Set(handle, TaskbarIdentity.EditorId);
+        Closed += (_, _) => TaskbarIdentity.Set(handle, null);
         Content = _root;
         ExtendsContentIntoTitleBar = true;
         var titleBar = Part<TitleBar>("TitleBar");
@@ -319,7 +324,14 @@ internal sealed partial class EditorWindow : Window
         _windowsTheme.Changed += (_, _) => DispatcherQueue.TryEnqueue(UseContrast);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
-        _root.Loaded += (_, _) => Ready();
+        _root.Loaded += (_, _) =>
+        {
+            Ready();
+            if (task == EditorTask.SaveToKeyboard && !showing)
+                Announce("No profile is showing now. Choose one, then Save to keyboard in its details.");
+            else
+                Do(task);
+        };
         LoadProfiles();
     }
 
@@ -757,6 +769,20 @@ internal sealed partial class EditorWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
             presenter.Restore();
         Activate();
+    }
+
+    /// <summary>Starts something chosen from the tray menu, unless a question is already on screen.</summary>
+    public void Do(EditorTask task)
+    {
+        if (_asking || _savingToKeyboard)
+            return;
+        Finish();
+        switch (task)
+        {
+            case EditorTask.Import: Import(); break;
+            case EditorTask.SaveToKeyboard: SaveToKeyboard(); break;
+            case EditorTask.RestoreKeyboard: RestoreKeyboard(); break;
+        }
     }
 
     private async Task<bool> MayClose(List<Entry> changed)
