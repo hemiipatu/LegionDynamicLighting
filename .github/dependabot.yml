@@ -4,3 +4,18 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # The app's packages. Dependabot does not look in subfolders, so each project with packages is listed.
+  # The Windows App SDK version is in src/companion/Directory.Build.props; try the editor before merging
+  # an update to it, as the tests do not open the editor.
+  - package-ecosystem: nuget
+    directories:
+      - /src/companion/Editor
+      - /src/companion/Tests
+    schedule:
+      interval: weekly
+    groups:
+      tests:
+        patterns:
+          - Microsoft.NET.Test.Sdk
+          - xunit*
