@@ -189,7 +189,9 @@ In LLT's **Keyboard** page, design the layout and **Export** it, then choose **N
 .\LegionLightingProfiles.exe import-llt .\Warzone.json --game cod.exe --name "Call of Duty: Warzone"
 ```
 
-The importer replays LLT's effects in order (later ones win, as in LLT), uses the most common key colour as `base`, the most common light bar, vent and logo colour as `accent` (with `lightBar`, `vents` or `logo` for any that differ), and maps Spectrum key codes to key names with the driver's key table. On ISO keyboards it assumes a UK Windows layout for the punctuation keys; add `--layout us` if Windows uses the US layout. Animated effects become their first colour, and effects driven by audio or the screen are skipped, each with a warning.
+The importer replays LLT's effects in order (later ones win, as in LLT), uses the most common key colour as `base`, the most common light bar, vent and logo colour as `accent` (with `lightBar`, `vents` or `logo` for any that differ), and maps Spectrum key codes to key names with the driver's key table. On ISO keyboards it assumes a UK Windows layout for the punctuation keys; add `--layout us` if Windows uses the US layout.
+
+Animated effects become the nearest effect here, with their colours, speed and direction: Rainbow Wave and Color Wave become `wave`, Color Change and Smooth `colourCycle`, Color Pulse `breathing`, Type `reactive`, and Rain and Ripple keep their names. They will not look exactly the same, as LLT's run in the keyboard itself. Rainbow Screw, which turns round the keyboard, becomes a wave, with a warning; effects driven by audio or the screen are skipped, also with a warning.
 
 ## 🏗️ Architecture Diagram
 

@@ -14,6 +14,7 @@ public enum WindowsKeyboardLayout
 /// Converts a Spectrum keyboard profile exported from Lenovo Legion Toolkit
 /// (Keyboard page, Export) into a profile. LLT stores a list of effects, each
 /// with colours and Spectrum key codes; later effects win where they overlap.
+/// Animated ones become the nearest effect here.
 /// </summary>
 public static class LltConverter
 {
@@ -126,8 +127,11 @@ public static class LltConverter
         if (doc.RootElement.ValueKind != JsonValueKind.Array)
             throw new ProfileException(NotAnExport);
 
-        // Final colour per Spectrum code, in the order LLT applies effects.
+        // What each Spectrum code shows, in the order LLT applies effects: a later one replaces an earlier one.
+        // Animated effects also leave a colour beneath, which is what saving to the keyboard stores.
         var colours = new Dictionary<ushort, Rgb>();
+        var animated = new Dictionary<ushort, ProfileEffect?>();
+        var effects = new List<ProfileEffect>();
         var effectNo = 0;
         foreach (var effect in doc.RootElement.EnumerateArray())
         {
@@ -140,22 +144,34 @@ public static class LltConverter
             }
 
             var effectColours = Colours(effect);
-            if (effectColours.Count == 0)
+            var moving = Animated(effect, type, effectColours);
+            if (moving is null && effectColours.Count == 0)
             {
                 warnings.Add($"Effect {effectNo} ({type}) has no fixed colour; skipped");
                 continue;
             }
-            if (!type.Equals("Always", StringComparison.OrdinalIgnoreCase) && type != "0")
-                warnings.Add($"Effect {effectNo} ({type}) is animated; shown as a steady {effectColours[0]}");
+            if (moving is null && !type.Equals("Always", StringComparison.OrdinalIgnoreCase))
+                warnings.Add($"Effect {effectNo} ({type}) is not one this app knows; shown as a steady {effectColours[0]}");
+            if (type.Equals("RainbowScrew", StringComparison.OrdinalIgnoreCase))
+                warnings.Add($"Effect {effectNo} ({type}) turns round the keyboard in LLT; here it moves across as a wave");
+            if (moving is not null)
+                effects.Add(moving);
 
+            // LLT's Rain, Ripple and Type light keys that are otherwise dark.
+            var beneath = moving is not null && EffectKinds.TryParse(moving.Type, out var kind) && EffectKinds.IsOverlay(kind)
+                ? Rgb.Black : effectColours.Select(c => (Rgb?)c).FirstOrDefault();
             foreach (var code in Keys(effect))
-                colours[code] = effectColours[0];
+            {
+                animated[code] = moving;
+                if (beneath is { } colour)
+                    colours[code] = colour;
+            }
         }
 
-        if (colours.Count == 0)
-            throw new ProfileException(effectNo == 0 ? "The export has no effects" : "None of the effects in the export has a colour of its own");
+        if (animated.Count == 0)
+            throw new ProfileException(effectNo == 0 ? "The export has no effects" : "None of the effects in the export can be shown here");
 
-        var iso = colours.ContainsKey(0xA8);
+        var iso = animated.ContainsKey(0xA8);
         var uk = layout switch
         {
             WindowsKeyboardLayout.Uk => true,
@@ -167,14 +183,22 @@ public static class LltConverter
         // light bar, vents and logo.
         var keyColours = new List<(string Name, Rgb Colour)>();
         var zoneColours = LightingZones.All.ToDictionary(z => z, _ => new List<Rgb>());
+        var zoneEffects = LightingZones.All.ToDictionary(z => z, _ => new List<ProfileEffect?>());
         var accentColours = new List<Rgb>();
-        foreach (var (code, colour) in colours.OrderBy(kv => kv.Key))
+        var named = new HashSet<string>();
+        foreach (var (code, effect) in animated.OrderBy(kv => kv.Key))
         {
+            Rgb? colour = colours.TryGetValue(code, out var c) ? c : null;
             if (code >= 0x100)
             {
-                accentColours.Add(colour);
+                if (colour is { } lamp)
+                    accentColours.Add(lamp);
                 if (LightingZones.ForSpectrumCode(code) is { } zone)
-                    zoneColours[zone].Add(colour);
+                {
+                    zoneEffects[zone].Add(effect);
+                    if (colour is { } inZone)
+                        zoneColours[zone].Add(inZone);
+                }
                 continue;
             }
             var usage = UsageFor(code, iso);
@@ -186,8 +210,30 @@ public static class LltConverter
                     warnings.Add($"Spectrum key code 0x{code:X2} has no key name; left at the base colour");
                 continue;
             }
-            if (!keyColours.Any(k => k.Name == keyName))
-                keyColours.Add((keyName, colour));
+            if (!named.Add(keyName))
+                continue; // both Enter keys are one key here
+            if (colour is { } key)
+                keyColours.Add((keyName, key));
+            if (effect is not null)
+                (effect.Keys ??= []).Add(keyName);
+        }
+        foreach (var (zone, list) in zoneEffects)
+        {
+            if (list.Count == 0)
+                continue;
+            // The zone moves as one here, so it takes the effect most of its lamps have.
+            var most = list.GroupBy(e => e).MaxBy(g => g.Count())!.Key;
+            if (most is not null)
+                (most.Zones ??= []).Add(LightingZones.FieldName(zone));
+            if (list.Distinct().Count() > 1)
+                warnings.Add($"The {LightingZones.DisplayName(zone).ToLowerInvariant()} lamps have different effects in LLT; all use the most common one");
+        }
+        effects.RemoveAll(e => e.Keys is null && e.Zones is null); // replaced by later ones
+        foreach (var effect in effects)
+        {
+            // With no keys or zones named, an effect covers the whole keyboard.
+            if (effect.Zones?.Count == LightingZones.All.Count() && AllKeys(uk).IsSubsetOf(effect.Keys ?? []))
+                effect.Keys = effect.Zones = null;
         }
 
         var baseColour = MostCommon(keyColours.Select(k => k.Colour)) ?? Rgb.Black;
@@ -217,10 +263,56 @@ public static class LltConverter
             Base = baseColour.ToString(),
             Accent = accent?.ToString(),
             Keys = groups,
+            Effects = effects.Count == 0 ? null : effects,
         };
         foreach (var (zone, c) in zoneFields)
             file.SetZoneText(zone, c.ToString());
         return file;
+    }
+
+    private static HashSet<string> AllKeys(bool uk) =>
+        (uk ? KeyboardLayout.Uk : KeyboardLayout.Us).Keys.Select(k => k.Key).OfType<string>().Select(k => ProfileDocument.Canonical(k) ?? k).ToHashSet();
+
+    /// <summary>The nearest effect here to an animated one in LLT, without what it covers, or null for a steady colour.</summary>
+    private static ProfileEffect? Animated(JsonElement effect, string type, List<Rgb> colours)
+    {
+        EffectKind? kind = type.ToLowerInvariant() switch
+        {
+            "rainbowscrew" or "rainbowwave" or "colorwave" => EffectKind.Wave,
+            "colorchange" or "smooth" => EffectKind.ColourCycle,
+            "colorpulse" => EffectKind.Breathing,
+            "rain" => EffectKind.Rain,
+            "ripple" => EffectKind.Ripple,
+            "type" => EffectKind.Reactive,
+            _ => null,
+        };
+        if (kind is not { } k)
+            return null;
+        var list = type.StartsWith("Rainbow", StringComparison.OrdinalIgnoreCase) ? [] : colours.Select(c => c.ToString()).ToList();
+        // A wave of one colour would not be seen to move.
+        if (k == EffectKind.Wave && list.Count == 1)
+            list.Add(Rgb.Black.ToString());
+        return new ProfileEffect
+        {
+            Type = EffectKinds.FileName(k),
+            Colours = list.Count == 0 ? null : list,
+            Speed = Option(effect, "Speed", "None", "Speed1", "Speed2", "Speed3") switch { "speed1" => 0.5, "speed3" => 2, _ => null },
+            Direction = k != EffectKind.Wave ? null
+                : Option(effect, "Direction", "None", "BottomToTop", "TopToBottom", "LeftToRight", "RightToLeft") switch
+                {
+                    "bottomtotop" => "up", "toptobottom" => "down", "righttoleft" => "left", "lefttoright" => "right",
+                    _ => Option(effect, "ClockwiseDirection", "None", "Clockwise", "CounterClockwise") == "counterclockwise" ? "left" : "right",
+                },
+        };
+    }
+
+    /// <summary>An LLT setting in lower case, stored as its name or its number.</summary>
+    private static string Option(JsonElement effect, string property, params string[] names)
+    {
+        if (!effect.TryGetProperty(property, out var v))
+            return "none";
+        var name = v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n >= 0 && n < names.Length ? names[n] : "None" : v.GetString();
+        return (name ?? "None").ToLowerInvariant();
     }
 
     private static Rgb? MostCommon(IEnumerable<Rgb> colours) =>
