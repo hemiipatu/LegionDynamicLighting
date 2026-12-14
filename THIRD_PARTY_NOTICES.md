@@ -50,7 +50,19 @@ How Legion Lighting Profiles declares itself a Dynamic Lighting background contr
 
 ## Microsoft Windows App SDK (WinUI 3)
 
-The profile editor is built with [Microsoft.WindowsAppSDK.WinUI](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI), and the app's download contains its runtime files. They are Microsoft's, used under the Microsoft Windows App SDK licence terms shown on nuget.org, not under this project's licence.
+The profile editor is built with [Microsoft.WindowsAppSDK.WinUI](https://www.nuget.org/packages/Microsoft.WindowsAppSDK.WinUI), and the app's download contains its runtime files. They are Microsoft's, under the Microsoft Software License Terms for the Windows App SDK, not under this project's licence; [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) allows the app to be shared with them. By using the app you accept those terms for Microsoft's files. They are in the download as `licences/WindowsAppSDK/license.txt`, with Microsoft's notices for the open source parts beside them.
+
+## Microsoft Windows SDK projection for .NET
+
+The app calls Windows through `Microsoft.Windows.SDK.NET.dll` from [Microsoft.Windows.SDK.NET.Ref](https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref), which is in the app's download. It is Microsoft's, under the [Microsoft Software License Terms for the Windows SDK](https://aka.ms/WinSDKLicenseURL), and is one of the files Microsoft [allows apps to include](https://learn.microsoft.com/en-us/legal/windows-sdk/redist). By using the app you accept those terms for it. [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) covers it too. `WinRT.Runtime.dll`, from the same package, is built from [microsoft/CsWinRT](https://github.com/microsoft/CsWinRT), licensed under the MIT License.
+
+## Microsoft Edge WebView2
+
+The Windows App SDK brings `WebView2Loader.dll` and `Microsoft.Web.WebView2.Core.dll` from [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) into the app's download. The app does not use them itself. They are under a BSD 3-clause licence, in the download as `licences/WebView2/LICENSE.txt`.
+
+## .NET
+
+The app's download contains the [.NET](https://github.com/dotnet/runtime) and [Windows Forms](https://github.com/dotnet/winforms) runtimes, licensed under the MIT License. Their licences and notices are in the download under `licences/DotNet` and `licences/WindowsDesktop`.
 
 ## Microsoft Windows SDK Build Tools
 

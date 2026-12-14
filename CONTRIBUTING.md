@@ -34,6 +34,8 @@ Keep the subject lowercase, under ~72 characters, without a trailing full stop.
 Open a pull request against `master` and fill in the template: summary, changed files, why, impact and testing.
 Tick only the checks you actually ran.
 
+By opening a pull request you agree that your work is licensed under the GPL v3 with the additional permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md), and confirm that you may license it that way. Code copied from another GPL project cannot be accepted unless its authors agree to that permission too.
+
 ## Before committing
 
 Run the core unit tests (Linux or WSL):

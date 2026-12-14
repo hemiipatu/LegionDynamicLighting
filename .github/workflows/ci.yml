@@ -90,6 +90,7 @@ jobs:
             Copy-Item -Path $file.FullName -Destination $package
           }
           Copy-Item -Path scripts/*-LegionDynamicLighting.ps1 -Destination $package
+          Copy-Item -Path LICENSE, LICENSE-EXCEPTION.md, THIRD_PARTY_NOTICES.md -Destination $package
           Get-ChildItem $package | Format-Table Name, Length
 
       - name: Upload unsigned driver package
