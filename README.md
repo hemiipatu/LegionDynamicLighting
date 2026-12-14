@@ -323,12 +323,12 @@ Not checked yet:
 - Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
 - That Windows takes control again after sleep without the device being restarted.
 
-Legion Lighting Profiles has not run on Windows yet. Its core logic (profiles, key names, choosing a profile, the LLT import) is unit-tested, and the app builds, but these are unchecked:
+Legion Lighting Profiles, on the same laptop:
 
-- Registering the sparse package with the local certificate, and Windows then listing the app under **Background light control**.
-- Windows binding key names to the right lamps through the driver's key bindings, including the modifier keys and UK punctuation.
-- Letting go of the keyboard between games, so Windows shows its own effect again.
-- **Start with Windows** (the package's startup task).
+- **Tested:** switching layouts with games, the idle layout, the profile editor with its live colours on the keyboard, **Save to keyboard**, and the editor with Narrator and a contrast theme.
+- **Not checked yet:**
+  - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
+  - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
 
