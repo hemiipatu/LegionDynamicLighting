@@ -1,7 +1,0 @@
-{
-  // Rename this file to idle.json to use it. A profile with no "games" is the idle
-  // layout: it is shown whenever none of your games is running. Without one, the app
-  // lets go of the keyboard between games and Windows shows its own Dynamic Lighting effect.
-  "name": "Idle",
-  "base": "#B700D6"
-}

@@ -1,0 +1,16 @@
+{
+  "name": "Starlight",
+  "base": "#050A30",
+  "effects": [
+    {
+      "type": "starlight",
+      "colours": [
+        "#FFFFFF",
+        "#00AAFF",
+        "#B700D6"
+      ],
+      "speed": 0.5,
+      "size": 1
+    }
+  ]
+}

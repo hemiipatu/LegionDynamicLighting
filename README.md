@@ -79,6 +79,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
 - **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
+- **Comes with examples:** an idle layout, which the app writes to `profiles` the first time it runs (only if there is no such folder, so updating never replaces your own), and styles to start from under **New profile** > **Example**: Breathing, Rain, Rainbow cycle, Rainbow wave, Ripple, Starlight and Sunset.
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
 - **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
@@ -137,7 +138,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 }
 ```
 
-- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. `profiles/idle.json.example` is an example idle layout.
+- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
 - **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
 - **Effects:** an optional `effects` list, drawn over the colours in order. Each has a `type`, and where it applies `colours`, `speed` (1 is normal, 0.1 to 5), `direction` (`right`, `left`, `up`, `down` or an angle in degrees) and `size` (0.05 to 2). `keys` and `zones` (`lightBar`, `vents`, `logo`) say what it covers; with neither it covers the whole keyboard. For example `{ "type": "wave", "colours": ["#FF0000", "#0000FF"], "size": 0.3 }`.
 
@@ -225,7 +226,7 @@ LegionDynamicLighting/
 │   │   ├── Core/                       (Profiles, key names, LLT import; no Windows dependencies)
 │   │   ├── Package/                    (Sparse package manifest and logos, for package identity)
 │   │   ├── Tests/                      (xUnit tests for Core)
-│   │   └── profiles/                   (Example profiles shipped with the app)
+│   │   └── profiles/                   (Example profiles, built into the app)
 │   ├── core/                           (Portable C: LampArray model and Spectrum protocol)
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
 ├── tests/                              (Unit tests for src/core, run with make)
@@ -380,7 +381,7 @@ tools/package-companion.sh
 | `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model | All |
 | `src/companion/Tests/` | Unit tests for `src/companion/Core` | All |
 | `src/companion/Package/AppxManifest.xml` | Sparse package manifest: package identity and the Dynamic Lighting extension | Windows |
-| `src/companion/profiles/` | Example profiles (Warzone, idle layout) | All |
+| `src/companion/profiles/` | Example profiles (an idle layout and some styles), built into the app | All |
 | `scripts/Install-LegionLightingProfiles.ps1` | Packs, signs and registers the app's sparse package | Windows |
 | `scripts/Uninstall-LegionLightingProfiles.ps1` | Removes the app's package registration | Windows |
 | `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | Windows, WSL |

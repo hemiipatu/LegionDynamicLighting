@@ -1,0 +1,14 @@
+{
+  "name": "Breathing",
+  "base": "#00AAFF",
+  "effects": [
+    {
+      "type": "breathing",
+      "colours": [
+        "#00AAFF",
+        "#B700D6"
+      ],
+      "speed": 0.5
+    }
+  ]
+}

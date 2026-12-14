@@ -56,8 +56,14 @@ internal sealed partial class EditorWindow
         AddTo(menu, "Blank, with every light off", NewBlank);
         var copy = AddTo(menu, "Copy", () => Duplicate(_current!));
         menu.Items.Add(new MenuFlyoutSeparator());
-        AddTo(menu, "Example game layout", () => NewFromExample("example-game.json"));
-        AddTo(menu, "Example idle layout", () => NewFromExample("example-idle.json"));
+        var examples = new MenuFlyoutSubItem { Text = "Example" };
+        foreach (var file in ExampleProfiles.Files)
+        {
+            var item = new MenuFlyoutItem { Text = ProfileDocument.Parse(ExampleProfiles.Read(file), file).Name };
+            item.Click += (_, _) => NewFromExample(file);
+            examples.Items.Add(item);
+        }
+        menu.Items.Add(examples);
         menu.Items.Add(new MenuFlyoutSeparator());
         AddTo(menu, "Import from Lenovo Legion Toolkit\u2026", Import);
         menu.Opening += (_, _) =>
@@ -79,14 +85,13 @@ internal sealed partial class EditorWindow
 
     private void NewIdle()
     {
-        NewFromExample("example-idle.json");
+        NewFromExample(ExampleProfiles.Idle);
         Announce("Made an idle layout from the example. Change it as you like, then save it to use it.");
     }
 
     private void NewFromExample(string name)
     {
-        using var reader = new StreamReader(typeof(EditorWindow).Assembly.GetManifestResourceStream(name)!);
-        var doc = ProfileDocument.Parse(reader.ReadToEnd(), name);
+        var doc = ProfileDocument.Parse(ExampleProfiles.Read(name), name);
         AddNew(doc, doc.Name);
     }
 

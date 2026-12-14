@@ -520,3 +520,38 @@ public class ImportCommandTests
         Assert.Contains("Usage:", r.Err);
     }
 }
+
+public class ExampleProfilesTests
+{
+    [Fact]
+    public void EveryExampleLoadsCleanlyAndHasNoGame()
+    {
+        Assert.Equal(ExampleProfiles.Idle, ExampleProfiles.Files[0]);
+        Assert.True(ExampleProfiles.Files.Count > 1);
+        using var dir = new TempFolder();
+        foreach (var file in ExampleProfiles.Files)
+        {
+            var warnings = new List<string>();
+            var profile = ProfileLoader.Load(dir.Write(file, ExampleProfiles.Read(file)), warnings);
+            Assert.Empty(warnings);
+            Assert.True(profile.IsIdleLayout);
+        }
+    }
+
+    [Fact]
+    public void ANewFolderGetsOnlyTheIdleLayout()
+    {
+        using var dir = new TempFolder();
+        var folder = Path.Combine(dir.Path, "profiles");
+        Assert.True(ExampleProfiles.CreateFolder(folder));
+        Assert.Equal([ExampleProfiles.Idle], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void AnExistingFolderIsLeftAlone()
+    {
+        using var dir = new TempFolder(); // empty, as if the examples had been deleted
+        Assert.False(ExampleProfiles.CreateFolder(dir.Path));
+        Assert.Empty(Directory.GetFiles(dir.Path));
+    }
+}

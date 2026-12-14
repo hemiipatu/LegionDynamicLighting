@@ -1,0 +1,15 @@
+{
+  "name": "Rain",
+  "base": "#001020",
+  "effects": [
+    {
+      "type": "rain",
+      "colours": [
+        "#00AAFF",
+        "#00DCC8"
+      ],
+      "speed": 0.8,
+      "size": 0.5
+    }
+  ]
+}

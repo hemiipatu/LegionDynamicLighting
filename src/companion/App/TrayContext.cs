@@ -77,7 +77,15 @@ internal sealed class TrayContext : ApplicationContext
         _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write);
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
 
-        Directory.CreateDirectory(Program.ProfilesFolder);
+        try
+        {
+            if (ExampleProfiles.CreateFolder(Program.ProfilesFolder))
+                Log.Write("Made the profiles folder, with the example idle layout");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not write the example idle layout: {e.Message}");
+        }
         try
         {
             _watcher = new FileSystemWatcher(Program.ProfilesFolder, "*.json")

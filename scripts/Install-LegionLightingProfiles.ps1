@@ -265,6 +265,6 @@ Write-Step 'Next'
 Write-Host '    1. Start Legion Lighting Profiles from the Start menu (or LegionLightingProfiles.exe in this folder).'
 Write-Host '    2. Open Settings > Personalization > Dynamic Lighting > Background light control and pick'
 Write-Host '       Legion Lighting Profiles, so it may set the keyboard while a game has focus.'
-Write-Host '    3. Put profiles in the profiles folder (tray icon > Open profiles folder). To turn on'
+Write-Host '    3. Double-click the tray icon to change the idle layout or add your own. To turn on'
 Write-Host '       start-up with Windows, use the tray menu.'
 exit 0
