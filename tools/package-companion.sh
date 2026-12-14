@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Legion Lighting Profiles into dist/LegionLightingProfiles/ (self-contained win-x64,
-# single file, with the example profiles built in) with its package manifest and install scripts, then zips it
-# beside the folder with a SHA-256 checksum. Runs in WSL or on Windows (Git Bash), as WinUI needs makepri.exe.
+# single file, with the example profiles built in) with its package manifest, licences and
+# install scripts, then zips it beside the folder with a SHA-256 checksum. Runs in WSL or on Windows (Git Bash), as WinUI needs makepri.exe.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,6 +24,10 @@ cp -r "$app/Package" "$out/Package"
 # A sparse package's logos are read from the app's own folder (its external location),
 # not from the package, so they go next to the exe as well.
 cp -r "$app/Package/Assets" "$out/Assets"
+cp "$root/LICENSE" "$root/LICENSE-EXCEPTION.md" "$root/THIRD_PARTY_NOTICES.md" "$out/"
+for licence in WindowsAppSDK/license.txt WebView2/LICENSE.txt DotNet/LICENSE.TXT WindowsDesktop/LICENSE; do
+    [[ -s "$out/licences/$licence" ]] || { echo "Missing licences/$licence" >&2; exit 1; }
+done
 cp "$root/scripts/Install-LegionLightingProfiles.ps1" "$root/scripts/Uninstall-LegionLightingProfiles.ps1" "$out/"
 
 (cd "$out/.." && python3 -I -c '

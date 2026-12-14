@@ -36,4 +36,18 @@
       <Content Include="$(_MergedPri)" Link="resources.pri" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
+  <!-- The licences of what the exe carries, taken from the same packages so they always match. -->
+  <Target Name="CopyLicences" AfterTargets="Publish" DependsOnTargets="ResolveFrameworkReferences">
+    <ItemGroup>
+      <_Licence Include="$(NuGetPackageRoot)microsoft.windowsappsdk.base/$(WinUIVersion)/license.txt;$(NuGetPackageRoot)microsoft.windowsappsdk.base/$(WinUIVersion)/NOTICE.txt" Folder="WindowsAppSDK" />
+      <_WebView2 Include="@(NativeCopyLocalItems)" Condition="'%(Filename)' == 'WebView2Loader'" />
+      <_Licence Include="@(_WebView2->'%(RootDir)%(Directory)../../../LICENSE.txt');@(_WebView2->'%(RootDir)%(Directory)../../../NOTICE.txt')" Folder="WebView2" />
+      <_NetPack Include="@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App'))" />
+      <_DesktopPack Include="@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.WindowsDesktop.App'))" />
+      <_Licence Include="@(_NetPack->'%(PackageDirectory)/LICENSE.TXT');@(_NetPack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" Folder="DotNet" />
+      <_Licence Include="@(_DesktopPack->'%(PackageDirectory)/LICENSE')" Folder="WindowsDesktop" />
+    </ItemGroup>
+    <!-- A missing file fails the copy, and so the build. -->
+    <Copy SourceFiles="@(_Licence)" DestinationFiles="@(_Licence->'$(PublishDir)licences/%(Folder)/%(Filename)%(Extension)')" />
+  </Target>
 </Project>

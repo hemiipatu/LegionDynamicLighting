@@ -232,6 +232,7 @@ LegionDynamicLighting/
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
 ├── LICENSE
+├── LICENSE-EXCEPTION.md                (Permission to share the app with Microsoft's runtime files)
 ├── README.md
 ├── SECURITY.md                         (Vulnerability reporting)
 └── THIRD_PARTY_NOTICES.md              (Credits and licences of referenced work)
@@ -397,11 +398,14 @@ tools/package-companion.sh
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
 | `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE` | GPL v3 License | All |
+| `LICENSE-EXCEPTION.md` | Permission to share the app with Microsoft's runtime files | All |
 | `README.md` | This file | All |
 
 ## 📄 License
 
-This project is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) file for details. Credits for referenced work are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is licensed under the **GNU General Public License v3.0**. See [LICENSE](LICENSE) file for details. An additional permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) allows it to be shared with the Microsoft files Legion Lighting Profiles needs.
+
+Those files, from the Windows App SDK and the Windows SDK, are in the app's download and stay under Microsoft's terms, which you accept for them by using the app. The terms and the credits for other work are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the download has the licences in its `licences` folder.
 
 ## 🤝 Contributing
 
