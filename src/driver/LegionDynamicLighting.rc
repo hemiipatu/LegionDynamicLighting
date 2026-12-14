@@ -1,8 +1,12 @@
 #include <windows.h>
 
+/* LDL_FILE_VERSION and LDL_FILE_VERSION_NUMBERS come from the VERSION file, through the project. */
+#define LDL_TEXT_OF(x) #x
+#define LDL_TEXT(x)    LDL_TEXT_OF(x)
+
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     0,1,0,0
-PRODUCTVERSION  0,1,0,0
+FILEVERSION     LDL_FILE_VERSION_NUMBERS
+PRODUCTVERSION  LDL_FILE_VERSION_NUMBERS
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0
 FILEOS          VOS_NT_WINDOWS32
@@ -15,12 +19,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "LegionDynamicLighting"
             VALUE "FileDescription",  "Legion Spectrum keyboard LampArray driver"
-            VALUE "FileVersion",      "0.1.0.0"
+            VALUE "FileVersion",      LDL_TEXT(LDL_FILE_VERSION)
             VALUE "InternalName",     "LegionDynamicLighting"
             VALUE "LegalCopyright",   "Licensed under the GNU General Public License v3.0"
             VALUE "OriginalFilename", "LegionDynamicLighting.dll"
             VALUE "ProductName",      "LegionDynamicLighting"
-            VALUE "ProductVersion",   "0.1.0.0"
+            VALUE "ProductVersion",   LDL_TEXT(LDL_FILE_VERSION)
         END
     END
     BLOCK "VarFileInfo"

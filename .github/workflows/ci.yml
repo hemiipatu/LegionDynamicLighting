@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [ "master" ]
   workflow_dispatch:
+  workflow_call: # release.yml releases what these jobs build
 
 permissions:
   contents: read
@@ -63,6 +64,20 @@ jobs:
           Write-Host "Using $($infverif.FullName)"
           & $infverif.FullName /v build\x64\Release\LegionDynamicLighting\LegionDynamicLighting.inf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the version
+        shell: pwsh
+        run: |
+          # The DLL and the INF must both carry the version in the VERSION file.
+          $version = (Get-Content VERSION -Raw).Trim() + '.0'
+          $dll = Get-ChildItem build/x64/Release -Recurse -Filter LegionDynamicLighting.dll | Select-Object -First 1
+          $info = $dll.VersionInfo
+          $numbers = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart
+          $inf = (Select-String -Path build/x64/Release/LegionDynamicLighting/LegionDynamicLighting.inf -Pattern '^DriverVer\s*=\s*[^,]+,\s*([\d.]+)').Matches[0].Groups[1].Value
+          Write-Host "VERSION $version; DLL $($info.FileVersion) ($numbers); INF $inf"
+          foreach ($found in $info.FileVersion, $info.ProductVersion, $numbers, $inf) {
+            if ($found -ne $version) { throw "Expected version $version, found '$found'" }
+          }
 
       - name: Check the install scripts
         shell: pwsh

@@ -9,10 +9,9 @@ app="$root/src/companion"
 out="$root/dist/LegionLightingProfiles"
 dotnet="${DOTNET:-dotnet}"
 
-version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$app/Directory.Build.props")"
-manifest_version="$(sed -n 's:.*Version="\([0-9.]*\)".*ProcessorArchitecture.*:\1:p;/<Identity/,/\/>/s:^ *Version="\([0-9.]*\)".*:\1:p' "$app/Package/AppxManifest.xml" | head -n1)"
-if [[ "$manifest_version" != "$version.0" ]]; then
-    echo "Version mismatch: Directory.Build.props has $version, Package/AppxManifest.xml has $manifest_version (expected $version.0)" >&2
+version="$(tr -d '[:space:]' < "$root/VERSION")"
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "VERSION must look like 1.2.0, not '$version'" >&2
     exit 1
 fi
 
@@ -21,6 +20,8 @@ rm -rf "$out" "$out.zip" "$out.zip.sha256"
 rm -f "$out"/*.pdb
 
 cp -r "$app/Package" "$out/Package"
+sed -i "s/^\( *Version=\)\"0\.0\.0\.0\"/\1\"$version.0\"/" "$out/Package/AppxManifest.xml"
+grep -q "Version=\"$version.0\"" "$out/Package/AppxManifest.xml" || { echo "Could not set the package manifest's version" >&2; exit 1; }
 # A sparse package's logos are read from the app's own folder (its external location),
 # not from the package, so they go next to the exe as well.
 cp -r "$app/Package/Assets" "$out/Assets"

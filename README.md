@@ -212,7 +212,7 @@ Spectrum keyboard controller (ITE, VID 048D)
 LegionDynamicLighting/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/                 (Issue forms and chooser settings)
-│   ├── workflows/                      (CI and CodeQL)
+│   ├── workflows/                      (CI, CodeQL and releases)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
 │   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
@@ -235,7 +235,8 @@ LegionDynamicLighting/
 ├── LICENSE-EXCEPTION.md                (Permission to share the app with Microsoft's runtime files)
 ├── README.md
 ├── SECURITY.md                         (Vulnerability reporting)
-└── THIRD_PARTY_NOTICES.md              (Credits and licences of referenced work)
+├── THIRD_PARTY_NOTICES.md              (Credits and licences of referenced work)
+└── VERSION                             (Version of the driver and the app)
 ```
 
 ## 🧩 Components
@@ -388,6 +389,7 @@ tools/package-companion.sh
 | `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
+| `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
@@ -396,6 +398,7 @@ tools/package-companion.sh
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
+| `VERSION` | Version of the driver and the app | All |
 | `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE` | GPL v3 License | All |
 | `LICENSE-EXCEPTION.md` | Permission to share the app with Microsoft's runtime files | All |

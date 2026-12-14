@@ -1,0 +1,182 @@
+name: Build and Create Release
+
+# Run by hand from the Actions tab. It releases the version in the VERSION file; type the same
+# version to confirm. Untick "dry run" to publish.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, the one in the VERSION file (e.g. 0.1.0)"
+        required: true
+      prerelease:
+        description: "Mark it as a pre-release"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Dry run: build the files and notes as a workflow artifact, without publishing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check Version
+        env:
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 1.2.0, got '$VERSION'"; exit 1
+          fi
+          if [ "$VERSION" != "$(tr -d '[:space:]' < VERSION)" ]; then
+            echo "::error::VERSION holds $(cat VERSION), not $VERSION; change that file first"; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists"; exit 1
+          fi
+          if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "::error::Releases are made from master, not $GITHUB_REF"; exit 1
+          fi
+
+      - name: Check the Device ID
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # 1209:0001 is the pid.codes test ID, which must not be used on anything redistributed.
+          if grep -qE '^#define LDL_PRODUCT_ID +0x0001$' src/driver/Driver.h; then
+            if [ "$DRY_RUN" != true ]; then
+              echo "::error::The driver still uses the pid.codes test ID 1209:0001, which must not be released"; exit 1
+            fi
+            echo "::warning::The driver still uses the pid.codes test ID 1209:0001; publishing is blocked until it has its own"
+          fi
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Get the Driver
+        uses: actions/download-artifact@v8
+        with:
+          name: LegionDynamicLighting-x64-unsigned
+          path: files/LegionDynamicLighting
+
+      - name: Get the App
+        uses: actions/download-artifact@v8
+        with:
+          name: LegionLightingProfiles-x64
+          path: files/LegionLightingProfiles
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          for NAME in LegionDynamicLighting LegionLightingProfiles; do
+            for FILE in LICENSE LICENSE-EXCEPTION.md THIRD_PARTY_NOTICES.md; do
+              [ -s "files/$NAME/$FILE" ] || { echo "::error::$NAME has no $FILE"; exit 1; }
+            done
+            (cd files && zip -qr "../dist/$NAME-$VERSION-x64.zip" "$NAME")
+          done
+          cd dist && sha256sum -- *.zip > sha256sums.txt && cat sha256sums.txt
+
+      - name: Write Release Notes
+        run: |
+          PREVIOUS=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          RANGE=${PREVIOUS:+$PREVIOUS..}HEAD
+          TYPES="feat|fix|perf|style|docs|test|build|ci|chore|refactor"
+          section() {
+            local title="$1" pattern="$2" lines
+            lines=$(git log "$RANGE" --format='- %s (%h)' | grep -E "^- ($pattern)(\(|:)" || true)
+            if [ -n "$lines" ]; then printf '### %s\n\n%s\n\n' "$title" "$lines"; fi
+          }
+          # Anything not written as a Conventional Commit
+          other() {
+            local lines
+            lines=$(git log "$RANGE" --format='- %s (%h)' | grep -vE "^- ($TYPES)(\(|:)" || true)
+            if [ -n "$lines" ]; then printf '### %s\n\n%s\n\n' "📦 Other changes" "$lines"; fi
+          }
+          about() {
+            case "$1" in
+              LegionDynamicLighting-*) echo "The driver: adds the keyboard to Windows Dynamic Lighting. Install this first" ;;
+              LegionLightingProfiles-*) echo "Optional app: your own layout for each game, with an editor" ;;
+            esac
+          }
+
+          {
+            echo "## LegionDynamicLighting $VERSION"
+            echo
+            echo "See the [installation guide](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/INSTALLATION_GUIDE.md) to install or update. The driver is not signed: its installer signs it with a certificate made on your PC."
+            echo
+            echo "### Files"
+            echo
+            echo "| File | What it is | SHA-256 |"
+            echo "| :--- | :--- | :--- |"
+            while read -r HASH FILE; do
+              echo "| \`$FILE\` | $(about "$FILE") | \`$HASH\` |"
+            done < dist/sha256sums.txt
+            echo
+            section "✨ Features" "feat"
+            section "🐛 Fixes" "fix"
+            section "⚡ Performance" "perf"
+            section "🎨 Style" "style"
+            section "📝 Docs" "docs"
+            section "🛠️ Build & CI" "test|build|ci|chore|refactor"
+            other
+          } > build_summary.md
+          tee -a "$GITHUB_STEP_SUMMARY" < build_summary.md
+
+      - name: Keep the Dry Run's Files
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-v${{ inputs.version }}-dry-run
+          path: |
+            dist/
+            build_summary.md
+
+      - name: Create Versioned GitHub Release
+        if: ${{ !inputs.dry_run }}
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
+        with:
+          tag: v${{ inputs.version }}
+          commit: ${{ github.sha }}
+          name: "Release v${{ inputs.version }}"
+          bodyFile: "build_summary.md"
+          artifacts: "dist/*"
+          # With immutable releases on, a published release can't take files, so create it as a
+          # draft, upload the files, then publish.
+          immutableCreate: true
+          prerelease: ${{ inputs.prerelease }}
+          makeLatest: ${{ !inputs.prerelease }}
+          token: ${{ secrets.GITHUB_TOKEN }}

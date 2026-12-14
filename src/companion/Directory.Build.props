@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <!-- The one version of the app and the driver. -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
     <Product>Legion Lighting Profiles</Product>
     <Company>hemiipatu</Company>
     <Copyright>Copyright (C) 2026 hemiipatu</Copyright>

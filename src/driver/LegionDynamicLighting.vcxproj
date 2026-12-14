@@ -40,6 +40,8 @@
     <!-- Signing is a separate, deliberate step; see docs/INSTALLATION_GUIDE.md. -->
     <SignMode>Off</SignMode>
     <ApiValidator_Enable>false</ApiValidator_Enable>
+    <!-- The one version of the app and the driver. -->
+    <LdlVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\VERSION').Trim()).0</LdlVersion>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -50,8 +52,13 @@
       <LanguageStandard_C>stdc17</LanguageStandard_C>
     </ClCompile>
     <ResourceCompile>
-      <PreprocessorDefinitions>%(PreprocessorDefinitions);_UNICODE;UNICODE</PreprocessorDefinitions>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);_UNICODE;UNICODE;LDL_FILE_VERSION=$(LdlVersion);LDL_FILE_VERSION_NUMBERS=$(LdlVersion.Replace('.', ','))</PreprocessorDefinitions>
     </ResourceCompile>
+    <!-- DriverVer in the INF: the build's date and our version, instead of the time of day. -->
+    <Inf>
+      <SpecifyDriverVerDirectiveVersion>true</SpecifyDriverVerDirectiveVersion>
+      <TimeStamp>$(LdlVersion)</TimeStamp>
+    </Inf>
     <Link>
       <AdditionalDependencies>%(AdditionalDependencies);hid.lib;cfgmgr32.lib</AdditionalDependencies>
     </Link>
