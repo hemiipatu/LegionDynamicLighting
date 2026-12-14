@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace LegionLightingProfiles;
+namespace LegionLightingProfiles.Editor;
 
 /// <summary>
 /// Gives a window its own taskbar ID (AppUserModelID). The app has package identity, so

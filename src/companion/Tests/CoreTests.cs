@@ -349,25 +349,123 @@ public class LltConverterTests
     public void ReportsEffectsItCannotShow()
     {
         const string json = """
-            [ { "Type": 2, "Colors": [], "Keys": [ 67 ] },
-              { "Type": "ColorPulse", "Colors": [ { "R": 1, "G": 2, "B": 3 } ], "Keys": [ 67 ] },
+            [ { "Type": "Glitter", "Colors": [], "Keys": [ 67 ] },
+              { "Type": "Sparkle", "Colors": [ { "R": 1, "G": 2, "B": 3 } ], "Keys": [ 67 ] },
               { "Type": "AudioBounce", "Colors": [], "Keys": [] },
               { "Type": "Always", "Colors": [ { "R": 9, "G": 9, "B": 9 } ], "Keys": [ 128, 21 ] } ]
             """;
         var warnings = new List<string>();
         var f = LltConverter.Convert(json, "t", [], WindowsKeyboardLayout.Us, warnings);
 
-        Assert.Contains(warnings, w => w.Contains("RainbowWave") && w.Contains("skipped"));
-        Assert.Contains(warnings, w => w.Contains("ColorPulse") && w.Contains("steady #010203"));
+        Assert.Contains(warnings, w => w.Contains("Sparkle") && w.Contains("steady #010203"));
+        Assert.Contains(warnings, w => w.Contains("Glitter") && w.Contains("skipped"));
         Assert.Contains(warnings, w => w.Contains("AudioBounce"));
         Assert.Contains(warnings, w => w.Contains("0x15"));
         Assert.DoesNotContain(warnings, w => w.Contains("0x80")); // Fn is skipped quietly
         Assert.Equal("#010203", f.Base);
     }
 
+    private static List<ProfileEffect> Effects(string json, List<string>? warnings = null)
+    {
+        var f = LltConverter.Convert(json, "t", [], WindowsKeyboardLayout.Us, warnings ?? []);
+        ProfileLoader.FromFile(f, "t.json", []); // the app accepts it
+        return f.Effects ?? [];
+    }
+
+    [Theory]
+    [InlineData("\"RainbowWave\"", "wave", false)]
+    [InlineData("2", "wave", false)]
+    [InlineData("\"ColorWave\"", "wave", true)]
+    [InlineData("\"ColorChange\"", "colourCycle", true)]
+    [InlineData("\"Smooth\"", "colourCycle", true)]
+    [InlineData("\"ColorPulse\"", "breathing", true)]
+    [InlineData("\"Rain\"", "rain", true)]
+    [InlineData("\"Ripple\"", "ripple", true)]
+    [InlineData("\"Type\"", "reactive", true)]
+    public void KeepsAnimatedEffects(string type, string expected, bool hasColours)
+    {
+        var warnings = new List<string>();
+        var e = Assert.Single(Effects($$"""[ { "Type": {{type}}, "Speed": "Speed3", "Colors": [ { "R": 1, "G": 2, "B": 3 }, { "R": 255, "G": 0, "B": 0 } ], "Keys": [ 1, 67, 1501 ] } ]""", warnings));
+        Assert.Empty(warnings);
+        Assert.Equal(expected, e.Type);
+        Assert.Equal(2, e.Speed);
+        Assert.Equal(hasColours ? ["#010203", "#FF0000"] : null, e.Colours);
+        Assert.Equal(2, e.Keys!.Count);
+        Assert.Equal(["logo"], e.Zones!);
+    }
+
+    [Theory]
+    [InlineData("\"BottomToTop\"", "up")]
+    [InlineData("\"TopToBottom\"", "down")]
+    [InlineData("\"LeftToRight\"", "right")]
+    [InlineData("4", "left")]
+    public void WavesKeepTheirDirection(string direction, string expected) =>
+        Assert.Equal(expected, Assert.Single(Effects($$"""[ { "Type": "RainbowWave", "Speed": 1, "Direction": {{direction}}, "Colors": [], "Keys": [ 67 ] } ]""")).Direction);
+
     [Fact]
-    public void RejectsFilesThatAreNotLltExports() =>
-        Assert.Throws<ProfileException>(() => LltConverter.Convert("""{ "a": 1 }""", "t", [], WindowsKeyboardLayout.Us, []));
+    public void AWaveOfOneColourStillMoves() =>
+        Assert.Equal(["#0000FF", "#000000"], Assert.Single(Effects("""[ { "Type": "ColorWave", "Colors": [ { "R": 0, "G": 0, "B": 255 } ], "Keys": [ 67 ] } ]""")).Colours!);
+
+    [Fact]
+    public void ATurningRainbowBecomesAWaveWithAWarning()
+    {
+        var warnings = new List<string>();
+        var e = Assert.Single(Effects("""[ { "Type": "RainbowScrew", "ClockwiseDirection": "CounterClockwise", "Colors": [], "Keys": [ 67 ] } ]""", warnings));
+        Assert.Equal(("wave", "left"), (e.Type, e.Direction));
+        Assert.Contains("RainbowScrew", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void ALaterEffectTakesItsKeysFromAnEarlierOne()
+    {
+        var effects = Effects("""
+            [ { "Type": "Rain", "Colors": [ { "R": 0, "G": 0, "B": 255 } ], "Keys": [ 1 ] },
+              { "Type": "RainbowWave", "Colors": [], "Keys": [ 1, 2, 3 ] },
+              { "Type": "Always", "Colors": [ { "R": 255, "G": 0, "B": 0 } ], "Keys": [ 2 ] } ]
+            """);
+        var wave = Assert.Single(effects); // nothing is left of the rain
+        Assert.Equal(["Escape", "F2"], wave.Keys!);
+    }
+
+    [Fact]
+    public void RainFallsOnDarkKeys()
+    {
+        var f = LltConverter.Convert("""
+            [ { "Type": "Always", "Colors": [ { "R": 255, "G": 0, "B": 0 } ], "Keys": [ 1, 2, 3 ] },
+              { "Type": "Rain", "Colors": [ { "R": 0, "G": 0, "B": 255 } ], "Keys": [ 3 ] } ]
+            """, "t", [], WindowsKeyboardLayout.Us, []);
+        Assert.Equal("#FF0000", f.Base);
+        Assert.Equal("#000000", ColourByKey(f)["F2"]);
+    }
+
+    [Fact]
+    public void AnEffectOnEveryLampCoversTheWholeKeyboard()
+    {
+        // The keys and zones of a real keyboard, all with one effect.
+        using var export = System.Text.Json.JsonDocument.Parse(Fixture("llt-warzone.json"));
+        var keys = string.Join(",", export.RootElement.EnumerateArray().SelectMany(e => e.GetProperty("Keys").EnumerateArray()).Select(k => k.GetInt32()).Distinct());
+        var f = LltConverter.Convert($$"""[ { "Type": "RainbowWave", "Colors": [], "Keys": [ {{keys}} ] } ]""", "t", [], WindowsKeyboardLayout.Auto, []);
+        var e = Assert.Single(f.Effects!);
+        Assert.Null(e.Keys);
+        Assert.Null(e.Zones);
+    }
+
+    [Theory]
+    [InlineData("""{ "a": 1 }""")]
+    [InlineData("[ 1, 2 ]")]
+    [InlineData("""[ { "Type": "Always", "Colors": [ 5 ], "Keys": [ 67 ] } ]""")]
+    [InlineData("""[ { "Type": "Always", "Colors": [ { "R": 1, "G": 2, "B": 3 } ], "Keys": [ "W" ] } ]""")]
+    [InlineData("not JSON")]
+    [InlineData("")]
+    public void RejectsFilesThatAreNotLltExports(string text) =>
+        Assert.Throws<ProfileException>(() => LltConverter.Convert(text, "t", [], WindowsKeyboardLayout.Us, []));
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""[ { "Type": "AudioBounce", "Colors": [], "Keys": [] } ]""")]
+    [InlineData("""[ { "Type": "Always", "Colors": [], "Keys": [ 67 ] } ]""")]
+    public void RejectsExportsWithNothingToShow(string text) =>
+        Assert.Throws<ProfileException>(() => LltConverter.Convert(text, "t", [], WindowsKeyboardLayout.Us, []));
 }
 
 public class ImportCommandTests
@@ -420,5 +518,40 @@ public class ImportCommandTests
         var r = Run(dir.Path, args);
         Assert.Equal(2, r.Code);
         Assert.Contains("Usage:", r.Err);
+    }
+}
+
+public class ExampleProfilesTests
+{
+    [Fact]
+    public void EveryExampleLoadsCleanlyAndHasNoGame()
+    {
+        Assert.Equal(ExampleProfiles.Idle, ExampleProfiles.Files[0]);
+        Assert.True(ExampleProfiles.Files.Count > 1);
+        using var dir = new TempFolder();
+        foreach (var file in ExampleProfiles.Files)
+        {
+            var warnings = new List<string>();
+            var profile = ProfileLoader.Load(dir.Write(file, ExampleProfiles.Read(file)), warnings);
+            Assert.Empty(warnings);
+            Assert.True(profile.IsIdleLayout);
+        }
+    }
+
+    [Fact]
+    public void ANewFolderGetsOnlyTheIdleLayout()
+    {
+        using var dir = new TempFolder();
+        var folder = Path.Combine(dir.Path, "profiles");
+        Assert.True(ExampleProfiles.CreateFolder(folder));
+        Assert.Equal([ExampleProfiles.Idle], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void AnExistingFolderIsLeftAlone()
+    {
+        using var dir = new TempFolder(); // empty, as if the examples had been deleted
+        Assert.False(ExampleProfiles.CreateFolder(dir.Path));
+        Assert.Empty(Directory.GetFiles(dir.Path));
     }
 }

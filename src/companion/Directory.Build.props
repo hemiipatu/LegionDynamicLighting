@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WinUIVersion>2.7.2</WinUIVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 </Project>

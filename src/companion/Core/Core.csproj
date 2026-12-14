@@ -4,4 +4,8 @@
     <AssemblyName>LegionLightingProfiles.Core</AssemblyName>
     <RootNamespace>LegionLightingProfiles.Core</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../profiles/*.json" LogicalName="profiles/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

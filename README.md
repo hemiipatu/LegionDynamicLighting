@@ -79,7 +79,8 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
 - **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
-- **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it from the tray menu (or `LegionLightingProfiles.exe import-llt`).
+- **Comes with examples:** an idle layout, which the app writes to `profiles` the first time it runs (only if there is no such folder, so updating never replaces your own), and styles to start from under **New profile** > **Example**: Breathing, Rain, Rainbow cycle, Rainbow wave, Ripple, Starlight and Sunset.
+- **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
 - **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
 
@@ -98,19 +99,20 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 
 ### Editing Profiles
 
-Double-click the tray icon, or tray menu > **Edit profiles...**:
+Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the side panel on the right shows the profile, or whatever you select on the keyboard.
 
-- **Paint keys:** pick a colour from the palette, **In this profile** or the large paint swatch (click it for any colour), then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour.
-- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. Click a key to select it, Ctrl+click to add or remove one, or drag a box across keys (Ctrl+drag adds to the selection). Ctrl+A selects every key; Esc, or a click on an empty part of the deck, clears the selection. With keys selected, picking a colour colours them all.
-- **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". The **Groups** row shows each group's colour, name and number of keys; click one to select its keys, double-click to rename it, or right-click to recolour it, add or remove the selected keys, or delete it (its keys keep their colour). A key is in one group at most. Painting a grouped key on its own takes it out of the group; picking a colour while a whole group is selected recolours the group. The light bar, vents and logo are never in a group.
-- **Effects:** **Add effect...** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Click an effect in the **Effects** row to change it; right-click to move it earlier or later (later effects draw over earlier ones) or delete it. The drawn keyboard animates the effects, and typing while it has focus sets off Ripple and Reactive.
-- **Light bar, vents and logo:** drawn where they are on the laptop (the light bar along the front, the vents at the rear left and right, the logo at the back) and painted like keys. Right-click one to have it follow the base colour again.
-- **Off:** the slashed swatch at the end of the palette turns keys and zones off; **Base colour** > **Off** turns off everything not painted. New profiles start with everything off, so only what you paint lights up.
-- **Runs with:** type executable names separated by commas, or use **Add game...**. Leave it empty for the idle layout.
-- **Show on keyboard:** while on, the keyboard shows the profile being edited instead of the usual one; closing the editor goes back to the usual rules.
-- **Keyboard:** UK (ISO) or US (ANSI). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses.
-- **Theme:** **System** follows the Windows light or dark setting and accent colour; **Light** and **Dark** fix it. The keyboard stays on a dark background either way. The choice is kept in `editor-theme.txt` next to the app.
-- **Save** (Ctrl+S) writes the file to `profiles`; new profiles are named from the profile name. Saving rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete** moves the file to the Recycle Bin.
+- **New profile** (Ctrl+N): a blank one with every light off, a copy of the open one, an example, or **Import from Lenovo Legion Toolkit...**. It is only written to `profiles` when you save it, in a file named after it.
+- **Paint keys:** pick a colour from the palette or **In this profile**, or open the paint colour to choose any, then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour, as does **Paint with this colour** for a selected key. The light bar, vents and logo are drawn where they are on the laptop and painted the same way.
+- **Off:** the slashed swatch at the end of the palette turns keys and zones off.
+- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. **Select all keys** (Ctrl+A) and **Clear selection** (Esc) are above the keyboard.
+- **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". A key is in one group at most, and painting it on its own takes it out. The light bar, vents and logo are never in a group.
+- **Effects:** **Add effect** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Later effects draw over earlier ones.
+- **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Revert** goes back to the saved profile.
+- **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
+- **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
+- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space paints or selects, Ctrl+Space always selects, Enter picks up a colour and Delete resets. Screen readers hear each key's name, colour and group, and Windows contrast themes are followed.
+- **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, the profiles folder, and putting back a [keyboard backup](#saving-to-the-keyboard). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
 
 ### Profiles
 
@@ -134,7 +136,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 }
 ```
 
-- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. `profiles/idle.json.example` is an example idle layout.
+- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
 - **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
 - **Effects:** an optional `effects` list, drawn over the colours in order. Each has a `type`, and where it applies `colours`, `speed` (1 is normal, 0.1 to 5), `direction` (`right`, `left`, `up`, `down` or an angle in degrees) and `size` (0.05 to 2). `keys` and `zones` (`lightBar`, `vents`, `logo`) say what it covers; with neither it covers the whole keyboard. For example `{ "type": "wave", "colours": ["#FF0000", "#0000FF"], "size": 0.3 }`.
 
@@ -161,11 +163,11 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
 ### Saving to the keyboard
 
-The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor, or in the tray menu for the profile showing now) stores a profile's colours in one of them.
+The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours in one of them.
 
-- **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard.
+- **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard. The keyboard stays on it even if you save to another, so save to that one to see the layout there.
 - **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
-- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu writes a backup back.
+- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Settings** > **Restore a backup...** in the editor, writes a backup back.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
 
 From a command line:
@@ -180,13 +182,15 @@ Without `--slot`, the keyboard profile showing now is used. `--layout us` or `--
 
 ### Importing from Lenovo Legion Toolkit
 
-In LLT's **Keyboard** page, design the layout and **Export** it, then use tray icon > **Import LLT layout**, or:
+In LLT's **Keyboard** page, design the layout and **Export** it, then choose **New profile** > **Import from Lenovo Legion Toolkit...** in the editor, or tray icon > **Import LLT layout...**, or:
 
 ```powershell
 .\LegionLightingProfiles.exe import-llt .\Warzone.json --game cod.exe --name "Call of Duty: Warzone"
 ```
 
-The importer replays LLT's effects in order (later ones win, as in LLT), uses the most common key colour as `base`, the most common light bar, vent and logo colour as `accent` (with `lightBar`, `vents` or `logo` for any that differ), and maps Spectrum key codes to key names with the driver's key table. On ISO keyboards it assumes a UK Windows layout for the punctuation keys; add `--layout us` if Windows uses the US layout. Animated effects become their first colour, and effects driven by audio or the screen are skipped, each with a warning.
+The importer replays LLT's effects in order (later ones win, as in LLT), uses the most common key colour as `base`, the most common light bar, vent and logo colour as `accent` (with `lightBar`, `vents` or `logo` for any that differ), and maps Spectrum key codes to key names with the driver's key table. On ISO keyboards it assumes a UK Windows layout for the punctuation keys; add `--layout us` if Windows uses the US layout.
+
+Animated effects become the nearest effect here, with their colours, speed and direction: Rainbow Wave and Color Wave become `wave`, Color Change and Smooth `colourCycle`, Color Pulse `breathing`, Type `reactive`, and Rain and Ripple keep their names. They will not look exactly the same, as LLT's run in the keyboard itself. Rainbow Screw, which turns round the keyboard, becomes a wave, with a warning; effects driven by audio or the screen are skipped, also with a warning.
 
 ## 🏗️ Architecture Diagram
 
@@ -216,14 +220,15 @@ LegionDynamicLighting/
 ├── src/
 │   ├── companion/                      (Legion Lighting Profiles: per-game layouts, C# / .NET 10)
 │   │   ├── App/                        (Notification-area app: Dynamic Lighting background controller)
+│   │   ├── Editor/                     (Profile editor, WinUI 3; built into the app)
 │   │   ├── Core/                       (Profiles, key names, LLT import; no Windows dependencies)
 │   │   ├── Package/                    (Sparse package manifest and logos, for package identity)
 │   │   ├── Tests/                      (xUnit tests for Core)
-│   │   └── profiles/                   (Example profiles shipped with the app)
+│   │   └── profiles/                   (Example profiles, built into the app)
 │   ├── core/                           (Portable C: LampArray model and Spectrum protocol)
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
 ├── tests/                              (Unit tests for src/core, run with make)
-├── tools/                              (package-companion.sh: builds the app into dist/)
+├── tools/                              (package-companion.sh: builds the app into dist/; scripts its build uses)
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
 ├── LICENSE
@@ -291,7 +296,7 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
-- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. It never changes the keyboard's brightness or firmware.
+- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
 - It has no network access and stores nothing outside its registry settings.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
@@ -318,12 +323,12 @@ Not checked yet:
 - Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
 - That Windows takes control again after sleep without the device being restarted.
 
-Legion Lighting Profiles has not run on Windows yet. Its core logic (profiles, key names, choosing a profile, the LLT import) is unit-tested, and the app builds, but these are unchecked:
+Legion Lighting Profiles, on the same laptop:
 
-- Registering the sparse package with the local certificate, and Windows then listing the app under **Background light control**.
-- Windows binding key names to the right lamps through the driver's key bindings, including the modifier keys and UK punctuation.
-- Letting go of the keyboard between games, so Windows shows its own effect again.
-- **Start with Windows** (the package's startup task).
+- **Tested:** switching layouts with games, the idle layout, the profile editor with its live colours on the keyboard, **Save to keyboard**, and the editor with Narrator and a contrast theme.
+- **Not checked yet:**
+  - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
+  - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
 
@@ -369,14 +374,17 @@ tools/package-companion.sh
 | `scripts/Install-LegionDynamicLighting.ps1` | Checks the PC, signs the catalog with a local certificate, creates the device and installs the driver | Windows |
 | `scripts/Uninstall-LegionDynamicLighting.ps1` | Removes the device, driver package and certificate, and checks nothing is left | Windows |
 | `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
-| `src/companion/App/` | Legion Lighting Profiles: tray menu, profile editor, game detection, Dynamic Lighting control, LLT import dialog | Windows |
+| `src/companion/App/` | Legion Lighting Profiles: tray menu, game detection, Dynamic Lighting control, the keyboard's own memory | Windows |
+| `src/companion/Editor/` | Profile editor (WinUI 3), a library the app opens | Windows |
 | `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model | All |
 | `src/companion/Tests/` | Unit tests for `src/companion/Core` | All |
 | `src/companion/Package/AppxManifest.xml` | Sparse package manifest: package identity and the Dynamic Lighting extension | Windows |
-| `src/companion/profiles/` | Example profiles (Warzone, idle layout) | All |
+| `src/companion/profiles/` | Example profiles (an idle layout and some styles), built into the app | All |
 | `scripts/Install-LegionLightingProfiles.ps1` | Packs, signs and registers the app's sparse package | Windows |
 | `scripts/Uninstall-LegionLightingProfiles.ps1` | Removes the app's package registration | Windows |
-| `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | All |
+| `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | Windows, WSL |
+| `tools/merge-resources.py` | Merges WinUI's resource files for the app | Windows, WSL |
+| `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |

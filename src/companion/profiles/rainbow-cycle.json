@@ -1,0 +1,10 @@
+{
+  "name": "Rainbow cycle",
+  "base": "#6500FF",
+  "effects": [
+    {
+      "type": "colourCycle",
+      "speed": 0.5
+    }
+  ]
+}

@@ -100,7 +100,7 @@ Legion Lighting Profiles shows your own per-key layout while a game runs. It nee
    ```
    It checks for the driver's `LegionDynamicLighting Local` certificate, downloads Microsoft's build tools package from nuget.org into a temporary folder (checked against a pinned SHA-256), signs a sparse package for the app with that certificate and registers it for your account. Nothing else is installed.
 4. **Start** Legion Lighting Profiles from the Start menu, then pick it in **Settings > Personalization > Dynamic Lighting > Background light control**.
-5. **Add profiles:** tray icon > **Import LLT layout**, or write JSON files in the `profiles` folder (see the README's [Per-Game Lighting Profiles](../README.md#-per-game-lighting-profiles)).
+5. **Add profiles:** double-click the tray icon to make or import one in the editor, or write JSON files in the `profiles` folder (see the README's [Per-Game Lighting Profiles](../README.md#-per-game-lighting-profiles)).
 
 If the tray menu says **Not installed**, the app was started without its package identity: run the install script again from the folder the app is in. If it says **Pick this app under Dynamic Lighting**, Windows has not handed it the keyboard yet (step 4).
 

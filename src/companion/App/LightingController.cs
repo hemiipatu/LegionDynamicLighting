@@ -1,3 +1,4 @@
+using System.Windows.Forms;
 using LegionLightingProfiles.Core;
 using Windows.Devices.Enumeration;
 using Windows.Devices.Lights;
@@ -39,7 +40,6 @@ internal sealed class LightingController : IDisposable
 
     // Animated effects: frames on a timer, only while something animates and the session is unlocked.
     private readonly System.Windows.Forms.Timer _frames = new();
-    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     private KeyHook? _keyHook;
     private bool _locked;
 
@@ -50,7 +50,8 @@ internal sealed class LightingController : IDisposable
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
     }
 
-    private double Now => _clock.Elapsed.TotalSeconds;
+    // The same clock as the editor's drawing, so effects move together on screen and on the keyboard.
+    private static double Now => System.Diagnostics.Stopwatch.GetElapsedTime(0).TotalSeconds;
 
     private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
     {
@@ -139,6 +140,10 @@ internal sealed class LightingController : IDisposable
     /// <summary>True when a device is present but Windows has not given this app control.</summary>
     public bool WaitingForControl =>
         BackgroundControlSupported && _devices.Values.Any(d => d.Lamps is { } l && !l.IsAvailable);
+
+    /// <summary>True when a device is open and Windows lets this app set it.</summary>
+    public bool HasControl =>
+        BackgroundControlSupported && _devices.Values.Any(d => d.Lamps is { } l && l.IsAvailable);
 
     public void Start()
     {

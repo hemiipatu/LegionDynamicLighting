@@ -73,7 +73,8 @@ public static class ImportCommand
         foreach (var w in warnings)
             error.WriteLine($"warning: {w}");
         output.WriteLine($"Wrote {outPath}: {profile.Keys!.Sum(g => g.Keys!.Count)} keys in {profile.Keys!.Count} colours, base {profile.Base}" +
-                         (profile.Accent is null ? "" : $", accent {profile.Accent}"));
+                         (profile.Accent is null ? "" : $", accent {profile.Accent}") +
+                         (profile.Effects is null ? "" : $", {profile.Effects.Count} effect{(profile.Effects.Count == 1 ? "" : "s")}"));
         return 0;
     }
 

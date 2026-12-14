@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using LegionLightingProfiles.Core;
+using LegionLightingProfiles.Editor;
 using Windows.ApplicationModel;
 
 namespace LegionLightingProfiles;
@@ -27,7 +28,9 @@ internal sealed class TrayContext : ApplicationContext
     private bool _first = true;
     private volatile bool _reloadPending = true;
     private string _folderSignature = "";
-    private EditorForm? _editor;
+    private readonly EditorHost _editor;
+    private readonly TrayKeyboard _editorKeyboard;
+    private readonly SynchronizationContext _ui;
     private LightingProfile? _preview;
 
     public TrayContext()
@@ -42,13 +45,13 @@ internal sealed class TrayContext : ApplicationContext
             _pause,
             new ToolStripMenuItem("Reload profiles", null, (_, _) => _reloadPending = true),
             new ToolStripMenuItem("Open profiles folder", null, (_, _) => OpenProfilesFolder()),
-            new ToolStripMenuItem("Import LLT layout...", null, (_, _) => ImportLlt()),
-            new ToolStripMenuItem("Save to keyboard...", null, (_, _) => SaveToKeyboard()),
-            new ToolStripMenuItem("Restore keyboard profile...", null, (_, _) => KeyboardSaveForm.RestoreBackup(null)),
+            new ToolStripMenuItem("Import LLT layout...", null, (_, _) => OpenEditor(EditorTask.Import)),
+            new ToolStripMenuItem("Save to keyboard...", null, (_, _) => OpenEditor(EditorTask.SaveToKeyboard)),
+            new ToolStripMenuItem("Restore keyboard profile...", null, (_, _) => OpenEditor(EditorTask.RestoreKeyboard)),
             _problems,
             _startup,
             new ToolStripSeparator(),
-            new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()),
+            new ToolStripMenuItem("Exit", null, (_, _) => Exit()),
         ]);
         _pause.CheckedChanged += (_, _) => Tick();
         _problems.Click += (_, _) => ShowProblems();
@@ -65,10 +68,22 @@ internal sealed class TrayContext : ApplicationContext
         _icon.DoubleClick += (_, _) => OpenEditor();
 
         // The menu above created the WinForms synchronisation context; device events use it.
-        _lighting = new LightingController(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
+        _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        _lighting = new LightingController(_ui);
         _lighting.Changed += UpdateMenu;
+        _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
+        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write);
+        _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
 
-        Directory.CreateDirectory(Program.ProfilesFolder);
+        try
+        {
+            if (ExampleProfiles.CreateFolder(Program.ProfilesFolder))
+                Log.Write("Made the profiles folder, with the example idle layout");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not write the example idle layout: {e.Message}");
+        }
         try
         {
             _watcher = new FileSystemWatcher(Program.ProfilesFolder, "*.json")
@@ -167,6 +182,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void UpdateMenu()
     {
+        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl);
         _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
             : _pause.Checked ? "Paused"
             : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"
@@ -195,22 +211,41 @@ internal sealed class TrayContext : ApplicationContext
             "Legion Lighting Profiles", MessageBoxButtons.OK, lines.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
-    private void OpenEditor()
+    private void OpenEditor(EditorTask task = EditorTask.Edit)
     {
-        if (_editor is { IsDisposed: false })
+        if (_editor.HasFailed)
+            ShowEditorFailed();
+        else
+            _editor.Open(task, _active?.SourcePath);
+    }
+
+    private void OnEditorClosed()
+    {
+        _reloadPending = true;
+        if (_editor.HasFailed)
+            ShowEditorFailed();
+    }
+
+    private static void ShowEditorFailed()
+    {
+        if (MessageBox.Show("The profile editor could not start. Restarting the app may help; LegionLightingProfiles.log, next to the app, says what went wrong.\n\nProfiles still work, and their files can be changed in a text editor. Open the profiles folder?",
+                "Legion Lighting Profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+            OpenProfilesFolder();
+    }
+
+    /// <summary>Exits once the editor has closed, which asks about unsaved changes and can be cancelled.</summary>
+    private void Exit()
+    {
+        if (!_editor.IsOpen)
         {
-            if (_editor.WindowState == FormWindowState.Minimized)
-                _editor.WindowState = FormWindowState.Normal;
-            _editor.Activate();
+            ExitThread();
             return;
         }
-        _editor = new EditorForm(Program.ProfilesFolder, ShowPreview);
-        _editor.FormClosed += (_, _) =>
+        _editor.RequestClose(closed => _ui.Post(_ =>
         {
-            _editor = null;
-            _reloadPending = true;
-        };
-        _editor.Show();
+            if (closed)
+                ExitThread();
+        }, null));
     }
 
     /// <summary>Shows the editor's profile on the keyboard, or with null goes back to the usual rules.</summary>
@@ -226,40 +261,6 @@ internal sealed class TrayContext : ApplicationContext
     {
         Directory.CreateDirectory(Program.ProfilesFolder);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Program.ProfilesFolder}\"") { UseShellExecute = true })?.Dispose();
-    }
-
-    private void SaveToKeyboard()
-    {
-        if (_active is null)
-        {
-            MessageBox.Show("No profile is showing. Open the editor to save a profile to the keyboard.", "Save to keyboard",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-        KeyboardSaveForm.SaveProfile(null, _active, WindowsKeyboardLayout.Auto);
-    }
-
-    private void ImportLlt()
-    {
-        using var form = new ImportForm();
-        if (form.ShowDialog() != DialogResult.OK)
-            return;
-
-        var output = new StringWriter();
-        var error = new StringWriter();
-        var args = new List<string> { form.LltFile, "--game", form.Game };
-        if (form.ProfileName.Length > 0)
-            args.AddRange(["--name", form.ProfileName]);
-        if (form.Replace)
-            args.Add("--force");
-        var code = ImportCommand.RunSafely(args, Program.ProfilesFolder, output, error);
-
-        var message = (output + "\n" + error).Trim();
-        var cut = message.IndexOf("Usage:", StringComparison.Ordinal);
-        if (cut > 0)
-            message = message[..cut].Trim();
-        MessageBox.Show(message, "Import LLT layout", MessageBoxButtons.OK, code == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Error);
-        _reloadPending = true;
     }
 
     private async Task RefreshStartupAsync()
@@ -326,7 +327,7 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _timer.Dispose();
-            _editor?.Dispose();
+            _editor.Dispose();
             _watcher?.Dispose();
             _lighting.Dispose();
             _icon.Dispose();
