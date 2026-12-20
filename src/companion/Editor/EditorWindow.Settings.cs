@@ -54,6 +54,7 @@ internal sealed partial class EditorWindow
         _settingsPage.Visibility = Visibility.Visible;
         _detailSplit.Visibility = Visibility.Collapsed;
         _refreshStartup?.Invoke(); // it may have been changed in Task Manager meanwhile
+        _refreshUpdates?.Invoke(); // the tray may have checked meanwhile
         _settingsPage.UpdateLayout();
         _firstSetting?.Focus(FocusState.Programmatic);
     }
@@ -139,8 +140,12 @@ internal sealed partial class EditorWindow
         Row(group, "\uE781", "Dynamic Lighting", "Choose this app under Background light control.",
             Button("Open", "DynamicLighting", () => _ = Launcher.LaunchUriAsync(new Uri("ms-settings:personalization-lighting")), "\uE8A7"));
 
+        // ---- Updates
+        group = Group(right, "Updates");
+        MakeUpdates(group, Change);
+
         // ---- Profiles
-        group = Group(right, "Profiles");
+        group = Group(left, "Profiles");
         var folderRow = Row(group, "\uE8B7", "Profiles folder", Path.GetFullPath(_options.ProfilesFolder),
             Button("Open folder", "OpenFolder", () => Attempt("open the folder", () =>
             {
@@ -151,7 +156,7 @@ internal sealed partial class EditorWindow
         Row(group, "\uE8B5", "Import from Legion Toolkit", "Makes a new profile from a Lenovo Legion Toolkit layout.", Button("Import\u2026", "ImportLlt", Import));
 
         // ---- About
-        group = Group(right, "About");
+        group = Group(left, "About");
         var version = typeof(EditorWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
         var about = Load<StackPanel>("""
             <StackPanel Spacing="10" Padding="16,14">
@@ -224,6 +229,102 @@ internal sealed partial class EditorWindow
     }
 
     private Action? _refreshStartup;
+
+    private static readonly Version AppVersion = typeof(EditorWindow).Assembly.GetName().Version ?? new Version(0, 0);
+
+    /// <summary>The Updates card: what the last check found, Check now, and the two choices.</summary>
+    private void MakeUpdates(StackPanel group, Action<EditorSettings> change)
+    {
+        var you = UpdateCheck.Show(AppVersion);
+        var status = Row(group, "\uE895", "", "", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 });
+        var title = (TextBlock)status.FindName("Title");
+        var about = (TextBlock)status.FindName("About");
+        var icon = (FontIcon)status.FindName("Icon");
+        var buttons = (StackPanel)status.Children[^1];
+        AutomationProperties.SetLiveSetting(title, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var check = Button("Check now", "CheckForUpdates", () => { });
+        var get = Button("Get the update", "GetUpdate", () => { }, "\uE8A7");
+        get.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+        buttons.Children.Add(get);
+        buttons.Children.Add(check);
+        string? url = null;
+        get.Click += (_, _) => _ = Launcher.LaunchUriAsync(new Uri(url ?? UpdateCheck.ReleasesPage));
+
+        void Show(UpdateState state, string? problem = null)
+        {
+            var newer = state.NewerThan(AppVersion);
+            url = newer?.Url;
+            get.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
+            check.Visibility = newer is null ? Visibility.Visible : Visibility.Collapsed;
+            icon.Glyph = newer is null ? "\uE895" : "\uE896";
+            icon.Foreground = newer is null ? null : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            if (newer is not null)
+            {
+                title.Text = $"Version {UpdateCheck.Show(newer.Version)} is available";
+                about.Text = $"You have {you}." + (newer.Published > DateTimeOffset.MinValue ? $" Released {newer.Published.ToLocalTime():d MMMM yyyy}." : "") + " It opens the release page; nothing is installed for you.";
+            }
+            else
+            {
+                title.Text = problem is null ? state.LastChecked is null ? "Not checked yet" : "You have the latest version" : "Could not check for updates";
+                about.Text = problem ?? (state.LastChecked is { } at ? $"{you} \u00b7 Checked {When(at)}" : you);
+            }
+        }
+
+        async Task CheckNow()
+        {
+            check.IsEnabled = false;
+            title.Text = "Checking for updates\u2026";
+            var state = UpdateState.Load(Options.AppFolder);
+            string? problem = null;
+            try
+            {
+                var found = await UpdateCheck.CheckAsync(AppVersion, _settings.Prereleases(AppVersion));
+                state = UpdateState.Load(Options.AppFolder);
+                state.Found(found, DateTimeOffset.Now);
+                try
+                {
+                    state.Save(Options.AppFolder);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    _options.Write($"Could not note the update check: {e.Message}");
+                }
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                _options.Write($"Could not check for updates: {e.Message}");
+                problem = e is TaskCanceledException ? "GitHub did not answer in time. Try again later." : "GitHub could not be reached. Check the internet connection and try again.";
+            }
+            check.IsEnabled = true;
+            Show(state, problem);
+        }
+
+        check.Click += (_, _) => _ = CheckNow();
+        Show(UpdateState.Load(Options.AppFolder));
+        _refreshUpdates = () => Show(UpdateState.Load(Options.AppFolder));
+
+        var (_, auto) = Switch(group, "\uE823", "Check for updates automatically", "Once a day, from GitHub. Nothing about you or your PC is sent.", "CheckAutomatically");
+        auto.IsOn = _settings.CheckForUpdates;
+        auto.Toggled += (_, _) => change(_settings with { CheckForUpdates = auto.IsOn });
+        var (_, pre) = Switch(group, "\uE9D9", "Include pre-releases",
+            UpdateCheck.PrereleasesByDefault(AppVersion) ? $"Test versions. {you} is one." : "Test versions, which may have problems.", "IncludePrereleases");
+        pre.IsOn = _settings.Prereleases(AppVersion);
+        pre.Toggled += (_, _) =>
+        {
+            change(_settings with { IncludePrereleases = pre.IsOn });
+            _ = CheckNow(); // what counts as newer has changed
+        };
+    }
+
+    /// <summary>"today at 18:20", "yesterday at 09:15" or "on 14 December 2026".</summary>
+    private static string When(DateTimeOffset at)
+    {
+        var local = at.ToLocalTime();
+        var days = (DateTime.Today - local.Date).Days;
+        return days == 0 ? $"today at {local:HH:mm}" : days == 1 ? $"yesterday at {local:HH:mm}" : $"on {local:d MMMM yyyy}";
+    }
+
+    private Action? _refreshUpdates;
     private Control? _firstSetting;
 
     private static void OpenPath(string path)
