@@ -211,19 +211,36 @@ internal sealed partial class EditorWindow
 
         ShowLayers(doc);
 
-        var own = Named(new ToggleSwitch { Header = "Brightness", OnContent = "Set by this profile", OffContent = "The brightness set in Windows" }, "OwnBrightness");
-        own.Toggled += (_, _) =>
+        // Brightness: from Windows, or this profile's own, as two buttons side by side.
+        var brightness = Load<StackPanel>("""
+            <StackPanel Spacing="6" Margin="0,8,0,0">
+              <TextBlock Text="Brightness"/>
+              <Grid ColumnSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                <ToggleButton x:Name="Windows" Content="Windows" HorizontalAlignment="Stretch" ToolTipService.ToolTip="Use the brightness set in Windows' Dynamic Lighting settings"/>
+                <ToggleButton x:Name="Own" Grid.Column="1" Content="This profile" HorizontalAlignment="Stretch" ToolTipService.ToolTip="Set a brightness for this profile"/>
+              </Grid>
+            </StackPanel>
+            """);
+        var windows = Named((ToggleButton)brightness.FindName("Windows"), "WindowsBrightness", "Brightness: as set in Windows");
+        var own = Named((ToggleButton)brightness.FindName("Own"), "OwnBrightness", "Brightness: set by this profile");
+        void Use(bool mine)
         {
-            if (!_syncing && own.IsOn != Doc.Brightness is not null)
-                Change(own.IsOn ? "Set the brightness" : "Use the brightness set in Windows", d => d.Brightness = own.IsOn ? 1 : null);
-        };
-        own.Margin = new Thickness(0, 8, 0, 0);
-        Into.Children.Add(own);
-        var level = SliderField("Brightness level", "Brightness", "Change the brightness", Percentages, () => Doc.Brightness ?? 1, (d, v) => d.Brightness = v, v => $"{v * 100:0}%");
+            if (!_syncing && mine != Doc.Brightness is not null)
+                Change(mine ? "Set the brightness" : "Use the brightness set in Windows", d => d.Brightness = mine ? 1 : null);
+            else
+                Sync(); // a click on the one already chosen keeps it chosen
+        }
+        windows.Click += (_, _) => Use(false);
+        own.Click += (_, _) => Use(true);
+        Into.Children.Add(brightness);
+        var level = SliderField("Level", "Brightness", "Change the brightness", Percentages, () => Doc.Brightness ?? 1, (d, v) => d.Brightness = v, v => $"{v * 100:0}%");
         _sync.Add(() =>
         {
-            own.IsOn = Doc.Brightness is not null;
-            level.Visibility = own.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            var mine = Doc.Brightness is not null;
+            own.IsChecked = mine;
+            windows.IsChecked = !mine;
+            level.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
         });
 
         Heading("Profile");
