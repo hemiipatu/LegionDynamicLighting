@@ -14,22 +14,31 @@ using Windows.System;
 namespace LegionLightingProfiles.Editor;
 
 /// <summary>
-/// The side panel: settings of the profile, the selected keys, a group or an effect.
-/// It is built again only when the controls it needs change; otherwise they are brought
-/// up to date where they are, so typing and dragging are not interrupted.
+/// The side panel, with the profile's layers and settings, and the settings of the open
+/// layer under the keyboard. They are built again only when the controls they need change;
+/// otherwise they are brought up to date where they are, so typing and dragging are not interrupted.
 /// </summary>
 internal sealed partial class EditorWindow
 {
-    private enum Page { Selection, Group, Effect }
+    /// <summary>What the layer settings under the keyboard show.</summary>
+    private enum Page { Selection, Group, Effect, Base }
 
     private Page _page;
-    private int _pageIndex; // which group or effect; an undo replaces the objects themselves
+    private int _pageIndex; // which layer or effect; an undo replaces the objects themselves
     private string? _shownDetails;
     private string? _focusNext;
-    private int _focusAt; // its place among the panel's controls, for when it has gone
+    private int _focusAt; // its place among the panels' controls, for when it has gone
     private string? _pending; // the step being typed or dragged, not recorded yet
     private bool _syncing, _selecting;
     private readonly List<Action> _sync = [];
+
+    /// <summary>Where the control builders put what they make: the side panel unless set.</summary>
+    private Panel? _intoPanel;
+    private Panel Into => _intoPanel ?? _details;
+
+    /// <summary>The controls of the side panel and the layer settings, in tab order, that can take the focus.</summary>
+    private List<Control> Focusable() => new UIElement[] { _details, _inspector }.SelectMany(All).OfType<Control>()
+        .Where(c => c.IsEnabled && c.IsTabStop && AutomationProperties.GetAutomationId(c) is { Length: > 0 }).ToList();
 
     // ---- Showing ----
 
@@ -43,20 +52,34 @@ internal sealed partial class EditorWindow
         if (wanted != _shownDetails)
         {
             _shownDetails = wanted;
-            var focused = FocusIn(_details);
-            _focusAt = focused is null ? 0 : All(_details).OfType<Control>().Where(c => c.IsEnabled && c.IsTabStop && AutomationProperties.GetAutomationId(c) is { Length: > 0 }).ToList().FindIndex(c => AutomationProperties.GetAutomationId(c) == focused);
+            var focused = FocusIn(_details) ?? FocusIn(_inspector);
+            _focusAt = focused is null ? 0 : Focusable().FindIndex(c => AutomationProperties.GetAutomationId(c) == focused);
             _details.Children.Clear();
+            _inspector.Children.Clear();
             _sync.Clear();
             if (_current?.Problem is { } problem)
+            {
                 ShowProblem(problem);
-            else if (doc is not null && _page == Page.Group)
-                ShowGroup(_pageIndex);
-            else if (doc is not null && _page == Page.Effect)
-                ShowEffect(_pageIndex, selected);
-            else if (doc is not null && selected.Count > 0)
-                ShowSelected(doc, selected);
+            }
             else if (doc is not null)
+            {
                 ShowProfileDetails(doc);
+                _intoPanel = _inspector;
+                try
+                {
+                    switch (_page)
+                    {
+                        case Page.Group: ShowGroup(_pageIndex); break;
+                        case Page.Effect: ShowEffect(_pageIndex, selected); break;
+                        case Page.Base: ShowBase(); break;
+                    }
+                }
+                finally
+                {
+                    _intoPanel = null;
+                }
+            }
+            _inspectorBox.Visibility = _inspector.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Sync();
             if (_focusNext is not null || focused is not null)
                 Refocus(_focusNext ?? focused!, _focusNext is not null);
@@ -66,13 +89,13 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>
-    /// Puts the focus back after the panel was built again: on the same control, or the
+    /// Puts the focus back after the panels were built again: on the same control, or the
     /// nearest before it if that has gone.
     /// </summary>
     private void Refocus(string id, bool opened)
     {
         _details.UpdateLayout();
-        var controls = All(_details).OfType<Control>().Where(c => c.IsEnabled && c.IsTabStop && AutomationProperties.GetAutomationId(c).Length > 0).ToList();
+        var controls = Focusable();
         var target = controls.FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == id)
             ?? (_focusAt > 0 && !opened ? controls.ElementAtOrDefault(Math.Min(_focusAt, controls.Count) - 1) : null)
             ?? controls.FirstOrDefault();
@@ -81,8 +104,6 @@ internal sealed partial class EditorWindow
         target.Focus(FocusState.Programmatic);
         if (target is TextBox box && opened)
             box.SelectAll();
-        if (opened && _page != Page.Selection)
-            _detailScroll.ChangeView(null, 0, null, true);
     }
 
     private void Sync()
@@ -95,19 +116,20 @@ internal sealed partial class EditorWindow
         _syncing = false;
     }
 
-    /// <summary>What decides which controls the panel has. Values that controls show are left out.</summary>
+    /// <summary>What decides which controls the panels have. Values that controls show are left out.</summary>
     private string Signature(ProfileDocument? doc, List<LampView> selected)
     {
         if (doc is null)
             return $"none {_current?.Path}";
         var page = _page switch
         {
-            Page.Group => $"group {_pageIndex} {string.Join(",", doc.Groups[_pageIndex].Keys)}",
+            Page.Group => $"group {_pageIndex}",
             Page.Effect => EffectSignature(doc, doc.Effects[_pageIndex], selected),
-            _ when selected.Count > 0 => $"selected {string.Join(",", selected.Select(l => l.Title))} {string.Join(",", selected.Select(l => l.Key is null ? -1 : doc.Groups.FindIndex(g => g.Contains(l.Key))))} {string.Join("|", doc.Groups.Select(g => g.Name))}",
-            _ => $"profile {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {OtherIdle()} {HasIdle} {_current?.Notes?.Count}",
+            Page.Base => "base",
+            _ => "",
         };
-        return $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_current!)} {page}";
+        var zones = LightingZones.All.Any(z => doc.ColourOf(z) != doc.Base);
+        return $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_current!)} {string.Join("|", doc.Games)} {doc.Groups.Count} {doc.Effects.Count} {zones} {OtherIdle()} {HasIdle} {_current?.Notes?.Count} {page}";
     }
 
     private string EffectSignature(ProfileDocument doc, ProfileEffect effect, List<LampView> selected)
@@ -127,7 +149,7 @@ internal sealed partial class EditorWindow
         _focusNext = focus;
         if (page == Page.Group && _current?.Document is { } doc)
         {
-            _selecting = true; // its keys are shown on the keyboard, without leaving this page
+            _selecting = true; // its keys are shown on the keyboard, without closing the layer
             _keyboard.Select(_keyboard.Find(doc.Groups[index].Keys).ToArray());
             _selecting = false;
         }
@@ -140,20 +162,10 @@ internal sealed partial class EditorWindow
         if (_selecting)
             return;
         // An effect stays open, as selecting keys is how to choose what it covers.
-        if (_page == Page.Group)
+        if (_page is Page.Group or Page.Base)
             _page = Page.Selection;
         ShowDetails();
         ShowStatus();
-    }
-
-    private void Back(string focus)
-    {
-        _page = Page.Selection;
-        _focusNext = focus;
-        if (_keyboard.Selection.Any())
-            _keyboard.Select(Array.Empty<LampView>());
-        else
-            ShowDetails();
     }
 
     // ---- Changing ----
@@ -196,6 +208,23 @@ internal sealed partial class EditorWindow
         if (_current!.Notes is { } notes)
             ShowNotes(_current, notes);
 
+        ShowLayers(doc);
+
+        var own = Named(new ToggleSwitch { Header = "Brightness", OnContent = "Set by this profile", OffContent = "The brightness set in Windows" }, "OwnBrightness");
+        own.Toggled += (_, _) =>
+        {
+            if (!_syncing && own.IsOn != Doc.Brightness is not null)
+                Change(own.IsOn ? "Set the brightness" : "Use the brightness set in Windows", d => d.Brightness = own.IsOn ? 1 : null);
+        };
+        own.Margin = new Thickness(0, 8, 0, 0);
+        Into.Children.Add(own);
+        var level = SliderField("Brightness level", "Brightness", "Change the brightness", Percentages, () => Doc.Brightness ?? 1, (d, v) => d.Brightness = v, v => $"{v * 100:0}%");
+        _sync.Add(() =>
+        {
+            own.IsOn = Doc.Brightness is not null;
+            level.Visibility = own.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        });
+
         Heading("Profile");
         TextField("Name", "ProfileNameBox", "Rename the profile", d => d.Name, (d, v) => d.Name = v);
 
@@ -219,9 +248,9 @@ internal sealed partial class EditorWindow
             var remove = Named((Button)row.FindName("Remove"), $"RemoveGame{i}", $"Remove {game}");
             ToolTipService.SetToolTip(remove, $"Remove {game}");
             remove.Click += (_, _) => Change($"Remove {game}", d => d.Games.Remove(game));
-            _details.Children.Add(row);
+            Into.Children.Add(row);
         }
-        _details.Children.Add(GameButton());
+        Into.Children.Add(GameButton());
         if (!doc.IsIdleLayout)
         {
             var priority = Named(new NumberBox
@@ -239,7 +268,7 @@ internal sealed partial class EditorWindow
                     Change("Change the priority", d => d.Priority = (int)Math.Round(e.NewValue));
             };
             _sync.Add(() => priority.Value = Doc.Priority);
-            _details.Children.Add(priority);
+            Into.Children.Add(priority);
             Text("When several profiles list the same game, the highest priority shows.", tight: true);
             if (!HasIdle)
             {
@@ -249,124 +278,99 @@ internal sealed partial class EditorWindow
             }
         }
 
-        Heading("Lighting");
-        ColourField("Base colour", "BaseColour", "Change the base colour", () => Doc.Base, (d, c) => d.SetBase(c));
-        Text("Shown by every key and zone you have not painted.", tight: true);
-        var own = Named(new ToggleSwitch { Header = "Brightness", OnContent = "Set by this profile", OffContent = "Default" }, "OwnBrightness");
-        own.Toggled += (_, _) =>
-        {
-            if (!_syncing && own.IsOn != Doc.Brightness is not null)
-                Change(own.IsOn ? "Set the brightness" : "Use the default brightness", d => d.Brightness = own.IsOn ? 1 : null);
-        };
-        _details.Children.Add(own);
-        var level = SliderField("Brightness level", "Brightness", "Change the brightness", Percentages, () => Doc.Brightness ?? 1, (d, v) => d.Brightness = v, v => $"{v * 100:0}%");
-        _sync.Add(() =>
-        {
-            own.IsOn = Doc.Brightness is not null;
-            level.Visibility = own.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        });
-
-        Heading("Groups");
-        for (var i = 0; i < doc.Groups.Count; i++)
-        {
-            var n = i;
-            Row($"Group{n}", () => (Doc.Groups[n].Name, Count(Doc.Groups[n].Keys.Count, "key", "keys"), new[] { Doc.Groups[n].Colour }), () => OpenPage(Page.Group, n, "GroupName"));
-        }
-        if (doc.Groups.Count == 0)
-            Text("To make a group, select some keys.");
-
-        Heading("Effects");
-        for (var i = 0; i < doc.Effects.Count; i++)
-        {
-            var n = i;
-            Row($"Effect{n}", () => (KindName(Doc.Effects[n]), Doc.Covers(Doc.Effects[n]), ColoursOf(Doc.Effects[n]).ToArray()), () => OpenPage(Page.Effect, n, "EffectType"));
-        }
-        if (doc.Effects.Count > 1)
-            Text("Each is drawn over the ones above it.", tight: true);
-        ActionButton("Add effect", "AddEffect", () => AddEffect([]));
-
         Heading("This profile");
         ActionButton("Save to keyboard\u2026", "SaveToKeyboard", SaveToKeyboard, "Store its colours in the keyboard itself, for when this app is not running");
         ActionButton("Duplicate profile", "DuplicateProfile", () => Duplicate(_current!));
         ActionButton("Delete profile", "DeleteProfile", () => Delete(_current!));
     }
 
-    private void ShowSelected(ProfileDocument doc, List<LampView> selected)
+    /// <summary>The layers, top first: effects, then colours, then the base colour under them all.</summary>
+    private void ShowLayers(ProfileDocument doc)
     {
-        var (keys, zones) = Targets(selected);
-        Heading(selected.Count == 1 ? selected[0].Title : $"{CountLamps(selected)} selected");
-        var colours = new Func<List<Rgb>>(() => _keyboard.Selection.Select(l => l.Zone is { } z ? Doc.ColourOf(z.Zone) : Doc.ColourOf(l.Key!))
-            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => g.Key).ToList());
-        ColourField("Colour", "SelectedColour", ColourStep(), () => colours().FirstOrDefault(), (d, c) => PaintLamps(d, _keyboard.Selection.ToList(), c),
-            () => colours() is { Count: > 1 } many ? $"{many.Count} different colours" : null);
-        ActionButton("Paint with this colour", "PickUpColour", () => PickUp(colours().FirstOrDefault()), "Use it as the paint colour (Alt+click a key, or Enter on it)");
+        var heading = Load<Grid>("""
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Layers" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
+              <Button x:Name="Add" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" Padding="8,5" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" ToolTipService.ToolTip="Add a colour or an effect">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14"/><TextBlock Text="Add"/><FontIcon Glyph="&#xE70D;" FontSize="10"/></StackPanel>
+              </Button>
+            </Grid>
+            """);
+        var add = Named((Button)heading.FindName("Add"), "AddLayer", "Add layer");
+        FreshFlyout(() => AddMenu(withColour: true), flyout => add.Flyout = flyout);
+        Into.Children.Add(heading);
+        Text("Upper layers are drawn over lower ones.", tight: true);
 
-        if (keys.Count > 0)
+        var list = new StackPanel { Spacing = 2 };
+        _intoPanel = list;
+        try
         {
-            Heading("Group");
-            var inside = doc.Groups.Where(g => keys.Any(g.Contains)).ToList();
-            foreach (var group in inside)
+            if (doc.Effects.Count > 0)
+                SubHeading("Effects");
+            for (var i = doc.Effects.Count - 1; i >= 0; i--)
             {
-                var n = doc.Groups.IndexOf(group);
-                var here = keys.Count(group.Contains);
-                Row($"Group{n}", () => (Doc.Groups[n].Name, here == group.Keys.Count ? Count(here, "key", "keys") : $"{here} of its {group.Keys.Count} keys", new[] { Doc.Groups[n].Colour }), () => OpenPage(Page.Group, n, "GroupName"));
+                var n = i;
+                Row($"Effect{n}", () => (KindName(Doc.Effects[n]), Doc.Covers(Doc.Effects[n]), ColoursOf(Doc.Effects[n]).ToArray()), () => OpenPage(Page.Effect, n, "EffectType"), () => _page == Page.Effect && _pageIndex == n);
             }
-            if (inside.Count == 0)
-                Text(keys.Count == 1 ? "Not in a group." : "Not in a group. Keys in a group share its colour.");
-            ActionButton("New group", "NewGroup", NewGroup, "Make a group of these keys (Ctrl+G)");
-            var others = doc.Groups.Where(g => !keys.All(g.Contains)).ToList();
-            if (others.Count > 0)
+            SubHeading("Colours");
+            for (var i = doc.Groups.Count - 1; i >= 0; i--)
             {
-                var button = Named(new DropDownButton { Content = "Add to group", HorizontalAlignment = HorizontalAlignment.Stretch }, "AddToGroup");
-                FreshMenu(() =>
-                {
-                    var menu = new MenuFlyout();
-                    foreach (var group in others)
-                    {
-                        var n = doc.Groups.IndexOf(group);
-                        AddTo(menu, group.Name, () => Change($"Add {Count(keys.Count, "key", "keys")} to {group.Name}", d => d.AddToGroup(d.Groups[n], keys)));
-                    }
-                    return menu;
-                }, menu => button.Flyout = menu);
-                _details.Children.Add(button);
+                var n = i;
+                Row($"Group{n}", () => (Doc.Groups[n].Name, KeyList(Doc.Groups[n].Keys), new[] { Doc.Groups[n].Colour }), () => OpenPage(Page.Group, n, "GroupName"), () => _page == Page.Group && _pageIndex == n);
             }
-            if (inside.Count > 0)
+            if (LightingZones.All.Any(z => doc.ColourOf(z) != doc.Base))
             {
-                ActionButton(inside.Count == 1 ? $"Remove from {inside[0].Name}" : "Remove from their groups", "RemoveFromGroup", () => Change(
-                    inside.Count == 1 ? $"Remove {Count(keys.Count(inside[0].Contains), "key", "keys")} from {inside[0].Name}" : "Remove keys from their groups",
-                    d =>
-                    {
-                        foreach (var g in d.Groups)
-                            d.RemoveFromGroup(g, keys);
-                    }), "They keep their colour");
+                Row("Zones", () => ("Light bar, vents and logo", string.Join(", ", LightingZones.All.Select(Doc.ColourOf).Distinct().Select(Editor.Stage.NameOf)), LightingZones.All.Select(Doc.ColourOf).ToArray()),
+                    () => { Finish(); _keyboard.Select(_keyboard.ZoneLamps.ToArray()); }, () => false);
             }
+            Row("BaseLayer", () => (Editor.Stage.NameOf(Doc.Base), BaseDetail(), new[] { Doc.Base }), () => OpenPage(Page.Base, 0, "BaseColour"), () => _page == Page.Base);
         }
-
-        Heading("Effect");
-        ActionButton("Add effect here", "AddEffect", () => AddEffect(_keyboard.Selection.ToList()), "Add an effect to the selected keys and zones only");
+        finally
+        {
+            _intoPanel = null;
+        }
+        Into.Children.Add(list);
     }
+
+    /// <summary>What the base colour row says: what it is for, or which effect hides it.</summary>
+    private string BaseDetail() =>
+        Doc.Effects.LastOrDefault(e => e.Keys is not { Count: > 0 } && e.Zones is not { Count: > 0 } && EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind)) is { } over
+            ? $"Base colour, covered by {KindName(over)}"
+            : "Base colour, for every other key";
+
+    /// <summary>Keys by the names on them: "W, A, S, D".</summary>
+    private string KeyList(IEnumerable<string> keys) => string.Join(", ", keys.Select(k => _keyboard.Find(new[] { k }).FirstOrDefault()?.Title ?? k));
 
     private void ShowGroup(int n)
     {
-        BackButton($"Group{n}");
-        Heading("Group");
-        TextField("Name", "GroupName", "Rename the group", d => d.Groups[n].Name, (d, v) => d.RenameGroup(d.Groups[n], v));
-        ColourField("Colour", "GroupColour", "Change the group's colour", () => Doc.Groups[n].Colour, (d, c) => d.Groups[n].Colour = c);
-        var keys = Doc.Groups[n].Keys;
-        Heading(Count(keys.Count, "key", "keys"));
-        if (keys.Count > 0)
-            Text(string.Join(", ", keys.Select(k => _keyboard.Find(new[] { k }).FirstOrDefault()?.Title ?? k)));
-        Text("To add or remove keys, select them on the keyboard.", tight: true);
-        ActionButton("Delete group", "DeleteGroup", () =>
-        {
-            _page = Page.Selection;
-            _focusNext = "ProfileNameBox";
-            _selecting = true;
-            _keyboard.Select(Array.Empty<LampView>());
-            _selecting = false;
-            Change($"Delete {Doc.Groups[n].Name}", d => d.DeleteGroup(d.Groups[n]));
-            Announce("Group deleted. Its keys keep their colour.");
-        }, "Its keys keep their colour");
+        InspectorHeading(() => (Doc.Groups[n].Name, $"Colour layer, {Count(Doc.Groups[n].Keys.Count, "key", "keys")}", new[] { Doc.Groups[n].Colour }),
+        [
+            ("DeleteLayer", "\uE74D", "Delete layer. Its keys show the base colour again.", () =>
+            {
+                _page = Page.Selection;
+                _focusNext = "AddLayer";
+                _selecting = true;
+                _keyboard.Select(Array.Empty<LampView>());
+                _selecting = false;
+                Change($"Delete {Doc.Groups[n].Name}", d => d.DeleteLayer(d.Groups[n]));
+                Announce("Layer deleted. Its keys show the base colour again.");
+            }),
+        ]);
+        Cells(3,
+            () => TextField("Name", "GroupName", "Rename the layer", d => d.Groups[n].Name, (d, v) => d.RenameGroup(d.Groups[n], v)),
+            () => ColourField("Colour", "GroupColour", "Change the layer's colour", () => Doc.Groups[n].Colour, (d, c) => d.Recolour(d.Groups[n], c, Editor.Stage.NameOf)),
+            () =>
+            {
+                Label("Keys");
+                var keys = Text("");
+                _sync.Add(() => keys.Text = KeyList(Doc.Groups[n].Keys));
+            });
+    }
+
+    private void ShowBase()
+    {
+        InspectorHeading(() => (Editor.Stage.NameOf(Doc.Base), "Base colour, for every key and zone not in a layer", new[] { Doc.Base }), []);
+        Cells(3, () => ColourField("Colour", "BaseColour", "Change the base colour", () => Doc.Base, (d, c) => d.SetBase(c)));
     }
 
     private void ShowEffect(int n, List<LampView> selected)
@@ -374,124 +378,355 @@ internal sealed partial class EditorWindow
         var effect = Doc.Effects[n];
         EffectKinds.TryParse(effect.Type, out var kind);
         var (keys, zones) = Targets(selected);
-        BackButton($"Effect{n}");
-        Heading("Effect");
-
-        var type = Named(new ComboBox { Header = "Type", HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectType");
-        foreach (var k in EffectKinds.All)
-            type.Items.Add(EffectKinds.DisplayName(k));
-        type.SelectedIndex = Array.IndexOf(EffectKinds.All, kind);
-        type.SelectionChanged += (_, _) =>
-        {
-            if (type.SelectedIndex >= 0 && EffectKinds.All[type.SelectedIndex] is var k && k != kind)
-                Change($"Change the effect to {EffectKinds.DisplayName(k).ToLower(CultureInfo.CurrentCulture)}", d => d.Effects[n].SetKind(k, _keyboard.PaintColour));
-        };
-        _details.Children.Add(type);
-        Text(About(kind), tight: true);
-
-        var choices = Doc.Coverages(effect, keys, zones);
-        var covers = Named(new ComboBox { Header = "Covers", HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectCovers");
-        foreach (var c in choices)
-            covers.Items.Add(c.Label);
-        covers.SelectionChanged += (_, _) =>
-        {
-            if (!_syncing && covers.SelectedIndex >= 0 && choices[covers.SelectedIndex] is var c && !c.Matches(Doc.Effects[n]))
-                Change("Change what the effect covers", d => d.Effects[n].Cover(c));
-        };
-        _sync.Add(() => covers.SelectedIndex = choices.FindIndex(c => c.Matches(Doc.Effects[n])));
-        _details.Children.Add(covers);
-        Text("For other keys, select them on the keyboard, then choose Selected here.", tight: true);
-
-        Heading("Colours");
-        var count = effect.Colours?.Count ?? 0;
-        if (count == 0)
-            Text(kind == EffectKind.Rain ? "None chosen, so the drops are blue." : "None chosen, so it uses a rainbow.");
-        for (var i = 0; i < count; i++)
-        {
-            var at = i;
-            ColourField($"Colour {at + 1}", $"EffectColour{at}", "Change the effect's colours", () => ParseColour(Doc.Effects[n].Colours![at]), (d, c) => d.Effects[n].Colours![at] = c.ToProfileText(),
-                remove: count == 1 && EffectEditing.NeedsColour(kind) ? null : () => Change("Remove a colour from the effect", d =>
-                {
-                    d.Effects[n].Colours!.RemoveAt(at);
-                    if (d.Effects[n].Colours!.Count == 0)
-                        d.Effects[n].Colours = null;
-                }));
-        }
-        if (count < EffectEditing.MaxColours)
-        {
-            ActionButton("Add colour", "AddEffectColour", () =>
-            {
-                _focusNext = $"EffectColour{count}";
-                Change("Add a colour to the effect", d => (d.Effects[n].Colours ??= []).Add(_keyboard.PaintColour.ToProfileText()));
-            }, "Adds the paint colour, which you can then change");
-        }
-
-        if (EffectKinds.IsAnimated(kind) || EffectKinds.HasDirection(kind))
-            Heading(EffectKinds.IsAnimated(kind) ? "Movement" : "Direction");
-        if (EffectKinds.IsAnimated(kind))
-            SliderField("Speed", "EffectSpeed", "Change the effect's speed", EffectEditing.Speeds, () => Doc.Effects[n].Speed ?? LightingEffect.DefaultSpeed, (d, v) => d.Effects[n].SetSpeed(v), v => $"{v:0.##}x");
-        if (EffectKinds.HasSize(kind))
-            SliderField(SizeName(kind), "EffectSize", $"Change the effect's {SizeName(kind).ToLower(CultureInfo.CurrentCulture)}", EffectEditing.Sizes, () => Doc.Effects[n].Size ?? LightingEffect.DefaultSize, (d, v) => d.Effects[n].SetSize(v), v => $"{v:0.##}");
-        if (EffectKinds.HasDirection(kind))
-        {
-            var angles = new List<(string Name, double Angle, string? Text)> { ("Right", 0, null), ("Left", 180, "left"), ("Up", 270, "up"), ("Down", 90, "down") };
-            var own = LightingEffect.AngleOf(effect.Direction);
-            if (!angles.Any(a => a.Angle == own))
-                angles.Add(($"{own:0.#} degrees", own, effect.Direction));
-            var direction = Named(new ComboBox { Header = "Direction", HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectDirection");
-            foreach (var a in angles)
-                direction.Items.Add(a.Name);
-            direction.SelectionChanged += (_, _) =>
-            {
-                if (!_syncing && direction.SelectedIndex >= 0 && angles[direction.SelectedIndex] is var a && a.Angle != LightingEffect.AngleOf(Doc.Effects[n].Direction))
-                    Change("Change the effect's direction", d => d.Effects[n].Direction = a.Text);
-            };
-            _sync.Add(() => direction.SelectedIndex = angles.FindIndex(a => a.Angle == LightingEffect.AngleOf(Doc.Effects[n].Direction)));
-            _details.Children.Add(direction);
-        }
-
         var total = Doc.Effects.Count;
-        if (total > 1)
+
+        void Move(int by)
         {
-            Heading("Order");
-            Text(n == 0 ? "Drawn first, under the others." : $"Drawn over {KindName(Doc.Effects[n - 1]).ToLower(CultureInfo.CurrentCulture)}.");
-            void Move(int by)
+            _pageIndex = n + by;
+            _focusNext = by > 0 ? "EffectLater" : "EffectEarlier";
+            Change(by > 0 ? "Move the effect up" : "Move the effect down", d =>
             {
-                _pageIndex = n + by;
-                Change("Change the order of the effects", d =>
-                {
-                    var moved = d.Effects[n];
-                    d.Effects.RemoveAt(n);
-                    d.Effects.Insert(n + by, moved);
-                });
-            }
-            if (n > 0)
-                ActionButton("Move under", "EffectEarlier", () => Move(-1));
-            if (n < total - 1)
-                ActionButton("Move over", "EffectLater", () => Move(1));
+                var moved = d.Effects[n];
+                d.Effects.RemoveAt(n);
+                d.Effects.Insert(n + by, moved);
+            });
         }
-        ActionButton("Delete effect", "DeleteEffect", () =>
+        var actions = new List<(string, string, string, Action)>();
+        if (n < total - 1)
+            actions.Add(("EffectLater", "\uE74A", "Move up: draw it over the effect above", () => Move(1)));
+        if (n > 0)
+            actions.Add(("EffectEarlier", "\uE74B", "Move down: draw it under the effect below", () => Move(-1)));
+        actions.Add(("DeleteEffect", "\uE74D", "Delete layer", () =>
         {
             _page = Page.Selection;
-            _focusNext = "AddEffect";
+            _focusNext = "AddLayer";
             Change($"Delete {KindName(Doc.Effects[n]).ToLower(CultureInfo.CurrentCulture)}", d => d.Effects.RemoveAt(n));
             Announce("Effect deleted.");
-        });
+        }));
+        InspectorHeading(() => (KindName(Doc.Effects[n]), "Effect layer", ColoursOf(Doc.Effects[n]).ToArray()), actions);
+
+        void Type()
+        {
+            var kinds = EffectKinds.ToAdd.Contains(kind) ? EffectKinds.ToAdd : [kind, .. EffectKinds.ToAdd];
+            var type = Named(new ComboBox { Header = "Type", HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectType");
+            foreach (var k in kinds)
+                type.Items.Add(EffectKinds.DisplayName(k));
+            type.SelectedIndex = Array.IndexOf(kinds, kind);
+            ToolTipService.SetToolTip(type, About(kind));
+            type.SelectionChanged += (_, _) =>
+            {
+                if (type.SelectedIndex >= 0 && kinds[type.SelectedIndex] is var k && k != kind)
+                    Change($"Change the effect to {EffectKinds.DisplayName(k).ToLower(CultureInfo.CurrentCulture)}", d => d.Effects[n].SetKind(k, _keyboard.PaintColour));
+            };
+            Into.Children.Add(type);
+        }
+
+        void Covers()
+        {
+            var choices = Doc.Coverages(effect, keys, zones);
+            var covers = Named(new ComboBox { Header = "Covers", HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectCovers");
+            foreach (var c in choices)
+                covers.Items.Add(c.Label);
+            ToolTipService.SetToolTip(covers, "For other keys, select them on the keyboard, then choose Selected here.");
+            covers.SelectionChanged += (_, _) =>
+            {
+                if (!_syncing && covers.SelectedIndex >= 0 && choices[covers.SelectedIndex] is var c && !c.Matches(Doc.Effects[n]))
+                    Change("Change what the effect covers", d => d.Effects[n].Cover(c));
+            };
+            _sync.Add(() => covers.SelectedIndex = choices.FindIndex(c => c.Matches(Doc.Effects[n])));
+            Into.Children.Add(covers);
+        }
+
+        void Direction()
+        {
+            var angles = new List<(string Name, double Angle, string? Text, string Glyph)> { ("Left", 180, "left", "\uE72B"), ("Right", 0, null, "\uE72A"), ("Up", 270, "up", "\uE74A"), ("Down", 90, "down", "\uE74B") };
+            var own = LightingEffect.AngleOf(effect.Direction);
+            Label("Direction");
+            if (!angles.Any(a => a.Angle == own))
+            {
+                // An angle of its own from the file, kept until another direction is chosen.
+                var combo = Named(new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch }, "EffectDirection", "Direction");
+                foreach (var a in angles)
+                    combo.Items.Add(a.Name);
+                combo.Items.Add($"{own:0.#} degrees");
+                combo.SelectedIndex = angles.Count;
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (!_syncing && combo.SelectedIndex is var i && i >= 0 && i < angles.Count)
+                        Change("Change the effect's direction", d => d.Effects[n].Direction = angles[i].Text);
+                };
+                Into.Children.Add(combo);
+                return;
+            }
+            var row = new Grid { ColumnSpacing = 2 };
+            for (var i = 0; i < angles.Count; i++)
+            {
+                var a = angles[i];
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                var button = Named(new ToggleButton { Content = new FontIcon { Glyph = a.Glyph, FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 7, 0, 7) }, $"EffectDirection{a.Name}", $"Direction: {a.Name.ToLower(CultureInfo.CurrentCulture)}");
+                ToolTipService.SetToolTip(button, a.Name);
+                Grid.SetColumn(button, i);
+                button.Click += (_, _) => Change("Change the effect's direction", d => d.Effects[n].Direction = a.Text);
+                _sync.Add(() => button.IsChecked = LightingEffect.AngleOf(Doc.Effects[n].Direction) == a.Angle);
+                row.Children.Add(button);
+            }
+            Into.Children.Add(row);
+        }
+
+        void Colours()
+        {
+            Label("Colours");
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var count = effect.Colours?.Count ?? 0;
+            if (count == 0)
+                row.Children.Add(new TextBlock { Text = kind == EffectKind.Rain ? "Blue" : "A rainbow", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+            for (var i = 0; i < count; i++)
+            {
+                var at = i;
+                var chip = Named(Load<Button>("""<Button Padding="0" Width="32" Height="32"/>"""), $"EffectColour{at}");
+                chip.Flyout = ColourFlyout("Change the effect's colours", () => ParseColour(Doc.Effects[n].Colours![at]), (d, c) => d.Effects[n].Colours![at] = c.ToProfileText(), FlyoutPlacementMode.Top,
+                    count == 1 && EffectEditing.NeedsColour(kind) ? null : () => Change("Remove a colour from the effect", d =>
+                    {
+                        d.Effects[n].Colours!.RemoveAt(at);
+                        if (d.Effects[n].Colours!.Count == 0)
+                            d.Effects[n].Colours = null;
+                    }));
+                _sync.Add(() =>
+                {
+                    var c = ParseColour(Doc.Effects[n].Colours![at]);
+                    chip.Content = Palette.Chip(c, 28);
+                    AutomationProperties.SetName(chip, $"Colour {at + 1}: {Stage(c)}");
+                    ToolTipService.SetToolTip(chip, $"{Stage(c)}. Click to change or remove it.");
+                });
+                row.Children.Add(chip);
+            }
+            if (count < EffectEditing.MaxColours)
+            {
+                var more = Named(Load<Button>("""<Button Padding="0" Width="32" Height="32"><FontIcon Glyph="&#xE710;" FontSize="12"/></Button>"""), "AddEffectColour", "Add colour");
+                ToolTipService.SetToolTip(more, "Add a colour, which you can then change");
+                more.Click += (_, _) =>
+                {
+                    _focusNext = $"EffectColour{count}";
+                    Change("Add a colour to the effect", d => (d.Effects[n].Colours ??= []).Add(_keyboard.PaintColour.ToProfileText()));
+                };
+                row.Children.Add(more);
+            }
+            Into.Children.Add(row);
+        }
+
+        Action? Speed() => EffectKinds.IsAnimated(kind) ? () => SliderField("Speed", "EffectSpeed", "Change the effect's speed", EffectEditing.Speeds, () => Doc.Effects[n].Speed ?? LightingEffect.DefaultSpeed, (d, v) => d.Effects[n].SetSpeed(v), v => $"{v:0.##}\u00d7") : null;
+        Action? Size() => EffectKinds.HasSize(kind) ? () => SliderField(SizeName(kind), "EffectSize", $"Change the effect's {SizeName(kind).ToLower(CultureInfo.CurrentCulture)}", EffectEditing.Sizes, () => Doc.Effects[n].Size ?? LightingEffect.DefaultSize, (d, v) => d.Effects[n].SetSize(v), v => $"{v:0.##}") : null;
+
+        Cells(3, Type, Covers, EffectKinds.HasDirection(kind) ? Direction : null, Colours, Speed(), Size());
+        if (EffectKinds.UsesKeyPresses(kind))
+            Text("It lights up as you type. The app sees that a key was pressed, and never keeps what you type.");
     }
 
+    /// <summary>The name of a layer, what it is, and buttons for it.</summary>
+    private void InspectorHeading(Func<(string Name, string Detail, Rgb[] Colours)> get, List<(string Id, string Glyph, string Tip, Action Act)> actions)
+    {
+        var row = Load<Grid>("""
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Border Width="28" Height="28" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" VerticalAlignment="Center"><Grid x:Name="Swatch"/></Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="Name" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level2"/>
+                <TextBlock x:Name="Detail" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              </StackPanel>
+              <StackPanel x:Name="Actions" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"/>
+            </Grid>
+            """);
+        var buttons = (StackPanel)row.FindName("Actions");
+        foreach (var (id, glyph, tip, act) in actions)
+        {
+            var button = Named(Load<Button>("""<Button Style="{ThemeResource SubtleButtonStyle}" Padding="8"/>"""), id, tip);
+            button.Content = new FontIcon { Glyph = glyph, FontSize = 16 };
+            ToolTipService.SetToolTip(button, tip);
+            button.Click += (_, _) =>
+            {
+                Finish();
+                act();
+            };
+            buttons.Children.Add(button);
+        }
+        _sync.Add(() =>
+        {
+            var (name, detail, colours) = get();
+            ((TextBlock)row.FindName("Name")).Text = name;
+            ((TextBlock)row.FindName("Detail")).Text = detail;
+            Stripes((Grid)row.FindName("Swatch"), colours);
+        });
+        Into.Children.Add(row);
+    }
+
+    /// <summary>Lays out what the builders make in columns, a cell each, left to right; a null leaves its cell empty.</summary>
+    private void Cells(int columns, params Action?[] fills)
+    {
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 14 };
+        for (var c = 0; c < columns; c++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var outer = _intoPanel;
+        try
+        {
+            for (var i = 0; i < fills.Length; i++)
+            {
+                if (i % columns == 0)
+                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                if (fills[i] is not { } fill)
+                    continue;
+                var cell = new StackPanel { Spacing = 4 };
+                Grid.SetColumn(cell, i % columns);
+                Grid.SetRow(cell, i / columns);
+                grid.Children.Add(cell);
+                _intoPanel = cell;
+                fill();
+            }
+        }
+        finally
+        {
+            _intoPanel = outer;
+        }
+        Into.Children.Add(grid);
+    }
+
+    /// <summary>The Add menu: a colour for the selected keys, or an effect for them or the whole keyboard.</summary>
+    private Flyout AddMenu(bool withColour)
+    {
+        var flyout = new Flyout { Placement = withColour ? FlyoutPlacementMode.BottomEdgeAlignedRight : FlyoutPlacementMode.TopEdgeAlignedRight };
+        var content = Load<StackPanel>("""
+            <StackPanel Width="400" Spacing="8">
+              <TextBlock x:Name="For" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              <Button x:Name="Colour" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,8" AutomationProperties.AutomationId="AddColourLayer">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Border x:Name="Chip" VerticalAlignment="Center"/>
+                  <StackPanel><TextBlock Text="Colour"/><TextBlock x:Name="ColourAbout" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
+                </StackPanel>
+              </Button>
+              <TextBlock Text="Effects" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0"/>
+              <Grid x:Name="Tiles" ColumnSpacing="4" RowSpacing="4"/>
+              <TextBlock Text="Ripple and Reactive light up as you type. The app sees that a key was pressed, and never keeps what you type." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+            """);
+        var colour = (Button)content.FindName("Colour");
+        colour.Visibility = withColour ? Visibility.Visible : Visibility.Collapsed;
+        colour.Click += (_, _) =>
+        {
+            flyout.Hide();
+            Finish();
+            if (_keyboard.Selection.Any())
+                ChooseColour(_keyboard.PaintColour);
+            else
+                OpenPage(Page.Base, 0, "BaseColour");
+        };
+        var tiles = (Grid)content.FindName("Tiles");
+        for (var c = 0; c < 4; c++)
+            tiles.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < EffectKinds.ToAdd.Length; i++)
+        {
+            var kind = EffectKinds.ToAdd[i];
+            if (i % 4 == 0)
+                tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var tile = Named(Load<Button>("""<Button Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6"/>"""), $"Add{kind}", $"Add {EffectKinds.DisplayName(kind)}");
+            var stack = new StackPanel { Spacing = 6 };
+            stack.Children.Add(Preview(kind));
+            stack.Children.Add(new TextBlock { Text = EffectKinds.DisplayName(kind), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 });
+            tile.Content = stack;
+            ToolTipService.SetToolTip(tile, About(kind));
+            tile.Click += (_, _) =>
+            {
+                flyout.Hide();
+                Finish();
+                AddEffect(kind, _keyboard.Selection.ToList());
+            };
+            Grid.SetColumn(tile, i % 4);
+            Grid.SetRow(tile, i / 4);
+            tiles.Children.Add(tile);
+        }
+        flyout.Opening += (_, _) =>
+        {
+            var selected = _keyboard.Selection.ToList();
+            ((TextBlock)content.FindName("For")).Text = selected.Count == 0 ? "For the whole keyboard"
+                : selected.Count == 1 ? $"For {selected[0].Title}" : $"For the {CountLamps(selected)} selected";
+            ((TextBlock)content.FindName("ColourAbout")).Text = selected.Count == 0 ? "Change the base colour" : "One fixed colour";
+            ((Border)content.FindName("Chip")).Child = Palette.Chip(selected.Count == 0 ? Doc.Base : _keyboard.PaintColour, 28);
+        };
+        flyout.Content = content;
+        return flyout;
+    }
+
+    /// <summary>A small picture of an effect, so the tiles can be told apart before one is added.</summary>
+    private static Grid Preview(EffectKind kind)
+    {
+        static Windows.UI.Color C(string hex) => Editor.Stage.ToColor(Rgb.TryParse(hex, out var c) ? c : Rgb.Black);
+        static void Add(IList<GradientStop> to, (string Hex, double At)[] stops)
+        {
+            foreach (var (hex, at) in stops)
+                to.Add(new GradientStop { Color = C(hex), Offset = at });
+        }
+        static LinearGradientBrush Linear(double x, double y, params (string, double)[] stops)
+        {
+            var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(x, y) };
+            Add(brush.GradientStops, stops);
+            return brush;
+        }
+        static RadialGradientBrush Radial(params (string, double)[] stops)
+        {
+            var brush = new RadialGradientBrush();
+            Add(brush.GradientStops, stops);
+            return brush;
+        }
+        (string, double)[] rainbow = [("#FF3333", 0), ("#FFCC00", 0.25), ("#33DD66", 0.5), ("#3399FF", 0.75), ("#AA33FF", 1)];
+
+        var box = new Grid { Height = 34, CornerRadius = new CornerRadius(4) };
+        box.Background = kind switch
+        {
+            // Radial and linear brushes have no type in common but Brush.
+            EffectKind.Gradient => Linear(1, 0, ("#FF3366", 0), ("#FF9900", 1)),
+            EffectKind.Wave => Linear(1, 0, rainbow),
+            EffectKind.ColourCycle => Linear(1, 1, rainbow),
+            EffectKind.Breathing => Radial(("#FF6633", 0), ("#441100", 1)),
+            EffectKind.Reactive => Radial(("#CCF4FF", 0), ("#1E90FF", 0.35), ("#001530", 1)),
+            EffectKind.Ripple => Radial(("#0A1530", 0.3), ("#3399FF", 0.42), ("#0A1530", 0.54), ("#3399FF", 0.75), ("#0A1530", 0.88)),
+            EffectKind.Rain => Linear(0, 1, ("#55CCFF", 0), ("#55CCFF", 0.3), ("#001020", 0.3), ("#001020", 0.6), ("#55CCFF", 0.6), ("#55CCFF", 0.9), ("#001020", 0.9)),
+            _ => new SolidColorBrush(C("#0A0A20")),
+        };
+        if (kind == EffectKind.Starlight)
+        {
+            foreach (var (column, row, hex) in new[] { (0, 0, "#FFFFFF"), (2, 2, "#88AAFF"), (3, 1, "#FFCC33") })
+            {
+                box.ColumnDefinitions.Add(new ColumnDefinition());
+                var star = new Ellipse { Width = 5, Height = 5, Fill = new SolidColorBrush(C(hex)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = row == 0 ? VerticalAlignment.Top : row == 1 ? VerticalAlignment.Center : VerticalAlignment.Bottom, Margin = new Thickness(0, 7, 0, 7) };
+                Grid.SetColumn(star, column);
+                box.Children.Add(star);
+            }
+            box.ColumnDefinitions.Add(new ColumnDefinition());
+        }
+        return box;
+    }
+
+    /// <summary>Gives a button a flyout, and a new one each time it closes, as FreshMenu does for menus.</summary>
+    private static void FreshFlyout(Func<Flyout> make, Action<Flyout> give)
+    {
+        var flyout = make();
+        flyout.Closed += (_, _) => FreshFlyout(make, give);
+        give(flyout);
+    }
+
+    /// <summary>Ctrl+G: makes a layer of the selected keys, in the colour most of them have.</summary>
     private void NewGroup()
     {
         var keys = Targets(_keyboard.Selection.ToList()).Keys;
         if (keys.Count == 0 || _current?.Document is not { } doc)
         {
-            Announce("Select the keys for the group first.");
+            Announce("Select the keys for the layer first.");
             return;
         }
-        Change($"Group {Count(keys.Count, "key", "keys")}", d => d.CreateGroup(d.UniqueGroupName("Group"), keys));
+        var colour = keys.GroupBy(doc.ColourOf).OrderByDescending(g => g.Count()).First().Key;
+        Change($"Make a layer of {Count(keys.Count, "key", "keys")}", d => d.CreateGroup(d.UniqueGroupName(Editor.Stage.NameOf(colour)), keys));
         OpenPage(Page.Group, doc.Groups.Count - 1, "GroupName");
     }
 
-    private void AddEffect(List<LampView> lamps)
+    private void AddEffect(EffectKind kind, List<LampView> lamps)
     {
         if (_current?.Document is not { } doc)
             return;
@@ -499,12 +734,13 @@ internal sealed partial class EditorWindow
         _page = Page.Effect;
         _pageIndex = doc.Effects.Count;
         _focusNext = "EffectType";
-        Change("Add an effect", d => d.Effects.Add(new ProfileEffect
+        var effect = new ProfileEffect
         {
-            Type = EffectKinds.FileName(EffectKind.Wave),
             Keys = keys.Count == 0 ? null : keys,
             Zones = zones.Count == 0 ? null : zones.Select(LightingZones.FieldName).ToList(),
-        }));
+        };
+        effect.SetKind(kind, _keyboard.PaintColour);
+        Change($"Add {EffectKinds.DisplayName(kind).ToLower(CultureInfo.CurrentCulture)}", d => d.Effects.Add(effect));
     }
 
     /// <summary>Whether any profile, saved or not, shows when no game with a profile is in focus.</summary>
@@ -592,9 +828,9 @@ internal sealed partial class EditorWindow
     {
         var heading = Load<TextBlock>("""<TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2"/>""");
         heading.Text = text;
-        if (_details.Children.Count > 0)
+        if (Into.Children.Count > 0)
             heading.Margin = new Thickness(0, 12, 0, -4);
-        _details.Children.Add(heading);
+        Into.Children.Add(heading);
     }
 
     private TextBlock Text(string text, bool tight = false)
@@ -603,8 +839,25 @@ internal sealed partial class EditorWindow
         block.Text = text;
         if (tight)
             block.Margin = new Thickness(0, -6, 0, 0);
-        _details.Children.Add(block);
+        Into.Children.Add(block);
         return block;
+    }
+
+    /// <summary>A field's name, above it, for fields made of several controls.</summary>
+    private void Label(string text) => Into.Children.Add(new TextBlock { Text = text });
+
+    /// <summary>A small heading with a line after it, between parts of a list.</summary>
+    private void SubHeading(string text)
+    {
+        var line = Load<Grid>("""
+            <Grid ColumnSpacing="8" Margin="0,10,0,4">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="Text" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.HeadingLevel="Level3"/>
+              <Border Grid.Column="1" Height="1" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+            </Grid>
+            """);
+        ((TextBlock)line.FindName("Text")).Text = text;
+        Into.Children.Add(line);
     }
 
     private void ActionButton(string text, string id, Action action, string? tip = null)
@@ -617,22 +870,7 @@ internal sealed partial class EditorWindow
             Finish();
             action();
         };
-        _details.Children.Add(button);
-    }
-
-    private void BackButton(string focus)
-    {
-        var back = Named(Load<Button>("""
-            <Button Style="{ThemeResource SubtleButtonStyle}" Margin="-10,-6,0,-4" Padding="10,6">
-              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="12"/><TextBlock Text="Profile"/></StackPanel>
-            </Button>
-            """), "BackToProfile", "Back to profile");
-        back.Click += (_, _) =>
-        {
-            Finish();
-            Back(focus);
-        };
-        _details.Children.Add(back);
+        Into.Children.Add(button);
     }
 
     private void TextField(string label, string id, string step, Func<ProfileDocument, string> get, Action<ProfileDocument, string> set)
@@ -684,7 +922,7 @@ internal sealed partial class EditorWindow
             if (!typing && box.Text != get(Doc))
                 box.Text = get(Doc);
         });
-        _details.Children.Add(box);
+        Into.Children.Add(box);
     }
 
     private FrameworkElement SliderField(string label, string id, string step, IReadOnlyList<double> values, Func<double> get, Action<ProfileDocument, double> set, Func<double, string> show)
@@ -716,12 +954,12 @@ internal sealed partial class EditorWindow
             value.Text = show(get());
             AutomationProperties.SetName(slider, $"{label}, {value.Text}");
         });
-        _details.Children.Add(field);
+        Into.Children.Add(field);
         return field;
     }
 
     /// <summary>A colour with its name, which opens the palette and the picker. Closing them records one step.</summary>
-    private void ColourField(string label, string id, string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set, Func<string?>? mixed = null, Action? remove = null)
+    private void ColourField(string label, string id, string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set)
     {
         var field = Load<StackPanel>("""
             <StackPanel Spacing="4">
@@ -731,24 +969,38 @@ internal sealed partial class EditorWindow
                   <Border x:Name="Chip"/>
                   <TextBlock x:Name="Name" VerticalAlignment="Center" MaxWidth="190" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
-                <DropDownButton.Flyout>
-                  <Flyout x:Name="Flyout" Placement="LeftEdgeAlignedTop">
-                    <StackPanel x:Name="Choices" Width="312" Spacing="12">
-                      <GridView x:Name="Colours" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours"/>
-                      <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorChannelTextInputVisible="False" ColorSpectrumShape="Box"/>
-                    </StackPanel>
-                  </Flyout>
-                </DropDownButton.Flyout>
               </DropDownButton>
             </StackPanel>
             """);
         ((TextBlock)field.FindName("Label")).Text = label;
         var button = Named((DropDownButton)field.FindName("Button"), id);
-        var flyout = (Flyout)button.Flyout;
+        button.Flyout = ColourFlyout(step, get, set, FlyoutPlacementMode.Top);
+        _sync.Add(() =>
+        {
+            var name = Stage(get());
+            ((TextBlock)field.FindName("Name")).Text = name;
+            ((Border)field.FindName("Chip")).Child = Palette.Chip(get(), 20);
+            AutomationProperties.SetName(button, $"{label}: {name}");
+        });
+        Into.Children.Add(field);
+    }
+
+    /// <summary>The palette and the picker for one colour, with a button to remove it when it may go. Closing them records one step.</summary>
+    private Flyout ColourFlyout(string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set, FlyoutPlacementMode placement, Action? remove = null)
+    {
+        var flyout = Load<Flyout>("""
+            <Flyout>
+              <StackPanel Width="312" Spacing="12">
+                <GridView SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours"/>
+                <ColorPicker IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorChannelTextInputVisible="False" ColorSpectrumShape="Box"/>
+              </StackPanel>
+            </Flyout>
+            """);
+        flyout.Placement = placement;
         var content = (StackPanel)flyout.Content;
         var picker = (ColorPicker)content.Children[1];
         var palette = new Palette((GridView)content.Children[0]);
-        palette.Show(Colours);
+        palette.Show(Colours.Append(Rgb.Black).ToList());
         var setting = false;
         void Use(Rgb colour)
         {
@@ -778,38 +1030,31 @@ internal sealed partial class EditorWindow
         };
         if (remove is not null)
         {
-            var button2 = Named(new Button { Content = "Remove this colour", HorizontalAlignment = HorizontalAlignment.Stretch }, "RemoveColour");
-            button2.Click += (_, _) =>
+            var button = Named(new Button { Content = "Remove this colour", HorizontalAlignment = HorizontalAlignment.Stretch }, "RemoveColour");
+            button.Click += (_, _) =>
             {
                 flyout.Hide();
                 Finish();
                 remove();
             };
-            content.Children.Add(button2);
+            content.Children.Add(button);
         }
-        _sync.Add(() =>
-        {
-            var name = mixed?.Invoke() ?? Stage(get());
-            ((TextBlock)field.FindName("Name")).Text = name;
-            ((Border)field.FindName("Chip")).Child = Palette.Chip(get(), 20);
-            AutomationProperties.SetName(button, $"{label}: {name}");
-        });
-        _details.Children.Add(field);
+        return flyout;
     }
 
-    /// <summary>A group or effect in a list, which opens its own page.</summary>
-    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open)
+    /// <summary>A layer in the list, which opens its settings under the keyboard. The open one is marked.</summary>
+    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open, Func<bool> current)
     {
         var row = Named(Load<Button>("""
-            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="11,7">
+            <Button Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6">
               <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Border Width="24" Height="24" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"><Grid x:Name="Swatch"/></Border>
-                <StackPanel Grid.Column="1">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border x:Name="Mark" Width="3" Height="16" CornerRadius="2" Margin="-6,0,-6,0" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
+                <Border Grid.Column="1" Width="24" Height="24" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"><Grid x:Name="Swatch"/></Border>
+                <StackPanel Grid.Column="2">
                   <TextBlock x:Name="Name" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                   <TextBlock x:Name="Detail" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                 </StackPanel>
-                <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
               </Grid>
             </Button>
             """), id);
@@ -817,12 +1062,15 @@ internal sealed partial class EditorWindow
         _sync.Add(() =>
         {
             var (name, detail, colours) = get();
+            var on = current();
             ((TextBlock)row.FindName("Name")).Text = name;
             ((TextBlock)row.FindName("Detail")).Text = detail;
+            ((FrameworkElement)row.FindName("Mark")).Opacity = on ? 1 : 0;
             Stripes((Grid)row.FindName("Swatch"), colours);
-            AutomationProperties.SetName(row, $"{name}, {detail}");
+            AutomationProperties.SetName(row, $"{name}, {detail}{(on ? ", open" : "")}");
+            ToolTipService.SetToolTip(row, $"{name}\n{detail}");
         });
-        _details.Children.Add(row);
+        Into.Children.Add(row);
     }
 
     private static void Stripes(Grid swatch, IReadOnlyList<Rgb> colours)

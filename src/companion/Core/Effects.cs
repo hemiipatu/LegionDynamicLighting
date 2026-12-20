@@ -9,6 +9,9 @@ public static class EffectKinds
 {
     public static readonly EffectKind[] All = Enum.GetValues<EffectKind>();
 
+    /// <summary>The effects offered for a new layer. Solid is a colour layer instead, and still loads from older profiles.</summary>
+    public static readonly EffectKind[] ToAdd = All.Where(k => k != EffectKind.Solid).ToArray();
+
     /// <summary>The name used in profile files.</summary>
     public static string FileName(EffectKind kind) => kind switch
     {

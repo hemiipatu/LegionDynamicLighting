@@ -181,6 +181,85 @@ public sealed class ProfileDocument
         Groups.Remove(group);
     }
 
+    /// <summary>
+    /// Colours keys as layers do. Keys that are exactly one layer recolour it. Other keys
+    /// become a new layer on top, named for the colour, and leave the layers they were in;
+    /// with the base colour they only leave them. Layers this leaves with no keys go.
+    /// Nothing changes when every key already shows the colour.
+    /// </summary>
+    /// <param name="nameOf">The name of a colour, such as "Red", for naming new layers.</param>
+    /// <returns>The layer the keys are in afterwards, or null when they are in none, or in several.</returns>
+    public NamedKeyGroup? ColourKeys(IEnumerable<string> keys, Rgb colour, Func<Rgb, string> nameOf)
+    {
+        var names = keys.Select(k => Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count == 0)
+            return null;
+        var exact = Groups.FirstOrDefault(g => g.Keys.Count == names.Count && names.All(g.Contains));
+        if (exact is not null)
+        {
+            Recolour(exact, colour, nameOf);
+            return exact;
+        }
+        if (names.All(n => ColourOf(n) == colour))
+            return names.Select(GroupOf).Distinct().ToList() is [var shared] ? shared : null;
+
+        var had = Groups.Where(g => g.Keys.Count > 0).ToList();
+        NamedKeyGroup? layer = null;
+        if (colour == Base)
+        {
+            foreach (var name in names)
+            {
+                foreach (var group in Groups)
+                    group.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+                KeyColours.Remove(name);
+            }
+        }
+        else
+        {
+            layer = new NamedKeyGroup(UniqueGroupName(nameOf(colour)), colour);
+            Groups.Add(layer);
+            AddToGroup(layer, names);
+        }
+        Groups.RemoveAll(g => g.Keys.Count == 0 && had.Contains(g));
+        return layer;
+    }
+
+    /// <summary>Changes a layer's colour. A layer still named for its old colour is named for the new one.</summary>
+    public void Recolour(NamedKeyGroup group, Rgb colour, Func<Rgb, string> nameOf)
+    {
+        if (group.Colour == colour)
+            return;
+        var named = IsNamedFor(group.Name, nameOf(group.Colour));
+        group.Colour = colour;
+        if (named)
+            RenameGroup(group, nameOf(colour));
+    }
+
+    /// <summary>"Red" or "Red 2" for red.</summary>
+    private static bool IsNamedFor(string name, string colourName) =>
+        string.Equals(name, colourName, StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith(colourName + " ", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[(colourName.Length + 1)..], out _);
+
+    /// <summary>
+    /// Puts keys painted on their own into layers, one per colour and named for it, under
+    /// the named layers. The lighting stays the same.
+    /// </summary>
+    public void GroupLooseKeys(Func<Rgb, string> nameOf)
+    {
+        var layers = new List<NamedKeyGroup>();
+        foreach (var colour in KeyColours.GroupBy(kv => kv.Value))
+        {
+            var layer = new NamedKeyGroup(UniqueName(Groups.Concat(layers).Select(g => g.Name), nameOf(colour.Key)), colour.Key);
+            layer.Keys.AddRange(colour.Select(kv => kv.Key));
+            layers.Add(layer);
+        }
+        KeyColours.Clear();
+        Groups.InsertRange(0, layers);
+    }
+
+    /// <summary>Deletes a layer: its keys show the base colour again, and the effects over them.</summary>
+    public void DeleteLayer(NamedKeyGroup group) => Groups.Remove(group);
+
     /// <summary>Renames a group, with a number after the name if another group has it.</summary>
     public void RenameGroup(NamedKeyGroup group, string name)
     {

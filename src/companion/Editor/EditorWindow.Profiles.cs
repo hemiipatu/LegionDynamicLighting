@@ -100,6 +100,7 @@ internal sealed partial class EditorWindow
     {
         Finish();
         doc.Name = ProfileDocument.UniqueName(Entries.Select(e => e.Name), name);
+        doc.GroupLooseKeys(Editor.Stage.NameOf);
         var entry = new Entry(null, doc.Name, new ProfileHistory(doc), null) { IsImported = imported, Notes = notes };
         AddItem(entry);
         _profiles.SelectedItem = entry.Item;

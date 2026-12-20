@@ -138,7 +138,7 @@ public class DetailEditingTests
         doc.CreateGroup("Empty", []);
         var e = new ProfileEffect { Type = "wave" };
         Assert.Equal("Whole keyboard", doc.Covers(e));
-        Assert.Equal(["Whole keyboard", "Group: Movement", "Light bar, vents and logo"], doc.Coverages(e, [], []).Select(c => c.Label));
+        Assert.Equal(["Whole keyboard", "Layer: Movement", "Light bar, vents and logo"], doc.Coverages(e, [], []).Select(c => c.Label));
 
         var selected = doc.Coverages(e, ["Q"], [LightingZone.Logo])[1];
         Assert.Equal("Selected: 1 key and 1 zone", selected.Label);
