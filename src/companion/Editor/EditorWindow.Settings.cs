@@ -12,51 +12,19 @@ internal sealed partial class EditorWindow
 {
     private const string SettingsMarkup = """
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <Grid Padding="24,18,24,24">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="860"/></Grid.ColumnDefinitions>
-          <StackPanel Spacing="8">
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,12">
+          <StackPanel Padding="24,18,24,24" Spacing="12" MaxWidth="1100" HorizontalAlignment="Stretch">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,4">
               <Button x:Name="Back" Style="{ThemeResource SubtleButtonStyle}" Padding="8" ToolTipService.ToolTip="Back to the profile (Esc)" AutomationProperties.Name="Back to the profile" AutomationProperties.AutomationId="SettingsBack"><FontIcon Glyph="&#xE72B;" FontSize="16"/></Button>
               <TextBlock Text="Settings" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
             </StackPanel>
             <InfoBar x:Name="Problem" Severity="Warning" IsClosable="False"/>
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="16">
-              <Grid ColumnSpacing="24">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="Theme" VerticalAlignment="Center"/>
-                <ComboBox x:Name="Theme" Grid.Column="1" Width="220" VerticalAlignment="Center" AutomationProperties.Name="Theme" AutomationProperties.AutomationId="Theme">
-                  <ComboBoxItem Content="Same as Windows"/>
-                  <ComboBoxItem Content="Light"/>
-                  <ComboBoxItem Content="Dark"/>
-                </ComboBox>
-              </Grid>
-            </Border>
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="16">
-              <Grid ColumnSpacing="24">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Keyboard layout"/>
-                  <TextBlock x:Name="LayoutAbout" Text="Sets which keys are drawn and what profiles call the punctuation keys. Choose the layout Windows uses while you play." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-                </StackPanel>
-                <ComboBox x:Name="Layout" Grid.Column="1" Width="220" VerticalAlignment="Center" AutomationProperties.Name="Keyboard layout" AutomationProperties.AutomationId="Layout">
-                  <ComboBoxItem x:Name="LayoutAuto"/>
-                  <ComboBoxItem Content="US"/>
-                  <ComboBoxItem Content="UK"/>
-                </ComboBox>
-              </Grid>
-            </Border>
-            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="4" Padding="16">
-              <Grid ColumnSpacing="24">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Profiles folder"/>
-                  <TextBlock x:Name="Folder" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                </StackPanel>
-                <Button x:Name="OpenFolder" Grid.Column="1" Content="Open folder" VerticalAlignment="Center" AutomationProperties.AutomationId="OpenFolder"/>
-              </Grid>
-            </Border>
+            <Grid x:Name="Columns" ColumnSpacing="24" RowSpacing="12">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <StackPanel x:Name="Left" Spacing="6"/>
+              <StackPanel x:Name="Right" Grid.Column="1" Spacing="6"/>
+            </Grid>
           </StackPanel>
-          </Grid>
         </ScrollViewer>
         """;
 
@@ -85,8 +53,9 @@ internal sealed partial class EditorWindow
         _settingsPage ??= MakeSettingsPage();
         _settingsPage.Visibility = Visibility.Visible;
         _detailSplit.Visibility = Visibility.Collapsed;
+        _refreshStartup?.Invoke(); // it may have been changed in Task Manager meanwhile
         _settingsPage.UpdateLayout();
-        ((ComboBox)_settingsPage.FindName("Theme")).Focus(FocusState.Programmatic);
+        _firstSetting?.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Goes back to the profile, with the focus on the button that opened the page if nothing else takes it.</summary>
@@ -101,13 +70,22 @@ internal sealed partial class EditorWindow
         _settingsPage!.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>Below this width the two columns of cards become one.</summary>
+    private const double OneColumnBelow = 820;
+
     private ScrollViewer MakeSettingsPage()
     {
         var page = Load<ScrollViewer>(SettingsMarkup);
-        var theme = (ComboBox)page.FindName("Theme");
-        var layout = (ComboBox)page.FindName("Layout");
-        ((ComboBoxItem)page.FindName("LayoutAuto")).Content = $"Same as Windows ({(WindowsUsesUs ? "US" : "UK")})";
-        ((TextBlock)page.FindName("Folder")).Text = Path.GetFullPath(_options.ProfilesFolder);
+        var left = (StackPanel)page.FindName("Left");
+        var right = (StackPanel)page.FindName("Right");
+        var columns = (Grid)page.FindName("Columns");
+
+        // ---- Appearance
+        var group = Group(left, "Appearance");
+        var theme = Choice(group, "\uE790", "Theme", "The keyboard drawing stays dark.", "Theme", ["Same as Windows", "Light", "Dark"]);
+        var layout = Choice(group, "\uE765", "Keyboard layout", "Match the layout Windows uses while you play. It names the punctuation keys.", "Layout",
+            [$"Same as Windows ({(WindowsUsesUs ? "US" : "UK")})", "US", "UK"]);
+        _firstSetting = theme;
         theme.SelectedIndex = (int)_settings.Theme; // both lists are in the order of their enum
         layout.SelectedIndex = (int)_settings.Layout;
         theme.SelectionChanged += (_, _) =>
@@ -120,18 +98,104 @@ internal sealed partial class EditorWindow
             Change(_settings with { Layout = (WindowsKeyboardLayout)layout.SelectedIndex });
             UseLayout();
         };
-        ((Button)page.FindName("Back")).Click += (_, _) => CloseSettings(focus: true);
-        ((Button)page.FindName("OpenFolder")).Click += (_, _) => Attempt("open the folder", () =>
+
+        // ---- Running
+        group = Group(left, "Running");
+        if (_options.Tray is { } tray)
         {
-            Directory.CreateDirectory(_options.ProfilesFolder);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.GetFullPath(_options.ProfilesFolder)) { UseShellExecute = true })?.Dispose();
-        });
+            var (startupRow, startup) = Switch(group, "\uE7E8", "Start with Windows", "Starts in the notification area when you sign in.", "StartWithWindows");
+            var startupAbout = (TextBlock)startupRow.FindName("About");
+            var showing = false;
+            void ShowStartup(StartupState state)
+            {
+                showing = true;
+                startup.IsOn = state is StartupState.On or StartupState.OnByPolicy;
+                startup.IsEnabled = state is StartupState.On or StartupState.Off;
+                startupAbout.Text = state switch
+                {
+                    StartupState.OffByUser => "Turned off in Task Manager > Startup apps. Turn it on there.",
+                    StartupState.OffByPolicy => "Turned off by your organisation.",
+                    StartupState.OnByPolicy => "Turned on by your organisation.",
+                    StartupState.Unavailable => "Needs the app installed with its installer.",
+                    _ => "Starts in the notification area when you sign in.",
+                };
+                startupRow.Opacity = startup.IsEnabled ? 1 : 0.75;
+                showing = false;
+            }
+            startup.Toggled += async (_, _) =>
+            {
+                if (!showing)
+                    ShowStartup(await tray.SetStartup(startup.IsOn));
+            };
+            _ = Refresh();
+            async Task Refresh() => ShowStartup(await tray.Startup());
+            _refreshStartup = () => _ = Refresh();
+
+            var (_, pause) = Switch(group, "\uE769", "Pause profile switching", "Keeps the current lighting whatever is in focus.", "PauseSwitching");
+            pause.IsOn = tray.Paused;
+            pause.Toggled += (_, _) => tray.Paused = pause.IsOn;
+            tray.Changed += () => DispatcherQueue.TryEnqueue(() => pause.IsOn = tray.Paused);
+        }
+        Row(group, "\uE781", "Dynamic Lighting", "Choose this app under Background light control.",
+            Button("Open", "DynamicLighting", () => _ = Launcher.LaunchUriAsync(new Uri("ms-settings:personalization-lighting")), "\uE8A7"));
+
+        // ---- Profiles
+        group = Group(right, "Profiles");
+        var folderRow = Row(group, "\uE8B7", "Profiles folder", Path.GetFullPath(_options.ProfilesFolder),
+            Button("Open folder", "OpenFolder", () => Attempt("open the folder", () =>
+            {
+                Directory.CreateDirectory(_options.ProfilesFolder);
+                OpenPath(Path.GetFullPath(_options.ProfilesFolder));
+            })));
+        ((TextBlock)folderRow.FindName("About")).IsTextSelectionEnabled = true;
+        Row(group, "\uE8B5", "Import from Legion Toolkit", "Makes a new profile from a Lenovo Legion Toolkit layout.", Button("Import\u2026", "ImportLlt", Import));
+
+        // ---- About
+        group = Group(right, "About");
+        var version = typeof(EditorWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+        var about = Load<StackPanel>("""
+            <StackPanel Spacing="10" Padding="16,14">
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Image x:Name="Logo" Width="32" Height="32"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock x:Name="Name" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBlock Text="Free software under the GNU GPL v3. Tested on a Legion 7 16IAX7 only." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel x:Name="Links" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0"/>
+            </StackPanel>
+            """);
+        ((TextBlock)about.FindName("Name")).Text = $"Legion Lighting Profiles {version}";
+        ((Image)about.FindName("Logo")).Source = ((ImageIconSource)_root.FindName("TitleIcon")).ImageSource;
+        var links = (StackPanel)about.FindName("Links");
+        void Link(string text, string id, Action open)
+        {
+            var link = Named(new HyperlinkButton { Content = text, Padding = new Thickness(8, 4, 8, 4) }, id);
+            link.Click += (_, _) => open();
+            links.Children.Add(link);
+        }
+        Link("Installation guide", "Guide", () => _ = Launcher.LaunchUriAsync(new Uri(DriverNotice.GuideUrl)));
+        Link("Report a problem", "ReportProblem", () => _ = Launcher.LaunchUriAsync(new Uri("https://github.com/hemiipatu/LegionDynamicLighting/issues/new/choose")));
+        if (_options.Tray is { } withLog)
+            Link("Open the log file", "OpenLog", () => Attempt("open the log file", () => OpenPath(withLog.LogFile)));
+        Link("Licences", "Licences", () => Attempt("open the licences", () => OpenPath(Path.Combine(Options.AppFolder, "licences"))));
+        Card(group).Child = about;
+
+        ((Button)page.FindName("Back")).Click += (_, _) => CloseSettings(focus: true);
         page.KeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.Escape)
                 return;
             e.Handled = true;
             CloseSettings(focus: true);
+        };
+        page.SizeChanged += (_, e) =>
+        {
+            var one = e.NewSize.Width < OneColumnBelow;
+            Grid.SetColumn(right, one ? 0 : 1);
+            Grid.SetRow(right, one ? 1 : 0);
+            columns.ColumnDefinitions[1].Width = one ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            columns.ColumnSpacing = one ? 0 : 24;
         };
         ((Grid)_root.FindName("Content")).Children.Add(page);
         return page;
@@ -157,6 +221,103 @@ internal sealed partial class EditorWindow
                 problem.IsOpen = true;
             }
         }
+    }
+
+    private Action? _refreshStartup;
+    private Control? _firstSetting;
+
+    private static void OpenPath(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path))
+            throw new IOException($"{path} does not exist yet");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();
+    }
+
+    // ---- Building the cards ----
+
+    /// <summary>A heading and an empty card under it; rows go in the card, divided by lines.</summary>
+    private static StackPanel Group(StackPanel column, string heading)
+    {
+        column.Children.Add(new TextBlock
+        {
+            Text = heading,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+            Margin = new Thickness(2, column.Children.Count == 0 ? 0 : 14, 0, 2),
+        });
+        AutomationProperties.SetHeadingLevel((TextBlock)column.Children[^1], Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        var rows = new StackPanel();
+        var card = Card(column);
+        card.Child = rows;
+        return rows;
+    }
+
+    private static Border Card(StackPanel parent)
+    {
+        var card = new Border
+        {
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+        };
+        parent.Children.Add(card);
+        return card;
+    }
+
+    /// <summary>One setting: an icon, its name and a line about it, and its control on the right.</summary>
+    private static Grid Row(StackPanel rows, string glyph, string title, string about, FrameworkElement control)
+    {
+        var row = Load<Grid>("""
+            <Grid ColumnSpacing="14" Padding="16,12" MinHeight="64">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <FontIcon x:Name="Icon" FontSize="18" VerticalAlignment="Center"/>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="Title" TextWrapping="Wrap"/>
+                <TextBlock x:Name="About" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Grid>
+            """);
+        ((FontIcon)row.FindName("Icon")).Glyph = glyph;
+        ((TextBlock)row.FindName("Title")).Text = title;
+        ((TextBlock)row.FindName("About")).Text = about;
+        control.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(control, 2);
+        row.Children.Add(control);
+        if (rows.Children.Count > 0)
+            row.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+        row.BorderThickness = new Thickness(0, rows.Children.Count > 0 ? 1 : 0, 0, 0);
+        if (control is Control named && AutomationProperties.GetName(named) is "" or null)
+            AutomationProperties.SetName(named, title);
+        rows.Children.Add(row);
+        return row;
+    }
+
+    private static ComboBox Choice(StackPanel rows, string glyph, string title, string about, string id, string[] items)
+    {
+        var box = Named(new ComboBox { Width = 210 }, id, title);
+        foreach (var item in items)
+            box.Items.Add(item);
+        Row(rows, glyph, title, about, box);
+        return box;
+    }
+
+    private static (Grid Row, ToggleSwitch Switch) Switch(StackPanel rows, string glyph, string title, string about, string id)
+    {
+        var toggle = Named(new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0, FlowDirection = FlowDirection.LeftToRight }, id, title);
+        return (Row(rows, glyph, title, about, toggle), toggle);
+    }
+
+    private static Button Button(string text, string id, Action click, string? glyph = null)
+    {
+        var button = Named(new Button(), id, text.TrimEnd('\u2026'));
+        button.Content = glyph is null ? text : new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { new FontIcon { Glyph = glyph, FontSize = 14 }, new TextBlock { Text = text } },
+        };
+        button.Click += (_, _) => click();
+        return button;
     }
 
     // ---- Using them ----

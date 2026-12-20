@@ -30,6 +30,7 @@ internal sealed class TrayContext : ApplicationContext
     private string _folderSignature = "";
     private readonly EditorHost _editor;
     private readonly TrayKeyboard _editorKeyboard;
+    private readonly EditorTray _editorTray;
     private readonly SynchronizationContext _ui;
     private LightingProfile? _preview;
 
@@ -84,7 +85,9 @@ internal sealed class TrayContext : ApplicationContext
         _lighting = new LightingController(_ui);
         _lighting.Changed += UpdateMenu;
         _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
-        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write);
+        _editorTray = new EditorTray(_ui, _hasIdentity, StartupTaskId, () => _pause.Checked, on => _pause.Checked = on, Log.LogPath);
+        _pause.CheckedChanged += (_, _) => _editorTray.PauseChanged();
+        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write) { Tray = _editorTray };
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
 
         try
