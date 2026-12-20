@@ -186,6 +186,17 @@ internal sealed partial class KeyboardView : UserControl
         Select(Array.Empty<LampView>());
     }
 
+    /// <summary>Makes it a picture only: no clicks, no focus, and one name for screen readers.</summary>
+    public void ShowOnly()
+    {
+        IsHitTestVisible = false;
+        foreach (var lamp in _lamps)
+        {
+            lamp.IsTabStop = false;
+            AutomationProperties.SetAccessibilityView(lamp, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        }
+    }
+
     /// <summary>Draws the same profile again after it changed; after an undo it is another document.</summary>
     public void Refresh(ProfileDocument? document)
     {

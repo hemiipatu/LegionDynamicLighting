@@ -264,9 +264,12 @@ internal static class KeyboardMemory
     {
         using var device = OpenKeyboard();
         var unmatched = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var effects = KeyboardLayoutPlanner.Effects(profile, device.ReadKeyMap(), layout, unmatched);
+        var keyMap = device.ReadKeyMap();
+        var effects = KeyboardLayoutPlanner.Effects(profile, keyMap, layout, unmatched);
         SpectrumProtocol.SetEffectsRequest(slot, effects); // fails here, before anything is written, if it does not fit
         var backup = Write(device, slot, effects);
+        var uk = layout switch { WindowsKeyboardLayout.Uk => true, WindowsKeyboardLayout.Us => false, _ => keyMap.IsIso };
+        Note(KeyboardSlotRecord.From(slot, profile.Name, effects, keyMap.IsIso, uk));
         Log.Write($"Saved '{profile.Name}' to keyboard profile {slot}: {effects.Count} effect(s); backup {backup}");
         return new SaveResult(slot, effects.Count, backup, unmatched);
     }
@@ -275,9 +278,25 @@ internal static class KeyboardMemory
     public static string Restore(KeyboardBackup source, int slot)
     {
         using var device = OpenKeyboard();
-        var backup = Write(device, slot, source.ToEffects());
+        var effects = source.ToEffects();
+        var backup = Write(device, slot, effects);
+        var iso = device.ReadKeyMap().IsIso;
+        Note(KeyboardSlotRecord.From(slot, $"A backup of keyboard profile {source.Slot} from {source.Saved.ToLocalTime():d MMMM yyyy}", effects, iso, iso, restored: true));
         Log.Write($"Restored keyboard profile {slot} from a backup of profile {source.Slot}; previous contents in {backup}");
         return backup;
+    }
+
+    /// <summary>Notes what a keyboard profile now holds, for the editor. A failure only goes in the log.</summary>
+    private static void Note(KeyboardSlotRecord record)
+    {
+        try
+        {
+            KeyboardSlotRecords.Note(Program.AppFolder, record);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write($"Could not note what keyboard profile {record.Slot} holds: {e.Message}");
+        }
     }
 
     /// <summary>Saves a keyboard profile's effects to a file; returns its path.</summary>
