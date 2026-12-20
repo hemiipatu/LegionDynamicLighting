@@ -80,8 +80,16 @@ public sealed class ProfileEffect
     /// <summary>lightBar, vents and logo.</summary>
     [JsonPropertyName("zones")] public List<string>? Zones { get; set; }
 
+    /// <summary>Kept from being changed in the editor until it is unlocked. The lighting ignores it.</summary>
+    [JsonPropertyName("locked")] public bool? Locked { get; set; }
+
+    /// <summary>Left out of what the editor shows while it is open; not saved, and the lighting ignores it.</summary>
+    [JsonIgnore] public bool Hidden { get; set; }
+
     public ProfileEffect Clone() => new()
     {
+        Locked = Locked,
+        Hidden = Hidden,
         Type = Type,
         Colours = Colours is null ? null : [.. Colours],
         Speed = Speed,

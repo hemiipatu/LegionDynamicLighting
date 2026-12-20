@@ -74,6 +74,9 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>When on, clicking, dragging and Space select instead of painting.</summary>
     public bool SelectMode { get; set; }
 
+    /// <summary>What is drawn of a profile, such as it without the layers hidden while editing.</summary>
+    public Func<ProfileDocument, ProfileDocument> View { get; set; } = d => d;
+
     /// <summary>Raised when the selected keys or zones change.</summary>
     public event Action? SelectionChanged;
 
@@ -178,7 +181,7 @@ internal sealed partial class KeyboardView : UserControl
     {
         _gesture = Gesture.None;
         _path = path;
-        _document = document;
+        _document = document is null ? null : View(document);
         Refresh();
         Select(Array.Empty<LampView>());
     }
@@ -186,7 +189,7 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Draws the same profile again after it changed; after an undo it is another document.</summary>
     public void Refresh(ProfileDocument? document)
     {
-        _document = document;
+        _document = document is null ? null : View(document);
         Refresh();
     }
 

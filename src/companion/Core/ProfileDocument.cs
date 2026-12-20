@@ -8,6 +8,12 @@ public sealed class NamedKeyGroup(string name, Rgb colour)
     public string Name { get; set; } = name;
     public Rgb Colour { get; set; } = colour;
 
+    /// <summary>Its colour and keys stay as they are until it is unlocked. Saved in the file.</summary>
+    public bool Locked { get; set; }
+
+    /// <summary>Left out of what the editor shows while it is open. Not saved.</summary>
+    public bool Hidden { get; set; }
+
     /// <summary>Canonical key names, in the order they were added.</summary>
     public List<string> Keys { get; } = [];
 
@@ -154,7 +160,7 @@ public sealed class ProfileDocument
         foreach (var key in keys)
         {
             var name = Canonical(key) ?? key;
-            if (group.Contains(name))
+            if (group.Contains(name) || Groups.Any(g => g != group && g.Locked && g.Contains(name)))
                 continue;
             foreach (var other in Groups.Where(g => g != group))
                 other.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
@@ -191,7 +197,8 @@ public sealed class ProfileDocument
     /// <returns>The layer the keys are in afterwards, or null when they are in none, or in several.</returns>
     public NamedKeyGroup? ColourKeys(IEnumerable<string> keys, Rgb colour, Func<Rgb, string> nameOf)
     {
-        var names = keys.Select(k => Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Keys in a locked layer stay as they are.
+        var names = keys.Select(k => Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).Where(k => GroupOf(k) is not { Locked: true }).ToList();
         if (names.Count == 0)
             return null;
         var exact = Groups.FirstOrDefault(g => g.Keys.Count == names.Count && names.All(g.Contains));
@@ -257,6 +264,29 @@ public sealed class ProfileDocument
         Groups.InsertRange(0, layers);
     }
 
+    /// <summary>Moves a layer or effect up (towards the end, drawn later) or down the list. False if it is already at that end.</summary>
+    public static bool Move<T>(List<T> list, int index, int by)
+    {
+        var to = index + by;
+        if (index < 0 || index >= list.Count || to < 0 || to >= list.Count)
+            return false;
+        var moved = list[index];
+        list.RemoveAt(index);
+        list.Insert(to, moved);
+        return true;
+    }
+
+    /// <summary>The profile as the editor shows it: this one, or a copy without its hidden layers and effects.</summary>
+    public ProfileDocument WithoutHidden()
+    {
+        if (!Groups.Any(g => g.Hidden) && !Effects.Any(e => e.Hidden))
+            return this;
+        var shown = Clone();
+        shown.Groups.RemoveAll(g => g.Hidden);
+        shown.Effects.RemoveAll(e => e.Hidden);
+        return shown;
+    }
+
     /// <summary>Deletes a layer: its keys show the base colour again, and the effects over them.</summary>
     public void DeleteLayer(NamedKeyGroup group) => Groups.Remove(group);
 
@@ -312,7 +342,7 @@ public sealed class ProfileDocument
             copy.KeyColours[key] = colour;
         foreach (var group in Groups)
         {
-            var same = new NamedKeyGroup(group.Name, group.Colour);
+            var same = new NamedKeyGroup(group.Name, group.Colour) { Locked = group.Locked, Hidden = group.Hidden };
             same.Keys.AddRange(group.Keys);
             copy.Groups.Add(same);
         }
@@ -346,7 +376,7 @@ public sealed class ProfileDocument
                 doc.Kept.Add(group);
                 continue;
             }
-            var named = string.IsNullOrWhiteSpace(group.Name) ? null : new NamedKeyGroup(group.Name.Trim(), colour);
+            var named = string.IsNullOrWhiteSpace(group.Name) ? null : new NamedKeyGroup(group.Name.Trim(), colour) { Locked = group.Locked == true };
             if (named is not null)
                 doc.Groups.Add(named);
             var other = new List<string>();
@@ -399,6 +429,7 @@ public sealed class ProfileDocument
             {
                 Name = named.Name,
                 Colour = named.Colour.ToProfileText(),
+                Locked = named.Locked ? true : null,
                 Keys = named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(),
             });
         }

@@ -82,6 +82,9 @@ public sealed class ProfileKeyGroup
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("colour")] public string? Colour { get; set; }
     [JsonPropertyName("keys")] public List<string>? Keys { get; set; }
+
+    /// <summary>Kept from being changed in the editor until it is unlocked. The lighting ignores it.</summary>
+    [JsonPropertyName("locked")] public bool? Locked { get; set; }
 }
 
 public sealed class ProfileException(string message) : Exception(message);
