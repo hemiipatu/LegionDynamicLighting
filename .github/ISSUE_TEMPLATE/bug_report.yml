@@ -1,0 +1,73 @@
+name: "🐛 Report a Bug"
+description: "Report something in LegionDynamicLighting that crashes, shows an error, or doesn't work as expected."
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please provide the details below so we can reproduce and fix it.
+        Do not include passwords, tokens, private URLs, or other sensitive information.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Which part of LegionDynamicLighting?"
+      options:
+        - Installing or updating
+        - Dynamic Lighting (the driver)
+        - Legion Lighting Profiles (the app)
+        - Profile editor
+        - Saving to the keyboard
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: "LegionDynamicLighting and OS Versions"
+      description: "The LegionDynamicLighting version and your operating system version."
+      placeholder: "e.g., LegionDynamicLighting 0.1.0 on Windows 11 26H2"
+    validations:
+      required: true
+
+  - type: input
+    id: laptop
+    attributes:
+      label: "Laptop Model"
+      description: "Your Legion laptop's model, as on the label underneath or in Lenovo Vantage."
+      placeholder: "e.g., Legion 7 16IAX7 (82TD)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: error
+    attributes:
+      label: Error Message
+      description: Paste the full text of any error message, the installer's output, or the lines from LegionLightingProfiles.log (next to the app) around the problem.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Pre-submission Checklist
+      options:
+        - label: I have searched the existing issues for a similar report.
+          required: true
+        - label: "I am using the latest LegionDynamicLighting release."
+          required: true

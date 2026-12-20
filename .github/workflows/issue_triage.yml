@@ -1,0 +1,118 @@
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+
+    steps:
+      - name: Triage Incoming Bug Report
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const body = issue.body || "";
+
+            const isBug = issue.title.startsWith("[Bug]:") ||
+                          issue.labels.some(l => l.name === "bug");
+
+            if (!isBug) {
+              console.log("Not a bug report. Skipping.");
+              return;
+            }
+
+            const labels = [
+              { name: 'bug', color: 'd73a4a', description: "Something in LegionDynamicLighting isn't working" },
+              { name: 'needs-triage', color: 'fbca04', description: 'Bug report awaiting maintainer review' },
+              { name: 'needs-info', color: 'c5def5', description: 'More details are needed to reproduce the problem' },
+              { name: 'triage', color: 'ededed', description: 'Issue awaiting triage' },
+              { name: 'installation', color: '0e8a16', description: 'Installing or updating' },
+              { name: 'driver', color: '5319e7', description: 'The Dynamic Lighting driver' },
+              { name: 'app', color: '1d76db', description: 'The Legion Lighting Profiles app' },
+              { name: 'editor', color: 'bfd4f2', description: 'The profile editor' },
+              { name: 'keyboard-memory', color: 'f9d0c4', description: "Saving to the keyboard's own profiles" }
+            ];
+
+            for (const label of labels) {
+              try {
+                await github.rest.issues.getLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: label.name
+                });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                try {
+                  await github.rest.issues.createLabel({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    ...label
+                  });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
+                }
+              }
+            }
+
+            // Reads one answer from the issue form ("### Heading" followed by the answer).
+            // Answers are echoed back in a comment, so backticks and @mentions are neutralised.
+            const field = (heading) => {
+              const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const match = body.match(new RegExp(`### ${escaped}\\s*\\n+([^\\n\\r]+)`, 'i'));
+              const value = match ? match[1].trim() : '';
+              if (value === '_No response_') return '';
+              return value.replace(/`/g, "'").replace(/@/g, '@​').slice(0, 200);
+            };
+
+            // These headings must match the labels in .github/ISSUE_TEMPLATE/bug_report.yml.
+            const part = field('Which part of LegionDynamicLighting?') || 'Not specified';
+            const versions = field('LegionDynamicLighting and OS Versions') || 'Not specified';
+            const laptop = field('Laptop Model') || 'Not specified';
+            const error = body.match(/### Error Message\s*\n+```text\s*\n([\s\S]*?)```/i);
+            const hasError = error !== null && error[1].trim().length > 0;
+
+            const areaLabels = {
+              'Installing or updating': 'installation',
+              'Dynamic Lighting (the driver)': 'driver',
+              'Legion Lighting Profiles (the app)': 'app',
+              'Profile editor': 'editor',
+              'Saving to the keyboard': 'keyboard-memory'
+            };
+
+            const newLabels = ['bug', 'needs-triage'];
+            if (areaLabels[part]) newLabels.push(areaLabels[part]);
+            if (versions === 'Not specified' || laptop === 'Not specified') newLabels.push('needs-info');
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: newLabels
+            });
+
+            let commentBody = `### 🤖 Automated Triage Confirmation\n\n` +
+              `Thank you for reporting this bug!\n\n` +
+              `* **Area:** ${part}\n` +
+              `* **Versions:** ${versions}\n` +
+              `* **Laptop:** ${laptop}\n` +
+              `* **Error message:** ${hasError ? 'Included' : 'Not included'}\n` +
+              `* **Status:** Queued for review.\n`;
+
+            if (versions === 'Not specified' || laptop === 'Not specified') {
+              commentBody += `\nℹ️ Please add the LegionDynamicLighting version, your operating system and your laptop model so the problem can be reproduced.\n`;
+            }
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body: commentBody
+            });

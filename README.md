@@ -213,7 +213,7 @@ Spectrum keyboard controller (ITE, VID 048D)
 LegionDynamicLighting/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/                 (Issue forms and chooser settings)
-│   ├── workflows/                      (CI, CodeQL and releases)
+│   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
 │   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
@@ -310,6 +310,8 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI builds the driver on a Windows runner, checks the INF and the install scripts, and runs the core unit tests on Linux, on pushes and pull requests.
 - CodeQL scans the driver, the app and the GitHub Actions workflows on pushes, pull requests, and weekly.
 - Dependabot checks weekly for updates to the GitHub Actions and the app's NuGet packages.
+- New bug reports are labelled by the part they are about, and asked for any missing version or laptop model.
+- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not.
 
 ## 🧪 What Still Needs Testing
 
@@ -392,9 +394,12 @@ tools/package-companion.sh
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
+| `.github/workflows/issue_triage.yml` | Labels new bug reports and asks for missing details | All |
+| `.github/workflows/source_health.yml` | Weekly check that nuget.org still has the build tools the app's installer downloads | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions and NuGet updates | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
-| `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
+| `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for suggestions and build problems | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
