@@ -22,6 +22,9 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
 
     public bool IsOpen => _isOpen;
 
+    /// <summary>The tray's Start with Windows and Pause, for the Settings page; without it those are not shown.</summary>
+    public IEditorTray? Tray { get; init; }
+
     /// <summary>True when WinUI could not start, which is not tried again.</summary>
     public bool HasFailed => _failed;
 
@@ -42,7 +45,7 @@ public sealed class EditorHost(string profilesFolder, IEditorKeyboard keyboard, 
 
     private void Start(EditorTask task, string? profile)
     {
-        var options = new Options(profilesFolder) { Log = log, Keyboard = keyboard, Memory = memory };
+        var options = new Options(profilesFolder) { Log = log, Keyboard = keyboard, Memory = memory, Tray = Tray };
         _thread = new Thread(() =>
         {
             try
