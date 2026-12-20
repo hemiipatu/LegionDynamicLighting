@@ -144,13 +144,8 @@ internal sealed class TrayContext : ApplicationContext
         }
         else if (!_pause.Checked)
         {
-            var running = new List<string>();
-            foreach (var p in Process.GetProcesses())
-            {
-                using (p)
-                    running.Add(p.ProcessName);
-            }
-            next = _selector.Select(_profiles, running);
+            // Only the game in focus: switching to another window shows the idle layout.
+            next = _selector.Select(_profiles, Foreground.ProcessName());
         }
 
         if (_first || !ReferenceEquals(next, _active))

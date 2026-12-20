@@ -186,29 +186,46 @@ public class ProfileSelectorTests
     ];
 
     [Fact]
-    public void UsesTheIdleLayoutWithNoGame() =>
-        Assert.Equal("idle", new ProfileSelector().Select(_profiles, ["explorer", "steam"])?.Name);
+    public void UsesTheIdleLayoutWhenNoGameIsInFocus() =>
+        Assert.Equal("idle", new ProfileSelector().Select(_profiles, "explorer")?.Name);
+
+    [Fact]
+    public void UsesTheIdleLayoutWhenNothingIsInFocus()
+    {
+        Assert.Equal("idle", new ProfileSelector().Select(_profiles, null)?.Name);
+        Assert.Equal("idle", new ProfileSelector().Select(_profiles, "")?.Name);
+    }
 
     [Fact]
     public void NoIdleLayoutMeansNoProfile() =>
-        Assert.Null(new ProfileSelector().Select(_profiles.Skip(1).ToList(), ["explorer"]));
+        Assert.Null(new ProfileSelector().Select(_profiles.Skip(1).ToList(), "explorer"));
 
     [Fact]
     public void MatchesProcessNamesWithoutCaseOrExtension() =>
-        Assert.Equal("warzone", new ProfileSelector().Select(_profiles, ["COD"])?.Name);
+        Assert.Equal("warzone", new ProfileSelector().Select(_profiles, "COD")?.Name);
 
     [Fact]
-    public void HigherPriorityWins() =>
-        Assert.Equal("fortnite", new ProfileSelector().Select(_profiles, ["cod", "fortniteclient-win64-shipping"])?.Name);
-
-    [Fact]
-    public void MostRecentlyStartedGameWinsBetweenEqualPriorities()
+    public void FollowsTheFocusBetweenGamesAndOtherWindows()
     {
         var s = new ProfileSelector();
-        Assert.Equal("apex", s.Select(_profiles, ["r5apex"])?.Name);
-        Assert.Equal("warzone", s.Select(_profiles, ["r5apex", "cod"])?.Name);
-        Assert.Equal("apex", s.Select(_profiles, ["r5apex"])?.Name);
-        Assert.Equal("idle", s.Select(_profiles, [])?.Name);
+        Assert.Equal("apex", s.Select(_profiles, "r5apex")?.Name);
+        Assert.Equal("idle", s.Select(_profiles, "discord")?.Name);
+        Assert.Equal("warzone", s.Select(_profiles, "cod")?.Name);
+        Assert.Equal("apex", s.Select(_profiles, "r5apex")?.Name);
+    }
+
+    [Fact]
+    public void HigherPriorityWinsForTheSameGame()
+    {
+        List<LightingProfile> profiles = [P("idle", 0), P("first", 0, "cod.exe"), P("second", 3, "cod.exe")];
+        Assert.Equal("second", new ProfileSelector().Select(profiles, "cod")?.Name);
+    }
+
+    [Fact]
+    public void FileOrderBreaksATieForTheSameGame()
+    {
+        List<LightingProfile> profiles = [P("idle", 0), P("first", 0, "cod.exe"), P("second", 0, "cod.exe")];
+        Assert.Equal("first", new ProfileSelector().Select(profiles, "cod")?.Name);
     }
 }
 

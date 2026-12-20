@@ -7,8 +7,8 @@ namespace LegionLightingProfiles.Core;
 public sealed record KeyGroup(Rgb Colour, IReadOnlyList<string> Names, IReadOnlyList<KeyTarget> Targets);
 
 /// <summary>
-/// One lighting layout. A profile with games is used while one of those games runs;
-/// a profile with no games is the idle layout used when no game is running.
+/// One lighting layout. A profile with games is used while one of those games is in focus;
+/// a profile with no games is the idle layout used the rest of the time.
 /// </summary>
 public sealed record LightingProfile(
     string Name,
