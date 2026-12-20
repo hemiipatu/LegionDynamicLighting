@@ -588,3 +588,89 @@ public class LayerTests
         Assert.Equal(EffectKinds.All.Length - 1, EffectKinds.ToAdd.Length);
     }
 }
+
+public class LockAndHideTests
+{
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 255, 0), Blue = new(0, 0, 255);
+
+    private static string NameOf(Rgb c) => c == Red ? "Red" : c == Green ? "Green" : c == Blue ? "Blue" : c.ToString();
+
+    private static ProfileDocument Parse(string json) => ProfileDocument.Parse(json, "x.json");
+
+    [Fact]
+    public void LocksAreSavedAndOlderFilesHaveNone()
+    {
+        var doc = Parse("""{ "keys": [ { "name": "Mods", "colour": "#FF0000", "keys": ["Shift"], "locked": true }, { "name": "Move", "colour": "#00FF00", "keys": ["W"] } ], "effects": [ { "type": "wave", "locked": true }, { "type": "rain" } ] }""");
+        Assert.True(doc.Groups[0].Locked);
+        Assert.False(doc.Groups[1].Locked);
+        Assert.True(doc.Effects[0].Locked);
+        Assert.Null(doc.Effects[1].Locked);
+
+        var again = Parse(doc.ToJson());
+        Assert.True(again.Groups[0].Locked);
+        Assert.False(again.Groups[1].Locked);
+        Assert.True(again.Effects[0].Locked);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(doc.ToJson(), "\"locked\": true").Count - 1);
+    }
+
+    [Fact]
+    public void ColouringLeavesLockedKeysAsTheyAre()
+    {
+        var doc = new ProfileDocument();
+        var mods = doc.CreateGroup("Mods", ["Shift", "Ctrl"]);
+        mods.Colour = Red;
+        mods.Locked = true;
+        var layer = doc.ColourKeys(["Shift", "W"], Blue, NameOf);
+        Assert.Equal(["W"], layer!.Keys);
+        Assert.Equal(["LeftShift", "LeftCtrl"], mods.Keys);
+        Assert.Equal(Red, doc.ColourOf("Shift"));
+
+        Assert.Null(doc.ColourKeys(["Shift", "Ctrl"], Green, NameOf));
+        Assert.Equal(Red, mods.Colour);
+        Assert.Null(doc.ColourKeys(["Ctrl"], doc.Base, NameOf));
+        Assert.Contains("LeftCtrl", mods.Keys);
+    }
+
+    [Fact]
+    public void ANewLayerCannotTakeLockedKeys()
+    {
+        var doc = new ProfileDocument();
+        var mods = doc.CreateGroup("Mods", ["Shift"]);
+        mods.Locked = true;
+        var other = doc.CreateGroup("Other", ["Shift", "W"]);
+        Assert.Equal(["W"], other.Keys);
+        Assert.Equal(["LeftShift"], mods.Keys);
+    }
+
+    [Fact]
+    public void HiddenLayersAreLeftOutOfWhatIsShownButNotSaved()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var move = doc.ColourKeys(["W"], Red, NameOf)!;
+        doc.Effects.Add(new ProfileEffect { Type = "wave" });
+        Assert.Same(doc, doc.WithoutHidden());
+
+        move.Hidden = true;
+        doc.Effects[0].Hidden = true;
+        var before = doc.ToJson();
+        var shown = doc.WithoutHidden();
+        Assert.NotSame(doc, shown);
+        Assert.Equal(Green, shown.ColourOf("W"));
+        Assert.Empty(shown.Effects);
+        Assert.Equal(Red, doc.ColourOf("W"));
+        Assert.DoesNotContain("hidden", before, StringComparison.OrdinalIgnoreCase);
+        Assert.True(doc.Clone().Groups[0].Hidden);
+        Assert.True(doc.Clone().Effects[0].Hidden);
+    }
+
+    [Fact]
+    public void MovingStopsAtTheEnds()
+    {
+        var list = new List<string> { "a", "b", "c" };
+        Assert.True(ProfileDocument.Move(list, 0, 1));
+        Assert.Equal(["b", "a", "c"], list);
+        Assert.False(ProfileDocument.Move(list, 2, 1));
+        Assert.False(ProfileDocument.Move(list, 0, -1));
+        Assert.Equal(["b", "a", "c"], list);
+    }
+}

@@ -24,6 +24,7 @@ internal sealed partial class EditorWindow : Window
     private const string Shell = """
         <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TeachingTip x:Name="LockedTip" Grid.Row="1" IsLightDismissEnabled="True" PreferredPlacement="Top"/>
           <TitleBar x:Name="TitleBar" Title="Legion Lighting Profiles">
             <TitleBar.IconSource><ImageIconSource x:Name="TitleIcon"/></TitleBar.IconSource>
           </TitleBar>
@@ -312,6 +313,10 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.Y, VirtualKeyModifiers.Control, Redo, onProfile: true);
         Shortcut(VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, Redo, onProfile: true);
         Shortcut(VirtualKey.G, VirtualKeyModifiers.Control, NewGroup, onProfile: true);
+        Shortcut(VirtualKey.Up, VirtualKeyModifiers.Menu, () => MoveOpenLayer(1), onProfile: true);
+        Shortcut(VirtualKey.Down, VirtualKeyModifiers.Menu, () => MoveOpenLayer(-1), onProfile: true);
+        Shortcut(VirtualKey.L, VirtualKeyModifiers.Control, ToggleOpenLock, onProfile: true);
+        Shortcut(VirtualKey.F2, VirtualKeyModifiers.None, RenameOpenLayer, onProfile: true);
         FreshMenu(NewMenu, menu => Part<Button>("New").Flyout = menu);
         _profiles.KeyDown += (_, e) =>
         {
@@ -503,26 +508,41 @@ internal sealed partial class EditorWindow : Window
 
     private void Undo()
     {
+        var hidden = HiddenNow();
         if (_current?.History?.Undo() is { } step)
-            AfterJump($"Undone: {step}");
+            AfterJump($"Undone: {step}", hidden);
     }
 
     private void Redo()
     {
+        var hidden = HiddenNow();
         if (_current?.History?.Redo() is { } step)
-            AfterJump($"Redone: {step}");
+            AfterJump($"Redone: {step}", hidden);
     }
 
     private void Revert()
     {
+        var hidden = HiddenNow();
         var isNew = _current?.Path is null;
         if (_current?.History?.Revert(isNew ? "Start again" : "Revert to the saved profile") == true)
-            AfterJump($"Back to {(isNew ? "how it started" : "the saved profile")}. Undo brings your changes back.");
+            AfterJump($"Back to {(isNew ? "how it started" : "the saved profile")}. Undo brings your changes back.", hidden);
     }
 
-    private void AfterJump(string message)
+    /// <summary>
+    /// The layers and effects hidden now. Hiding is not a step, so an undo, which brings
+    /// back the profile as it was, would otherwise show them again.
+    /// </summary>
+    private (HashSet<string> Layers, HashSet<int> Effects) HiddenNow() => _current?.Document is not { } doc ? ([], [])
+        : (doc.Groups.Where(g => g.Hidden).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), doc.Effects.Index().Where(e => e.Item.Hidden).Select(e => e.Index).ToHashSet());
+
+    private void AfterJump(string message, (HashSet<string> Layers, HashSet<int> Effects) hidden)
     {
-        _keyboard.Refresh(_current!.Document);
+        var doc = _current!.Document!;
+        foreach (var group in doc.Groups)
+            group.Hidden = hidden.Layers.Contains(group.Name);
+        foreach (var (i, effect) in doc.Effects.Index())
+            effect.Hidden = hidden.Effects.Contains(i);
+        _keyboard.Refresh(doc);
         ShowProfile();
         Announce(message);
     }
@@ -539,6 +559,7 @@ internal sealed partial class EditorWindow : Window
             ColourLamps(doc, selected, doc.Base);
         _keyboard.Refresh(doc);
         Commit(selected.Count == 0 ? "Reset all colours" : $"Reset {CountLamps(selected)}");
+        TellLocked(selected);
     }
 
     /// <summary>Colours keys as layers do (see ProfileDocument.ColourKeys), and zones on their own.</summary>
@@ -573,6 +594,7 @@ internal sealed partial class EditorWindow : Window
     private void AfterColour()
     {
         Commit(ColourStep());
+        TellLocked(_keyboard.Selection.ToList());
         if (_current?.Document is not { } doc || _page == Page.Effect)
             return;
         var keys = Targets(_keyboard.Selection.ToList()).Keys;
@@ -581,6 +603,41 @@ internal sealed partial class EditorWindow : Window
         else
             ShowStatus();
     }
+
+    /// <summary>Says which locked layers kept their keys as they were, if any of these lamps are in one.</summary>
+    private void TellLocked(List<LampView> lamps)
+    {
+        if (_current?.Document is not { } doc)
+            return;
+        var locked = lamps.Select(l => l.Key).OfType<string>().Select(doc.GroupOf).OfType<NamedKeyGroup>().Where(g => g.Locked).Distinct().ToList();
+        if (locked.Count > 0)
+            TellLocked(locked.Count == 1 ? locked[0].Name : Any(locked.Select(g => g.Name).ToList()), locked.Count == 1, keys: true);
+    }
+
+    /// <summary>A tip saying something is locked, by the selection when it is showing, and in the status for screen readers.</summary>
+    private void TellLocked(string name, bool one, bool keys)
+    {
+        var tip = (TeachingTip)_root.FindName("LockedTip");
+        tip.Title = $"{name} {(one ? "is" : "are")} locked";
+        tip.Subtitle = keys
+            ? $"{(one ? "Its" : "Their")} keys stay as they are. Unlock {(one ? "it" : "them")} from the layer's \u22ef menu, or open {(one ? "it" : "one")} and press Ctrl+L."
+            : "Unlock it from its \u22ef menu, or press Ctrl+L, to change it.";
+        tip.Target = _selectionBar.Visibility == Visibility.Visible ? (FrameworkElement)_root.FindName("SelectedCount") : null;
+        tip.IsOpen = true;
+        Announce($"{tip.Title}. {tip.Subtitle}");
+        var timer = _tipTimer ??= DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(5);
+        timer.IsRepeating = false;
+        timer.Tick += Close;
+        timer.Start();
+        void Close(Microsoft.UI.Dispatching.DispatcherQueueTimer t, object o)
+        {
+            t.Tick -= Close;
+            tip.IsOpen = false;
+        }
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _tipTimer; // kept, or it is collected before it fires
 
     private string ColourStep() => $"Colour {CountLamps(_keyboard.Selection.ToList())}";
 
@@ -604,6 +661,7 @@ internal sealed partial class EditorWindow : Window
         ColourLamps(doc, lamps.ToList(), doc.Base);
         _keyboard.Refresh(doc);
         Commit($"Reset {CountLamps(lamps.ToList())}");
+        TellLocked(lamps.ToList());
     }
 
     /// <summary>The colour most of the selected keys and zones show, or null with none selected.</summary>
@@ -698,7 +756,7 @@ internal sealed partial class EditorWindow : Window
     {
         try
         {
-            _preview.Show(document?.ToLightingProfile(_current!.File));
+            _preview.Show(document?.WithoutHidden().ToLightingProfile(_current!.File));
         }
         catch (ProfileException)
         {
