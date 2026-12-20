@@ -82,6 +82,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 - **Comes with examples:** an idle layout, which the app writes to `profiles` the first time it runs (only if there is no such folder, so updating never replaces your own), and styles to start from under **New profile** > **Example**: Breathing, Rain, Rainbow cycle, Rainbow wave, Ripple, Starlight and Sunset.
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
 - **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
+- **Says when the keyboard is missing:** if the driver is not installed or not running, a notification and the tray menu say so, and link to the steps to fix it.
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
 
 ### Install
@@ -331,6 +332,7 @@ Legion Lighting Profiles, on the same laptop:
 - **Not checked yet:**
   - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
   - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
+  - The notification when the keyboard is not found. The check behind it was tried on Windows against a working driver, a missing one and a left-over device.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
 

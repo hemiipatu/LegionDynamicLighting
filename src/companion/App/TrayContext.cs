@@ -33,6 +33,15 @@ internal sealed class TrayContext : ApplicationContext
     private readonly SynchronizationContext _ui;
     private LightingProfile? _preview;
 
+    // Why the keyboard is not found, checked from a short while after starting and then now and again.
+    private static readonly TimeSpan FirstDriverCheck = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DriverCheckInterval = TimeSpan.FromSeconds(30);
+    private readonly DateTime _started = DateTime.UtcNow;
+    private DateTime _nextDriverCheck;
+    private bool _checkingDriver;
+    private DriverNotice? _driverNotice;
+    private string? _shownNotice;
+
     public TrayContext()
     {
         var menu = new ContextMenuStrip();
@@ -66,6 +75,9 @@ internal sealed class TrayContext : ApplicationContext
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => OpenEditor();
+        _icon.BalloonTipClicked += (_, _) => OpenDriverHelp();
+        _device.Click += (_, _) => OpenDriverHelp();
+        _nextDriverCheck = _started + FirstDriverCheck;
 
         // The menu above created the WinForms synchronisation context; device events use it.
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
@@ -149,7 +161,57 @@ internal sealed class TrayContext : ApplicationContext
                 Log.Write(next is null ? "No profile" : $"Profile: {next.Name}");
             _lighting.Show(next);
         }
+        CheckDriver();
         UpdateMenu();
+    }
+
+    /// <summary>
+    /// While Dynamic Lighting lists no keyboard, asks Windows about the driver now and again, and
+    /// says once in a notification what is wrong. Nothing is checked while the keyboard is there.
+    /// </summary>
+    private void CheckDriver()
+    {
+        if (_lighting.DeviceCount > 0 || !_hasIdentity || !LightingController.BackgroundControlSupported)
+        {
+            if (_driverNotice is not null)
+                Log.Write("Keyboard found");
+            _driverNotice = null;
+            _shownNotice = null;
+            _nextDriverCheck = DateTime.UtcNow + FirstDriverCheck;
+            return;
+        }
+        if (_checkingDriver || DateTime.UtcNow < _nextDriverCheck)
+            return;
+        _checkingDriver = true;
+        _nextDriverCheck = DateTime.UtcNow + DriverCheckInterval;
+        _ = Task.Run(DriverCheck.CheckAsync).ContinueWith(t => _ui.Post(_ =>
+        {
+            _checkingDriver = false;
+            if (t.Result is not { } status || _lighting.DeviceCount > 0)
+                return;
+            _driverNotice = DriverNotice.For(status);
+            if (_driverNotice.Message != _shownNotice)
+            {
+                _shownNotice = _driverNotice.Message;
+                Log.Write($"Keyboard not found: driver {status.State}" + (status.ProblemCode == 0 ? "" : $", code {status.ProblemCode}"));
+                _icon.ShowBalloonTip(10000, "Keyboard not found", _driverNotice.Message, ToolTipIcon.Warning);
+            }
+            UpdateMenu();
+        }, null), TaskScheduler.Default);
+    }
+
+    private void OpenDriverHelp()
+    {
+        if (_driverNotice is not { } notice)
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(notice.HelpTarget) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Could not open {notice.HelpTarget}: {e.Message}");
+        }
     }
 
     private static string FolderSignature()
@@ -192,15 +254,18 @@ internal sealed class TrayContext : ApplicationContext
 
         _device.Text = !_hasIdentity ? "Not installed: run Install-LegionLightingProfiles.ps1"
             : !LightingController.BackgroundControlSupported ? "Needs Windows 11 build 23466 or later"
-            : _lighting.DeviceCount == 0 ? "Keyboard not found (is the driver installed?)"
+            : _lighting.DeviceCount == 0 ? _driverNotice?.Menu ?? "Looking for the keyboard..."
             : _lighting.WaitingForControl ? "Waiting for Windows to hand over the keyboard (see the log)"
             : "Keyboard connected";
+
+        // Clickable only when it leads to help.
+        _device.Enabled = _driverNotice is not null && _lighting.DeviceCount == 0 && _hasIdentity && LightingController.BackgroundControlSupported;
 
         var problemCount = _loadProblems.Count + _lighting.Unmatched.Count();
         _problems.Enabled = problemCount > 0;
         _problems.Text = problemCount > 0 ? $"Show problems ({problemCount})..." : "Show problems...";
 
-        var tip = $"Legion Lighting Profiles - {_status.Text}";
+        var tip = _device.Enabled ? "Legion Lighting Profiles - Keyboard not found" : $"Legion Lighting Profiles - {_status.Text}";
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 

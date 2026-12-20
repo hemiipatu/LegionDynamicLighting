@@ -555,3 +555,48 @@ public class ExampleProfilesTests
         Assert.Empty(Directory.GetFiles(dir.Path));
     }
 }
+
+public class DriverNoticeTests
+{
+    [Fact]
+    public void ANotInstalledDriverPointsToTheInstallSteps()
+    {
+        var notice = DriverNotice.For(new DriverStatus(DriverState.NotInstalled));
+        Assert.Contains("not installed", notice.Message);
+        Assert.Equal(NoticeHelp.Install, notice.Help);
+        Assert.EndsWith("INSTALLATION_GUIDE.md#-installation", notice.HelpTarget);
+    }
+
+    [Theory]
+    [InlineData(10, "code 10", NoticeHelp.NotRunning)]
+    [InlineData(22, "turned off", NoticeHelp.NotRunning)]
+    [InlineData(28, "code 28", NoticeHelp.Install)]
+    [InlineData(52, "code 52", NoticeHelp.NotRunning)]
+    public void AProblemCodeIsExplained(int code, string expected, NoticeHelp help)
+    {
+        var notice = DriverNotice.For(new DriverStatus(DriverState.Problem, code));
+        Assert.Contains(expected, notice.Menu);
+        Assert.Equal(help, notice.Help);
+    }
+
+    [Fact]
+    public void ARunningDriverWithNoKeyboardPointsToDynamicLighting()
+    {
+        var notice = DriverNotice.For(new DriverStatus(DriverState.Running));
+        Assert.Equal("ms-settings:personalization-lighting", notice.HelpTarget);
+    }
+
+    [Fact]
+    public void EveryStateHasItsOwnMessage()
+    {
+        var notices = new[]
+        {
+            DriverNotice.For(new DriverStatus(DriverState.NotInstalled)),
+            DriverNotice.For(new DriverStatus(DriverState.Missing)),
+            DriverNotice.For(new DriverStatus(DriverState.Problem, 10)),
+            DriverNotice.For(new DriverStatus(DriverState.Running)),
+        };
+        Assert.Equal(notices.Length, notices.Select(n => n.Message).Distinct().Count());
+        Assert.All(notices, n => Assert.True(n.Menu.Length < 64, n.Menu)); // fits the tray menu
+    }
+}
