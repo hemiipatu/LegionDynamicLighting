@@ -54,6 +54,7 @@ internal sealed partial class EditorWindow
         CloseSettings();
         _memoryPage ??= MakeMemoryPage();
         _memoryPage.Visibility = Visibility.Visible;
+        Motion.Rise(_memoryPage);
         _detailSplit.Visibility = Visibility.Collapsed;
         _ = ShowMemory();
         _memoryPage.UpdateLayout();
@@ -89,7 +90,7 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>Draws the six slots: what this app last put in each, and which is in use.</summary>
-    private async Task ShowMemory()
+    private async Task ShowMemory(int? written = null)
     {
         if (_memoryPage is not { } page)
             return;
@@ -104,6 +105,8 @@ internal sealed partial class EditorWindow
             Grid.SetRow(card, (slot - 1) / 3);
             slots.Children.Add(card);
             cards[slot] = card;
+            if (slot == written && card.FindName("Picture") is FrameworkElement picture)
+                picture.Loaded += (_, _) => Motion.Sweep(picture); // the new colours sweep across, as they were written
         }
         var unreachable = (InfoBar)page.FindName("Unreachable");
         unreachable.IsOpen = false;

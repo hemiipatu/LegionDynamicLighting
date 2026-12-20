@@ -683,6 +683,8 @@ internal sealed partial class EditorWindow : Window
         if (_current?.Document is not { } doc)
             return;
         var locked = lamps.Select(l => l.Key).OfType<string>().Select(doc.GroupOf).OfType<NamedKeyGroup>().Where(g => g.Locked).Distinct().ToList();
+        foreach (var lamp in lamps.Where(l => l.Key is { } k && doc.GroupOf(k) is { Locked: true }))
+            Motion.Shake(lamp);
         if (locked.Count > 0)
             TellLocked(locked.Count == 1 ? locked[0].Name : Any(locked.Select(g => g.Name).ToList()), locked.Count == 1, keys: true);
     }
@@ -869,6 +871,9 @@ internal sealed partial class EditorWindow : Window
         if (_preview.State is KeyboardState.NotFound or KeyboardState.NotGiven or KeyboardState.WindowsTooOld)
             about += " You can still edit and save profiles.";
         var brush = (Brush)Application.Current.Resources[dot];
+        if (_shownState is { } before && before != _preview.State)
+            Motion.Pulse((UIElement)_root.FindName("LiveDot"));
+        _shownState = _preview.State;
         var button = (Button)_root.FindName("Live");
         ((Ellipse)_root.FindName("LiveDot")).Fill = brush;
         ((Ellipse)_root.FindName("LiveDot2")).Fill = brush;
@@ -894,6 +899,7 @@ internal sealed partial class EditorWindow : Window
     }
 
     private string? _fixTarget;
+    private KeyboardState? _shownState;
 
     /// <summary>Change: brings the games in the side panel into view, with the focus on Add game.</summary>
     private void GoToGames()
