@@ -16,6 +16,12 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _pause = new("Pause") { CheckOnClick = true };
     private readonly ToolStripMenuItem _problems = new("Show problems...");
     private readonly ToolStripMenuItem _startup = new("Start with Windows");
+    private readonly ToolStripMenuItem _update = new() { Visible = false };
+    private static readonly Version AppVersion = typeof(TrayContext).Assembly.GetName().Version ?? new Version(0, 0);
+    private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(2), UpdateCheckRetry = TimeSpan.FromHours(1), UpdateCheckLook = TimeSpan.FromMinutes(10);
+    private DateTime _nextUpdateCheck;
+    private bool _checkingUpdate;
+    private string? _balloonUrl; // where clicking the last notification goes; null for the driver's help
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
@@ -59,6 +65,7 @@ internal sealed class TrayContext : ApplicationContext
             new ToolStripMenuItem("Save to keyboard...", null, (_, _) => OpenEditor(EditorTask.SaveToKeyboard)),
             new ToolStripMenuItem("Restore keyboard profile...", null, (_, _) => OpenEditor(EditorTask.RestoreKeyboard)),
             _problems,
+            _update,
             _startup,
             new ToolStripSeparator(),
             new ToolStripMenuItem("Exit", null, (_, _) => Exit()),
@@ -67,6 +74,7 @@ internal sealed class TrayContext : ApplicationContext
         _problems.Click += (_, _) => ShowProblems();
         _startup.Click += async (_, _) => await ToggleStartupAsync();
         menu.Opening += async (_, _) => await RefreshStartupAsync();
+        menu.Opening += (_, _) => ShowUpdate(UpdateState.Load(Program.AppFolder)); // the editor may have checked
 
         using var iconStream = typeof(TrayContext).Assembly.GetManifestResourceStream("app.ico");
         _icon = new NotifyIcon
@@ -76,7 +84,16 @@ internal sealed class TrayContext : ApplicationContext
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => OpenEditor();
-        _icon.BalloonTipClicked += (_, _) => OpenDriverHelp();
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            if (_balloonUrl is { } url)
+                OpenUrl(url);
+            else
+                OpenDriverHelp();
+        };
+        _update.Click += (_, _) => OpenUrl(UpdateState.Load(Program.AppFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
+        _nextUpdateCheck = _started + FirstUpdateCheck;
+        ShowUpdate(UpdateState.Load(Program.AppFolder));
         _device.Click += (_, _) => OpenDriverHelp();
         _nextDriverCheck = _started + FirstDriverCheck;
 
@@ -125,6 +142,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void Tick()
     {
+        CheckForUpdate();
         // The folder watcher can miss changes (for example files written from WSL),
         // so also compare the profile files' names, sizes and times every tick.
         var signature = FolderSignature();
@@ -192,10 +210,78 @@ internal sealed class TrayContext : ApplicationContext
             {
                 _shownNotice = _driverNotice.Message;
                 Log.Write($"Keyboard not found: driver {status.State}" + (status.ProblemCode == 0 ? "" : $", code {status.ProblemCode}"));
+                _balloonUrl = null;
                 _icon.ShowBalloonTip(10000, "Keyboard not found", _driverNotice.Message, ToolTipIcon.Warning);
             }
             UpdateMenu();
         }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Once a day, if turned on in the editor's settings, asks GitHub whether there is a newer
+    /// version, and says so once per version. It never downloads or installs anything.
+    /// </summary>
+    private void CheckForUpdate()
+    {
+        if (_checkingUpdate || DateTime.UtcNow < _nextUpdateCheck)
+            return;
+        _nextUpdateCheck = DateTime.UtcNow + UpdateCheckLook;
+        var settings = EditorSettings.Load(Program.AppFolder);
+        var state = UpdateState.Load(Program.AppFolder);
+        if (!settings.CheckForUpdates || !UpdateCheck.IsDue(state.LastChecked, DateTimeOffset.Now))
+            return;
+        _checkingUpdate = true;
+        var prereleases = settings.Prereleases(AppVersion);
+        Task.Run(() => UpdateCheck.CheckAsync(AppVersion, prereleases)).ContinueWith(t => _ui.Post(_ =>
+        {
+            _checkingUpdate = false;
+            if (t.Exception is { } e)
+            {
+                Log.Write($"Could not check for updates: {e.InnerException?.Message ?? e.Message}");
+                _nextUpdateCheck = DateTime.UtcNow + UpdateCheckRetry;
+                return;
+            }
+            var latest = UpdateState.Load(Program.AppFolder); // the editor may have checked meanwhile
+            latest.Found(t.Result, DateTimeOffset.Now);
+            var tell = t.Result is { } release && latest.Notified != release.Tag;
+            if (tell)
+                latest.Notified = t.Result!.Tag;
+            try
+            {
+                latest.Save(Program.AppFolder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Write($"Could not note the update check: {ex.Message}");
+            }
+            Log.Write(t.Result is { } found ? $"Update available: {found.Tag}" : "Checked for updates: up to date");
+            ShowUpdate(latest);
+            if (tell)
+            {
+                _balloonUrl = t.Result!.Url;
+                _icon.ShowBalloonTip(10000, "Update available", $"Legion Lighting Profiles {UpdateCheck.Show(t.Result.Version)} is out; you have {UpdateCheck.Show(AppVersion)}. Click to see what's new and get it.", ToolTipIcon.Info);
+            }
+        }, null), TaskScheduler.Default);
+    }
+
+    private void ShowUpdate(UpdateState state)
+    {
+        var newer = state.NewerThan(AppVersion);
+        _update.Visible = newer is not null;
+        if (newer is not null)
+            _update.Text = $"Update available: {UpdateCheck.Show(newer.Version)}...";
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Could not open {url}: {e.Message}");
+        }
     }
 
     private void OpenDriverHelp()
