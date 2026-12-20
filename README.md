@@ -1,6 +1,6 @@
 # LegionDynamicLighting
 
-> A user-mode driver that makes the Lenovo Legion Spectrum per-key RGB keyboard a Windows Dynamic Lighting (HID LampArray) device.
+> Windows Dynamic Lighting for Lenovo Legion Spectrum per-key RGB keyboards: a user-mode driver, and an app for per-game lighting profiles.
 
 ![GitHub issues](https://img.shields.io/github/issues/hemiipatu/LegionDynamicLighting?style=for-the-badge)
 ![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/LegionDynamicLighting?style=for-the-badge)
