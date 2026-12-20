@@ -137,6 +137,25 @@ jobs:
         shell: bash
         run: tools/package-companion.sh
 
+      - name: Check the PowerShell scripts
+        shell: pwsh
+        run: |
+          # The install scripts only run on a user's PC, so check here that PowerShell reads them as
+          # meant. A stray quote, such as an apostrophe in single-quoted text, still parses, but
+          # splits a message into several arguments and runs the rest of the text as commands.
+          $failed = $false
+          foreach ($file in Get-ChildItem scripts/*.ps1) {
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            foreach ($e in $errors) { Write-Host "::error file=scripts/$($file.Name),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $failed = $true }
+            $messages = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -match '^Write-(Step|Pass|Fail|Note|Warn)$' }, $true)
+            foreach ($m in $messages | Where-Object { $_.CommandElements.Count -ne 2 }) {
+              Write-Host "::error file=scripts/$($file.Name),line=$($m.Extent.StartLineNumber)::This message is read as $($m.CommandElements.Count - 1) arguments; check its quotes"; $failed = $true
+            }
+            Write-Host "$($file.Name): $($errors.Count) syntax errors, $(@($messages).Count) messages checked"
+          }
+          if ($failed) { exit 1 }
+
       - name: Check the package manifest
         shell: pwsh
         run: |
@@ -153,6 +172,34 @@ jobs:
           Copy-Item dist/LegionLightingProfiles/LegionLightingProfiles.exe $layout
           & $makeappx.FullName pack /o /d $layout /p "$env:RUNNER_TEMP\LegionLightingProfiles.msix"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Check the installed app's resources
+        shell: pwsh
+        run: |
+          # Builds resources.pri as Install-LegionLightingProfiles.ps1 does, then checks it holds both
+          # the logos and WinUI's resources. With package identity the editor reads WinUI's text and
+          # styles from this file, and without them it cannot start.
+          $makepri = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter makepri.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -match '\\x64$' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makepri) { throw "makepri.exe not found under Windows Kits\10" }
+          $temp = Join-Path $env:RUNNER_TEMP 'pri'
+          $layout = Join-Path $temp 'layout'
+          New-Item -ItemType Directory -Path $temp | Out-Null
+          Copy-Item -Recurse dist/LegionLightingProfiles/Package $layout
+          Copy-Item dist/LegionLightingProfiles/winui.pri (Join-Path $layout 'winui.pri')
+          $config = Join-Path $temp 'priconfig.xml'
+          & $makepri.FullName createconfig /cf $config /dq en-GB /pv 10.0.0 /o | Out-Null
+          [xml]$xml = Get-Content -LiteralPath $config -Raw
+          foreach ($node in @($xml.SelectNodes('//packaging'))) { [void]$node.ParentNode.RemoveChild($node) }
+          $xml.Save($config)
+          & $makepri.FullName new /pr $layout /cf $config /mn (Join-Path $layout 'AppxManifest.xml') /of (Join-Path $temp 'resources.pri') /o | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $makepri.FullName dump /if (Join-Path $temp 'resources.pri') /of (Join-Path $temp 'dump.xml') /dt detailed /o | Out-Null
+          $dump = Get-Content -LiteralPath (Join-Path $temp 'dump.xml') -Raw
+          foreach ($expected in '<ResourceMap name="LegionLightingProfiles"', 'name="Microsoft.UI.Xaml"', 'name="Square44x44Logo.png"') {
+            if (-not $dump.Contains($expected)) { throw "resources.pri has no $expected" }
+          }
+          Write-Host "resources.pri holds the logos and WinUI's resources"
 
       - name: Upload app package
         uses: actions/upload-artifact@v7
