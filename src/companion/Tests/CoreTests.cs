@@ -617,3 +617,15 @@ public class DriverNoticeTests
         Assert.All(notices, n => Assert.True(n.Menu.Length < 64, n.Menu)); // fits the tray menu
     }
 }
+
+public class DriverNoticeExplanationTests
+{
+    [Theory]
+    [InlineData(DriverState.NotInstalled, 0, "The LegionDynamicLighting driver is not installed, so there is no keyboard to light. Install the driver first.")]
+    [InlineData(DriverState.Problem, 52, "Windows does not trust the LegionDynamicLighting driver's signature (code 52). Run its uninstaller and then its installer again.")]
+    [InlineData(DriverState.Problem, 10, "The LegionDynamicLighting driver is installed but not running (code 10).")]
+    [InlineData(DriverState.Problem, 22, "Legion Spectrum Keyboard (LampArray) is turned off in Device Manager. Turn it on again under Human Interface Devices.")]
+    [InlineData(DriverState.Running, 0, "The LegionDynamicLighting driver is running, but Dynamic Lighting does not list the keyboard. Check that Dynamic Lighting is on.")]
+    public void ThePanelTextLeavesOutClickHere(DriverState state, int code, string expected) =>
+        Assert.Equal(expected, DriverNotice.For(new DriverStatus(state, code)).Explanation);
+}

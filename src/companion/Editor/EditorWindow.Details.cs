@@ -230,8 +230,8 @@ internal sealed partial class EditorWindow
         TextField("Name", "ProfileNameBox", "Rename the profile", d => d.Name, (d, v) => d.Name = v);
 
         Heading("Games");
-        var when = Text("");
-        _sync.Add(() => when.Text = Doc.IsIdleLayout ? "Idle layout: shows when no game with a profile is in focus. Add a game to show it for that game instead." : $"Shows while {Any(Doc.Games)} is in focus.");
+        if (doc.IsIdleLayout)
+            Text("With no games, this is the idle layout. Add a game to show it for that game instead.");
         if (OtherIdle() is { } other)
             Text($"{other} is also an idle layout. Only the first one by file name is used.");
         for (var i = 0; i < doc.Games.Count; i++)

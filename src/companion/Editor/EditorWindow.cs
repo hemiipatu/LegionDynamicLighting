@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
 using Windows.Graphics;
 using Windows.System;
 
@@ -67,18 +68,54 @@ internal sealed partial class EditorWindow : Window
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                   <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
-                    <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Center" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
+                    <StackPanel Spacing="2" VerticalAlignment="Top">
+                      <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1"/>
+                      <StackPanel x:Name="WhenLine" Orientation="Horizontal" Spacing="2">
+                        <TextBlock x:Name="When" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                        <HyperlinkButton x:Name="ChangeGames" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.AutomationId="ChangeGames"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon x:Name="LiveIcon" FontSize="16"/>
+                        <FontIcon Glyph="&#xE765;" FontSize="16"/>
+                        <Ellipse x:Name="LiveDot" Width="8" Height="8" VerticalAlignment="Center"/>
                         <TextBlock x:Name="LiveText"/>
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                       </StackPanel>
                       <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                          <StackPanel Width="300" Spacing="12">
-                            <TextBlock x:Name="LiveAbout" TextWrapping="Wrap"/>
-                            <ToggleSwitch x:Name="LiveOn" Header="Light the real keyboard" IsOn="True" AutomationProperties.AutomationId="LightKeyboard"/>
-                            <HyperlinkButton x:Name="LiveSettings" Content="Open Dynamic Lighting settings" NavigateUri="ms-settings:personalization-lighting" Padding="0,4" Visibility="Collapsed"/>
+                          <StackPanel Width="320" Spacing="12">
+                            <Grid ColumnSpacing="12">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                              <StackPanel>
+                                <TextBlock Text="Show edits on the keyboard" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock Text="Turn off to edit without changing the lighting" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                              </StackPanel>
+                              <ToggleSwitch x:Name="LiveOn" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="Show edits on the keyboard" AutomationProperties.AutomationId="LightKeyboard"/>
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
+                            <Grid ColumnSpacing="10">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                              <Ellipse x:Name="LiveDot2" Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                              <StackPanel Grid.Column="1">
+                                <TextBlock x:Name="LiveTitle" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock x:Name="LiveAbout" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              </StackPanel>
+                            </Grid>
+                            <Grid x:Name="LiveFacts" ColumnSpacing="16" RowSpacing="4">
+                              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                              <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                              <TextBlock Text="Keyboard" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              <TextBlock x:Name="LiveKeyboard" Grid.Column="1" TextWrapping="Wrap"/>
+                              <TextBlock Grid.Row="1" Text="Lighting control" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              <TextBlock x:Name="LiveControl" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"/>
+                            </Grid>
+                            <Button x:Name="LiveFix" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" AutomationProperties.AutomationId="HowToFix">
+                              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE897;" FontSize="14"/><TextBlock Text="How to fix this"/></StackPanel>
+                            </Button>
+                            <Button x:Name="LiveSettings" AutomationProperties.AutomationId="DynamicLightingSettings">
+                              <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8A7;" FontSize="14"/><TextBlock Text="Dynamic Lighting settings"/></StackPanel>
+                            </Button>
                           </StackPanel>
                         </Flyout>
                       </Button.Flyout>
@@ -335,6 +372,13 @@ internal sealed partial class EditorWindow : Window
         Closed += (_, _) => _preview.Dispose();
         var live = Part<ToggleSwitch>("LiveOn");
         live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
+        Part<Button>("LiveFix").Click += (_, _) =>
+        {
+            if (_fixTarget is { } target)
+                _ = Launcher.LaunchUriAsync(new Uri(target));
+        };
+        Part<Button>("LiveSettings").Click += (_, _) => _ = Launcher.LaunchUriAsync(new Uri("ms-settings:personalization-lighting"));
+        Part<HyperlinkButton>("ChangeGames").Click += (_, _) => GoToGames();
         ShowKeyboardState();
         _keyboard.PaintColour = Colours[0];
         _windowsTheme.Changed += (_, _) => DispatcherQueue.TryEnqueue(UseContrast);
@@ -452,6 +496,7 @@ internal sealed partial class EditorWindow : Window
     {
         var history = _current?.History;
         _profileName.Text = _current?.Name ?? "No profiles";
+        ShowWhen();
         Title = _current is null ? "Legion Lighting Profiles" : $"{_current.Name}{(_current.IsChanged ? " (not saved)" : "")} - Legion Lighting Profiles";
         ((Button)_root.FindName("Live")).Visibility = history is null ? Visibility.Collapsed : Visibility.Visible; // nothing to show on it
         void Enable(Button button, string action, string keys, string? step)
@@ -767,25 +812,91 @@ internal sealed partial class EditorWindow : Window
     /// <summary>Says whether the real keyboard is showing the profile and, when it is not, what to do.</summary>
     private void ShowKeyboardState()
     {
-        const string Keyboard = "\uE765", Screen = "\uE7F4", Warning = "\uE7BA";
-        var (icon, text, about) = _preview.State switch
+        ShowKeyboardState(null);
+        if (_preview.State == KeyboardState.NotFound)
+            _ = CheckDriver();
+    }
+
+    /// <summary>Asks Windows why the keyboard is missing, and says so in the status panel.</summary>
+    private async Task CheckDriver()
+    {
+        var status = await DriverCheck.CheckAsync();
+        if (status is { } found && _preview.State == KeyboardState.NotFound)
+            ShowKeyboardState(DriverNotice.For(found));
+    }
+
+    private void ShowKeyboardState(DriverNotice? notice)
+    {
+        const string Good = "SystemFillColorSuccessBrush", Quiet = "SystemFillColorNeutralBrush", Caution = "SystemFillColorCautionBrush", Bad = "SystemFillColorCriticalBrush";
+        var (dot, text, about) = _preview.State switch
         {
-            KeyboardState.Live => (Keyboard, "Keyboard live", "Your keyboard shows this profile as you edit it."),
-            KeyboardState.Off => (Screen, "Shown on screen only", "Your keyboard is not changed while you edit."),
-            KeyboardState.Paused => (Keyboard, "Keyboard paused", "Another window is in front, so Windows has taken back the keyboard. It lights again when you return."),
-            KeyboardState.NotFound => (Warning, "Keyboard not found", "Check that the LegionDynamicLighting driver is installed. You can still edit and save profiles."),
-            KeyboardState.NotGiven => (Warning, "Keyboard not available", "Windows has not let this app light the keyboard. In its settings, turn on Dynamic Lighting and let apps in the foreground control it. You can still edit and save profiles."),
-            KeyboardState.WindowsTooOld => (Warning, "Keyboard not available", "Lighting the keyboard needs Windows 11 build 23466 or later. You can still edit and save profiles."),
-            _ => (Keyboard, "Connecting", "Looking for the keyboard."),
+            KeyboardState.Live => (Good, "Live on keyboard", "Your edits show on the keyboard as you make them."),
+            KeyboardState.Off => (Quiet, "Preview off", "The keyboard shows the profile in use, not your edits."),
+            KeyboardState.Paused => (Caution, "Paused by Windows", "Another window is in front, so Windows has taken back the keyboard. It lights again when you return."),
+            KeyboardState.NotFound => (Bad, "Keyboard not found", notice?.Explanation ?? "Check that the LegionDynamicLighting driver is installed."),
+            KeyboardState.NotGiven => (Caution, "Not given the keyboard", "Windows has not let this app light the keyboard. In Dynamic Lighting settings, turn on Dynamic Lighting and let apps in the foreground control it."),
+            KeyboardState.WindowsTooOld => (Bad, "Keyboard not available", "Lighting the keyboard needs Windows 11 build 23466 or later."),
+            _ => (Quiet, "Connecting", "Looking for the keyboard."),
         };
+        if (_preview.State is KeyboardState.NotFound or KeyboardState.NotGiven or KeyboardState.WindowsTooOld)
+            about += " You can still edit and save profiles.";
+        var brush = (Brush)Application.Current.Resources[dot];
         var button = (Button)_root.FindName("Live");
-        ((FontIcon)_root.FindName("LiveIcon")).Glyph = icon;
+        ((Ellipse)_root.FindName("LiveDot")).Fill = brush;
+        ((Ellipse)_root.FindName("LiveDot2")).Fill = brush;
         ((TextBlock)_root.FindName("LiveText")).Text = text;
+        ((TextBlock)_root.FindName("LiveTitle")).Text = text;
         ((TextBlock)_root.FindName("LiveAbout")).Text = about;
-        ((FrameworkElement)_root.FindName("LiveSettings")).Visibility = _preview.State == KeyboardState.NotGiven ? Visibility.Visible : Visibility.Collapsed;
+        var found = _preview.State is KeyboardState.Live or KeyboardState.Paused or KeyboardState.NotGiven or KeyboardState.Off && _preview.LampCount > 0;
+        ((FrameworkElement)_root.FindName("LiveFacts")).Visibility = found ? Visibility.Visible : Visibility.Collapsed;
+        ((TextBlock)_root.FindName("LiveKeyboard")).Text = _preview.LampCount > 0 ? $"LegionDynamicLighting, {_preview.LampCount} lamps" : "LegionDynamicLighting";
+        ((TextBlock)_root.FindName("LiveControl")).Text = _preview.State switch
+        {
+            KeyboardState.Live => "This app",
+            KeyboardState.Off => "Windows, while the preview is off",
+            _ => "Windows, or the app in front",
+        };
+        var fix = (Button)_root.FindName("LiveFix");
+        _fixTarget = _preview.State == KeyboardState.NotFound ? (notice?.HelpTarget ?? DriverNotice.GuideUrl + "#-installation") : null;
+        fix.Visibility = _fixTarget is null ? Visibility.Collapsed : Visibility.Visible;
+        ((FrameworkElement)_root.FindName("LiveSettings")).Visibility = _preview.State is KeyboardState.WindowsTooOld || _fixTarget?.StartsWith("ms-settings:", StringComparison.Ordinal) == true ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(button, $"{text}. Keyboard options");
         ToolTipService.SetToolTip(button, about);
         FrameworkElementAutomationPeer.FromElement(button)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    private string? _fixTarget;
+
+    /// <summary>Change: brings the games in the side panel into view, with the focus on Add game.</summary>
+    private void GoToGames()
+    {
+        Finish();
+        if (_showDetails.Visibility == Visibility.Visible)
+            _detailSplit.IsPaneOpen = true;
+        _details.UpdateLayout();
+        if (Focusable().FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == "AddGame") is { } add)
+        {
+            add.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true, VerticalAlignmentRatio = 0.3 });
+            add.Focus(FocusState.Keyboard);
+        }
+    }
+
+    /// <summary>The line under the profile's name: when it shows, and a way to change that.</summary>
+    private void ShowWhen()
+    {
+        var line = (FrameworkElement)_root.FindName("WhenLine");
+        if (_current?.Document is not { } doc)
+        {
+            line.Visibility = Visibility.Collapsed;
+            return;
+        }
+        line.Visibility = Visibility.Visible;
+        var when = (TextBlock)_root.FindName("When");
+        when.Text = doc.IsIdleLayout ? "Shows when no game with a profile is in focus" : $"Shows while {Any(doc.Games)} is in focus";
+        ToolTipService.SetToolTip(when, when.Text);
+        var change = (HyperlinkButton)_root.FindName("ChangeGames");
+        change.Content = doc.IsIdleLayout ? "Add a game" : "Change";
+        AutomationProperties.SetName(change, doc.IsIdleLayout ? "Add a game to this profile" : "Change the games");
     }
 
     // ---- Saving ----
