@@ -33,14 +33,14 @@ internal sealed partial class EditorWindow : Window
             <SplitView.Pane>
               <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <TextBlock x:Name="ListHeading" Text="Profiles" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="20,12,12,8" AutomationProperties.HeadingLevel="Level1"/>
-                <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
-                <Button x:Name="New" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,0" Padding="20,10" ToolTipService.ToolTip="New profile (Ctrl+N)" AutomationProperties.AutomationId="NewProfile" AutomationProperties.Name="New profile">
-                  <StackPanel Orientation="Horizontal" Spacing="20">
+                <Grid Margin="4,6,4,4">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="ListHeading" Text="Profiles" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
+                  <Button x:Name="New" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" Padding="10" Margin="0,0,8,0" ToolTipService.ToolTip="New profile (Ctrl+N)" AutomationProperties.AutomationId="NewProfile" AutomationProperties.Name="New profile">
                     <FontIcon Glyph="&#xE710;" FontSize="16"/>
-                    <TextBlock x:Name="NewText" Text="New profile"/>
-                  </StackPanel>
-                </Button>
+                  </Button>
+                </Grid>
+                <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
                 <Button x:Name="Settings" Grid.Row="3" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="Settings (Ctrl+,)" AutomationProperties.AutomationId="Settings" AutomationProperties.Name="Settings">
                   <StackPanel Orientation="Horizontal" Spacing="20">
                     <FontIcon Glyph="&#xE713;" FontSize="16"/>
@@ -181,7 +181,7 @@ internal sealed partial class EditorWindow : Window
                     <TextBlock x:Name="Status" AutomationProperties.AutomationId="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
                       <Button x:Name="Reset" Content="Reset all colours"/>
-                      <Button x:Name="Revert" AllowFocusWhenDisabled="True" Content="Revert" ToolTipService.ToolTip="Go back to the saved profile"/>
+                      <Button x:Name="Revert" AllowFocusWhenDisabled="True" Content="Discard" AutomationProperties.AutomationId="Discard" ToolTipService.ToolTip="Discard your changes and go back to the saved profile. Undo brings them back."/>
                       <Button x:Name="Save" AllowFocusWhenDisabled="True" Content="Save" MinWidth="96" Style="{ThemeResource AccentButtonStyle}" ToolTipService.ToolTip="Save this profile (Ctrl+S)"/>
                     </StackPanel>
                   </Grid>
@@ -328,6 +328,26 @@ internal sealed partial class EditorWindow : Window
             _keyboard.FocusLamp(); // the button is about to go
             _keyboard.Select([]);
         };
+        // Esc clears the selection from anywhere in the window, but only when there is one,
+        // so it still closes menus and leaves text boxes alone otherwise.
+        var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        escape.Invoked += (_, e) =>
+        {
+            if (_asking || InSettings || !_keyboard.Selection.Any() || FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox)
+                return;
+            e.Handled = true;
+            Finish();
+            for (var at = FocusManager.GetFocusedElement(_root.XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at == _selectionBar)
+                {
+                    _keyboard.FocusLamp(); // the bar is about to go
+                    break;
+                }
+            }
+            _keyboard.Select([]);
+        };
+        _root.KeyboardAccelerators.Add(escape);
         _colours.Chosen += ChooseColour;
         Part<Button>("Off").Click += (_, _) => ChooseColour(Rgb.Black);
         FreshFlyout(() => AddMenu(withColour: false), flyout => Part<Button>("AddEffectHere").Flyout = flyout);
@@ -419,9 +439,9 @@ internal sealed partial class EditorWindow : Window
         {
             _listOpen = listOpen;
             _listSplit.IsPaneOpen = listOpen;
-            _listHeading.Opacity = listOpen ? 1 : 0;
-            foreach (var name in new[] { "NewText", "SettingsText" })
-                ((TextBlock)_root.FindName(name)).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
+            _listHeading.Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
+            ((Button)_root.FindName("New")).Margin = new Thickness(0, 0, listOpen ? 8 : 6, 0);
+            ((TextBlock)_root.FindName("SettingsText")).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in _profiles.Items.OfType<ListViewItem>())
                 ShowItem((Entry)item.Tag);
         }
@@ -569,8 +589,8 @@ internal sealed partial class EditorWindow : Window
     {
         var hidden = HiddenNow();
         var isNew = _current?.Path is null;
-        if (_current?.History?.Revert(isNew ? "Start again" : "Revert to the saved profile") == true)
-            AfterJump($"Back to {(isNew ? "how it started" : "the saved profile")}. Undo brings your changes back.", hidden);
+        if (_current?.History?.Revert(isNew ? "Start again" : "Discard changes") == true)
+            AfterJump($"Changes discarded: back to {(isNew ? "how it started" : "the saved profile")}. Undo brings them back.", hidden);
     }
 
     /// <summary>
