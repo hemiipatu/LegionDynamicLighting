@@ -45,6 +45,13 @@ public sealed record DriverNotice(string Menu, string Message, NoticeHelp Help)
 
     public const string GuideUrl = "https://github.com/hemiipatu/LegionDynamicLighting/blob/master/docs/INSTALLATION_GUIDE.md";
 
+    /// <summary>
+    /// <see cref="Message"/> without "click here", for a place where a button beside it
+    /// opens the help instead.
+    /// </summary>
+    public string Explanation => System.Text.RegularExpressions.Regex.Replace(
+        System.Text.RegularExpressions.Regex.Replace(Message, @";\s*click here[^.]*\.", "."), @"\s*Click here[^.]*\.", "");
+
     /// <summary>The web page or settings page for <see cref="Help"/>.</summary>
     public string HelpTarget => Help switch
     {

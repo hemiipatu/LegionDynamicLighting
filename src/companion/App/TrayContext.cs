@@ -239,7 +239,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void UpdateMenu()
     {
-        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl);
+        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl, _lighting.LampCount);
         _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
             : _pause.Checked ? "Paused"
             : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"

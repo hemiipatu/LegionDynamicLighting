@@ -134,6 +134,9 @@ internal sealed class LightingController : IDisposable
 
     public int DeviceCount => _devices.Count;
 
+    /// <summary>The lamps of every open device, for showing what was found.</summary>
+    public int LampCount => _devices.Values.Sum(d => d.Lamps?.LampCount ?? 0);
+
     /// <summary>Keys in the current profile that match no lamp, per device.</summary>
     public IEnumerable<string> Unmatched => _devices.Values.Select(d => d.LastUnmatched).OfType<string>();
 
