@@ -19,7 +19,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _update = new() { Visible = false };
     private static readonly Version AppVersion = typeof(TrayContext).Assembly.GetName().Version ?? new Version(0, 0);
     private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(2), UpdateCheckRetry = TimeSpan.FromHours(1), UpdateCheckLook = TimeSpan.FromMinutes(10);
-    private DateTime _nextUpdateCheck;
+    private DateTime _nextUpdateCheck, _nextBackup;
+    private bool _backingUp;
     private bool _checkingUpdate;
     private string? _balloonUrl; // where clicking the last notification goes; null for the driver's help
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
@@ -93,6 +94,7 @@ internal sealed class TrayContext : ApplicationContext
         };
         _update.Click += (_, _) => OpenUrl(UpdateState.Load(Program.AppFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
         _nextUpdateCheck = _started + FirstUpdateCheck;
+        _nextBackup = _started + TimeSpan.FromMinutes(1);
         ShowUpdate(UpdateState.Load(Program.AppFolder));
         _device.Click += (_, _) => OpenDriverHelp();
         _nextDriverCheck = _started + FirstDriverCheck;
@@ -143,6 +145,7 @@ internal sealed class TrayContext : ApplicationContext
     private void Tick()
     {
         CheckForUpdate();
+        BackUpDaily();
         // The folder watcher can miss changes (for example files written from WSL),
         // so also compare the profile files' names, sizes and times every tick.
         var signature = FolderSignature();
@@ -261,6 +264,32 @@ internal sealed class TrayContext : ApplicationContext
                 _balloonUrl = t.Result!.Url;
                 _icon.ShowBalloonTip(10000, "Update available", $"Legion Lighting Profiles {UpdateCheck.Show(t.Result.Version)} is out; you have {UpdateCheck.Show(AppVersion)}. Click to see what's new and get it.", ToolTipIcon.Info);
             }
+        }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>Every ten minutes, makes the day's backup if it is turned on and the profiles or settings changed.</summary>
+    private void BackUpDaily()
+    {
+        if (_backingUp || DateTime.UtcNow < _nextBackup)
+            return;
+        _nextBackup = DateTime.UtcNow + UpdateCheckLook;
+        var settings = EditorSettings.Load(Program.AppFolder);
+        if (!settings.BackUpAutomatically)
+            return;
+        _backingUp = true;
+        Task.Run(() =>
+        {
+            var (folder, fellBack) = Backups.Folder(Program.ProfilesFolder, settings.BackupFolder);
+            if (fellBack)
+                Log.Write($"Backup folder {settings.BackupFolder} cannot be used; backing up to {folder}");
+            return Backups.Daily(Program.ProfilesFolder, Program.AppFolder, folder, settings.CopiesToKeep, UpdateCheck.Show(AppVersion));
+        }).ContinueWith(t => _ui.Post(_ =>
+        {
+            _backingUp = false;
+            if (t.Exception is { } e)
+                Log.Write($"Could not back up the profiles: {e.InnerException?.Message ?? e.Message}");
+            else if (t.Result is { } path)
+                Log.Write($"Backed up the profiles to {path}");
         }, null), TaskScheduler.Default);
     }
 

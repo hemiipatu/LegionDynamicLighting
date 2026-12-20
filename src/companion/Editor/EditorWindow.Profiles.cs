@@ -187,6 +187,8 @@ internal sealed partial class EditorWindow
             : $"{entry.File} goes to the Recycle Bin.{(entry.IsEdited ? " Changes you have not saved are lost." : "")}";
         if (await Ask($"Delete {entry.Name}?", text, "Delete", loses: true) != ContentDialogResult.Primary)
             return;
+        if (!await BackUpBeforeDelete(entry))
+            return;
         if (entry.Path is { } path)
         {
             try

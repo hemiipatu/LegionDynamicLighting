@@ -55,6 +55,7 @@ internal sealed partial class EditorWindow
         _detailSplit.Visibility = Visibility.Collapsed;
         _refreshStartup?.Invoke(); // it may have been changed in Task Manager meanwhile
         _refreshUpdates?.Invoke(); // the tray may have checked meanwhile
+        _refreshBackups?.Invoke(); // and backed up
         _settingsPage.UpdateLayout();
         _firstSetting?.Focus(FocusState.Programmatic);
     }
@@ -143,6 +144,10 @@ internal sealed partial class EditorWindow
         // ---- Updates
         group = Group(right, "Updates");
         MakeUpdates(group, Change);
+
+        // ---- Backups
+        group = Group(right, "Backups");
+        MakeBackups(group, Change);
 
         // ---- Profiles
         group = Group(left, "Profiles");
