@@ -20,6 +20,8 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
 
     public string BackupFolder => KeyboardMemory.BackupFolder;
 
+    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(Program.AppFolder);
+
     public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
 
     private Task<T> Run<T>(Func<T> work)

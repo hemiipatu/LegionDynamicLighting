@@ -16,6 +16,9 @@ public interface IEditorKeyboardMemory
     /// <exception cref="IOException">The backup could not be written, so nothing was stored.</exception>
     Task<SavedToKeyboard> Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout);
 
+    /// <summary>What this app last wrote into each keyboard profile.</summary>
+    KeyboardSlotRecords Records();
+
     /// <summary>Where the backups go.</summary>
     string BackupFolder { get; }
 

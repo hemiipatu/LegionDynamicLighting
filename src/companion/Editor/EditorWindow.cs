@@ -41,6 +41,12 @@ internal sealed partial class EditorWindow : Window
                   </Button>
                 </Grid>
                 <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
+                <Button x:Name="Memory" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,0" Padding="20,10" ToolTipService.ToolTip="The keyboard's own six profiles" AutomationProperties.AutomationId="KeyboardMemory" AutomationProperties.Name="Keyboard memory">
+                  <StackPanel Orientation="Horizontal" Spacing="20">
+                    <FontIcon Glyph="&#xE765;" FontSize="16"/>
+                    <TextBlock x:Name="MemoryText" Text="Keyboard memory"/>
+                  </StackPanel>
+                </Button>
                 <Button x:Name="Settings" Grid.Row="3" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="Settings (Ctrl+,)" AutomationProperties.AutomationId="Settings" AutomationProperties.Name="Settings">
                   <StackPanel Orientation="Horizontal" Spacing="20">
                     <FontIcon Glyph="&#xE713;" FontSize="16"/>
@@ -321,6 +327,7 @@ internal sealed partial class EditorWindow : Window
         // Also for the profile that is open already, which is not a change of selection.
         _profiles.ItemClick += (_, _) => CloseSettings();
         Part<Button>("Settings").Click += (_, _) => OpenSettings();
+        Part<Button>("Memory").Click += (_, _) => OpenMemory();
         FreshMenu(QuickSelectMenu, menu => Part<DropDownButton>("QuickSelect").Flyout = menu);
         Part<Button>("ClearSelection").Click += (_, _) =>
         {
@@ -333,7 +340,7 @@ internal sealed partial class EditorWindow : Window
         var escape = new KeyboardAccelerator { Key = VirtualKey.Escape };
         escape.Invoked += (_, e) =>
         {
-            if (_asking || InSettings || !_keyboard.Selection.Any() || FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox)
+            if (_asking || InPage || !_keyboard.Selection.Any() || FocusManager.GetFocusedElement(_root.XamlRoot) is TextBox)
                 return;
             e.Handled = true;
             Finish();
@@ -441,7 +448,8 @@ internal sealed partial class EditorWindow : Window
             _listSplit.IsPaneOpen = listOpen;
             _listHeading.Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
             ((Button)_root.FindName("New")).Margin = new Thickness(0, 0, listOpen ? 8 : 6, 0);
-            ((TextBlock)_root.FindName("SettingsText")).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var name in new[] { "MemoryText", "SettingsText" })
+                ((TextBlock)_root.FindName(name)).Visibility = listOpen ? Visibility.Visible : Visibility.Collapsed;
             foreach (var item in _profiles.Items.OfType<ListViewItem>())
                 ShowItem((Entry)item.Tag);
         }
@@ -546,7 +554,7 @@ internal sealed partial class EditorWindow : Window
         shortcut.Invoked += (_, e) =>
         {
             e.Handled = true;
-            if (_asking || onProfile && InSettings)
+            if (_asking || onProfile && InPage)
                 return;
             Finish();
             action();
@@ -786,7 +794,7 @@ internal sealed partial class EditorWindow : Window
     /// <summary>Moves between the profiles, the keyboard and the side panel.</summary>
     private void NextPart(int by)
     {
-        if (InSettings)
+        if (InPage)
             return;
         var at = FocusIn(_profiles) is not null ? 0 : FocusIn(_details) is not null ? 2 : 1;
         for (var i = 1; i <= 2; i++)
