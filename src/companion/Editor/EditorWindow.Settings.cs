@@ -190,7 +190,9 @@ internal sealed partial class EditorWindow
             return;
         Editor.Stage.Use(_windowsTheme.HighContrast);
         DrawAgain();
-        SetPaint(_keyboard.PaintColour);
+        _colours.Show([]); // the chips are drawn in the new colours
+        _colours.Show(Colours);
+        ShowStatus();
     }
 
     private void DrawAgain()
@@ -208,7 +210,9 @@ internal sealed partial class EditorWindow
         var keyboard = new KeyboardView(ChosenLayout);
         keyboard.SelectionChanged += OnSelectionChanged;
         keyboard.Edited += Commit;
-        keyboard.ColourPicked += PickUp;
+        keyboard.Picked += OpenLayerOf;
+        keyboard.ResetWanted += ResetLamps;
+        keyboard.SelectMode = true; // a click selects; colours and effects are then chosen for the selection
         keyboard.HotChanged += _ => ShowStatus();
         keyboard.FocusedChanged += ShowStatus;
         keyboard.Drawn += Light;

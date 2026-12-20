@@ -80,8 +80,11 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Raised when a click, drag or key press has changed the profile, with what it did, for example "Paint W".</summary>
     public event Action<string>? Edited;
 
-    /// <summary>Raised when Alt+click or Enter picks up a colour.</summary>
-    public event Action<Rgb>? ColourPicked;
+    /// <summary>Raised when Alt+click or Enter picks a key or zone, to open what colours it.</summary>
+    public event Action<LampView>? Picked;
+
+    /// <summary>Delete on a key, or on the selection it is in: they are to go back to the base colour.</summary>
+    public event Action<IReadOnlyList<LampView>>? ResetWanted;
 
     /// <summary>Raised with the key or zone under the mouse, or null.</summary>
     public event Action<LampView?>? HotChanged;
@@ -387,6 +390,9 @@ internal sealed partial class KeyboardView : UserControl
         return _lamps.Where(l => l.Key is not null && names.Contains(ProfileDocument.Canonical(l.Key) ?? l.Key)).ToArray();
     }
 
+    /// <summary>The light bar, vents and logo.</summary>
+    public IEnumerable<LampView> ZoneLamps => _lamps.Where(l => l.Zone is not null && l.CanLight).ToArray();
+
     public LampView? Find(string keyOrZone) =>
         _lamps.FirstOrDefault(l => string.Equals(l.Key ?? l.Title, keyOrZone, StringComparison.OrdinalIgnoreCase));
 
@@ -440,6 +446,8 @@ internal sealed partial class KeyboardView : UserControl
             return;
         var point = e.GetCurrentPoint(_canvas);
         var right = point.Properties.IsRightButtonPressed;
+        if (right && SelectMode)
+            return; // only painting has a use for it
         if (!right && !point.Properties.IsLeftButtonPressed)
             return;
         e.Handled = true;
@@ -449,7 +457,7 @@ internal sealed partial class KeyboardView : UserControl
         if (!right && e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu))
         {
             if (hit is not null)
-                ColourPicked?.Invoke(ColourOf(hit));
+                Picked?.Invoke(hit);
             return;
         }
         var add = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
@@ -605,9 +613,9 @@ internal sealed partial class KeyboardView : UserControl
         else if (e.Key == VirtualKey.Space)
             Act(lamp);
         else if (e.Key == VirtualKey.Enter && _document is not null)
-            ColourPicked?.Invoke(ColourOf(lamp));
+            Picked?.Invoke(lamp);
         else if (e.Key == VirtualKey.Delete)
-            PaintNow(Gesture.Reset, lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
+            ResetWanted?.Invoke(lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
         else if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down))
             return;
         e.Handled = true;

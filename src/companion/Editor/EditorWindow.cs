@@ -86,38 +86,57 @@ internal sealed partial class EditorWindow : Window
                   </Grid>
                   <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <SelectorBar x:Name="Mode" Margin="-12,0,0,0" HorizontalAlignment="Left" AutomationProperties.Name="Clicking a key">
-                      <SelectorBarItem x:Name="PaintMode" Text="Paint" IsSelected="True"><SelectorBarItem.Icon><FontIcon Glyph="&#xE771;"/></SelectorBarItem.Icon></SelectorBarItem>
-                      <SelectorBarItem x:Name="SelectMode" Text="Select"><SelectorBarItem.Icon><FontIcon Glyph="&#xE8B3;"/></SelectorBarItem.Icon></SelectorBarItem>
-                    </SelectorBar>
+                    <DropDownButton x:Name="QuickSelect" AutomationProperties.AutomationId="QuickSelect" ToolTipService.ToolTip="Select keys by layer, or all of them">
+                      <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B3;" FontSize="16"/><TextBlock Text="Quick select"/></StackPanel>
+                    </DropDownButton>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                      <Button x:Name="SelectAll" Content="Select all keys" Visibility="Collapsed" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Select every key (Ctrl+A on the keyboard)" AutomationProperties.AutomationId="SelectAll"/>
-                      <Button x:Name="ClearSelection" Content="Clear selection" Visibility="Collapsed" Style="{ThemeResource SubtleButtonStyle}" ToolTipService.ToolTip="Select nothing (Esc on the keyboard)" AutomationProperties.AutomationId="ClearSelection"/>
-                      <Button x:Name="Undo" AllowFocusWhenDisabled="True" AutomationProperties.Name="Undo" Padding="10,7"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
-                      <Button x:Name="Redo" AllowFocusWhenDisabled="True" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
+                      <StackPanel x:Name="Hint" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" VerticalAlignment="Center" ToolTipService.ToolTip="Hold Ctrl to add keys, or to take one out. Ctrl+A selects every key, Esc none.">
+                        <FontIcon Glyph="&#xE946;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                        <TextBlock Text="Click or drag across keys to select them" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                      </StackPanel>
+                      <Button x:Name="Undo" AllowFocusWhenDisabled="True" Style="{ThemeResource SubtleButtonStyle}" AutomationProperties.Name="Undo" Padding="10,7"><FontIcon Glyph="&#xE7A7;" FontSize="16"/></Button>
+                      <Button x:Name="Redo" AllowFocusWhenDisabled="True" Style="{ThemeResource SubtleButtonStyle}" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
                     </StackPanel>
                   </Grid>
                   <Grid Grid.Row="2" RowSpacing="12" VerticalAlignment="Top">
-                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <ContentControl x:Name="Stage" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
-                    <Grid x:Name="Tools" Grid.Row="1" ColumnSpacing="16" RowSpacing="4">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                      <DropDownButton x:Name="Custom" MinWidth="176" HorizontalContentAlignment="Left" VerticalAlignment="Top" ToolTipService.ToolTip="The paint colour. Click to choose any colour.">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <Border x:Name="CustomChip"/>
-                          <TextBlock x:Name="CustomName" VerticalAlignment="Center"/>
+                    <Grid x:Name="SelectionBar" Grid.Row="1" ColumnSpacing="16" Visibility="Collapsed">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <StackPanel MinWidth="150" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                          <TextBlock x:Name="SelectedCount" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
+                          <Button x:Name="ClearSelection" Style="{ThemeResource SubtleButtonStyle}" Padding="6" Margin="0,-4" ToolTipService.ToolTip="Clear selection (Esc)" AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="ClearSelection"><FontIcon Glyph="&#xE711;" FontSize="10"/></Button>
                         </StackPanel>
-                        <DropDownButton.Flyout>
-                          <Flyout x:Name="CustomFlyout" Placement="Top">
-                            <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorSliderVisible="True" ColorSpectrumShape="Box"/>
-                          </Flyout>
-                        </DropDownButton.Flyout>
-                      </DropDownButton>
-                      <GridView x:Name="Colours" Grid.Column="1" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours"/>
-                      <TextBlock Grid.Row="1" Text="In this profile" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,6,0,0"/>
-                      <GridView x:Name="Used" Grid.Row="1" Grid.Column="1" MinHeight="36" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours in this profile"/>
+                        <TextBlock x:Name="SelectedLayer" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <GridView x:Name="Colours" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours" Margin="0,4,0,0"/>
+                        <Button x:Name="Custom" Padding="0" Width="32" Height="32" Margin="0,0,4,0" ToolTipService.ToolTip="Choose any colour" AutomationProperties.AutomationId="CustomColour">
+                          <Grid Width="28" Height="28" CornerRadius="4">
+                            <Grid.Background>
+                              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#FF3333" Offset="0"/><GradientStop Color="#FFCC00" Offset="0.25"/><GradientStop Color="#33DD66" Offset="0.5"/><GradientStop Color="#3399FF" Offset="0.75"/><GradientStop Color="#AA33FF" Offset="1"/>
+                              </LinearGradientBrush>
+                            </Grid.Background>
+                            <Ellipse Width="18" Height="18" Fill="#99000000"/>
+                            <FontIcon Glyph="&#xE710;" FontSize="10" Foreground="White"/>
+                          </Grid>
+                          <Button.Flyout>
+                            <Flyout x:Name="CustomFlyout" Placement="Top">
+                              <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorSliderVisible="True" ColorSpectrumShape="Box"/>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
+                        <Button x:Name="Off" Content="Off" Padding="12,5" ToolTipService.ToolTip="Turn these lights off" AutomationProperties.AutomationId="OffColour" AutomationProperties.Name="Off: turn these lights off"/>
+                      </StackPanel>
+                      <Button x:Name="AddEffectHere" Grid.Column="3" VerticalAlignment="Center" AutomationProperties.AutomationId="AddEffectHere">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE945;" FontSize="16"/><TextBlock Text="Add effect"/></StackPanel>
+                      </Button>
                     </Grid>
+                    <Border x:Name="InspectorBox" Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Visibility="Collapsed">
+                      <StackPanel x:Name="Inspector" Spacing="14" AutomationProperties.Name="Layer settings"/>
+                    </Border>
                   </Grid>
                   <Grid Grid.Row="3" ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -157,7 +176,7 @@ internal sealed partial class EditorWindow : Window
     [
         new(255, 255, 255), new(255, 0, 0), new(255, 80, 0), new(255, 170, 0), new(255, 230, 0),
         new(0, 255, 60), new(0, 220, 200), new(0, 170, 255), new(0, 100, 255), new(101, 0, 255),
-        new(170, 0, 255), new(255, 0, 170), Rgb.Black,
+        new(170, 0, 255), new(255, 0, 170),
     ];
 
     /// <summary>A profile in the list. One that cannot be read has a problem and no history.</summary>
@@ -196,12 +215,11 @@ internal sealed partial class EditorWindow : Window
     private readonly Button _showDetails;
     private KeyboardView _keyboard; // another one when the layout changes
     private readonly Button _undo, _redo, _save, _revert, _reset;
-    private readonly DropDownButton _custom;
-    private readonly Border _customChip;
-    private readonly TextBlock _customName;
     private readonly ColorPicker _picker;
-    private readonly Grid _tools;
-    private readonly Palette _colours, _used;
+    private readonly Grid _selectionBar;
+    private readonly StackPanel _inspector;
+    private readonly Border _inspectorBox;
+    private readonly Palette _colours;
     private bool _asking, _closing, _settingPicker;
     private Entry? _current;
     private bool? _listOpen, _detailsInline;
@@ -232,13 +250,11 @@ internal sealed partial class EditorWindow : Window
         _save = Part<Button>("Save");
         _revert = Part<Button>("Revert");
         _reset = Part<Button>("Reset");
-        _custom = Part<DropDownButton>("Custom");
-        _customChip = Part<Border>("CustomChip");
-        _customName = Part<TextBlock>("CustomName");
         _picker = Part<ColorPicker>("Picker");
-        _tools = Part<Grid>("Tools");
+        _selectionBar = Part<Grid>("SelectionBar");
+        _inspector = Part<StackPanel>("Inspector");
+        _inspectorBox = Part<Border>("InspectorBox");
         _colours = new Palette(Part<GridView>("Colours"));
-        _used = new Palette(Part<GridView>("Used"));
         _colours.Show(Colours);
 
         Title = "Legion Lighting Profiles";
@@ -267,13 +283,7 @@ internal sealed partial class EditorWindow : Window
         // Also for the profile that is open already, which is not a change of selection.
         _profiles.ItemClick += (_, _) => CloseSettings();
         Part<Button>("Settings").Click += (_, _) => OpenSettings();
-        var mode = Part<SelectorBar>("Mode");
-        mode.SelectionChanged += (_, _) =>
-        {
-            _keyboard.SelectMode = mode.SelectedItem == Part<SelectorBarItem>("SelectMode");
-            ShowStatus();
-        };
-        Part<Button>("SelectAll").Click += (_, _) => { Finish(); _keyboard.SelectAllKeys(); };
+        FreshMenu(QuickSelectMenu, menu => Part<DropDownButton>("QuickSelect").Flyout = menu);
         Part<Button>("ClearSelection").Click += (_, _) =>
         {
             Finish();
@@ -281,9 +291,10 @@ internal sealed partial class EditorWindow : Window
             _keyboard.Select([]);
         };
         _colours.Chosen += ChooseColour;
-        _used.Chosen += ChooseColour;
+        Part<Button>("Off").Click += (_, _) => ChooseColour(Rgb.Black);
+        FreshFlyout(() => AddMenu(withColour: false), flyout => Part<Button>("AddEffectHere").Flyout = flyout);
         Part<Flyout>("CustomFlyout").Opening += (_, _) => SetPicker();
-        Part<Flyout>("CustomFlyout").Closed += (_, _) => Commit(ColourStep());
+        Part<Flyout>("CustomFlyout").Closed += (_, _) => AfterColour();
         _picker.ColorChanged += (_, e) =>
         {
             if (!_settingPicker)
@@ -320,7 +331,7 @@ internal sealed partial class EditorWindow : Window
         var live = Part<ToggleSwitch>("LiveOn");
         live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
         ShowKeyboardState();
-        SetPaint(Colours[0]);
+        _keyboard.PaintColour = Colours[0];
         _windowsTheme.Changed += (_, _) => DispatcherQueue.TryEnqueue(UseContrast);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
@@ -389,6 +400,7 @@ internal sealed partial class EditorWindow : Window
             {
                 var doc = ProfileDocument.Load(path);
                 doc.ToLightingProfile(path); // finds problems loading leaves until the profile is shown
+                doc.GroupLooseKeys(Editor.Stage.NameOf); // every coloured key is in a layer
                 entry = new Entry(path, doc.Name, new ProfileHistory(doc), null) { Written = File.GetLastWriteTimeUtc(path) };
             }
             catch (Exception e) when (e is ProfileException or IOException or UnauthorizedAccessException)
@@ -437,9 +449,6 @@ internal sealed partial class EditorWindow : Window
         _profileName.Text = _current?.Name ?? "No profiles";
         Title = _current is null ? "Legion Lighting Profiles" : $"{_current.Name}{(_current.IsChanged ? " (not saved)" : "")} - Legion Lighting Profiles";
         ((Button)_root.FindName("Live")).Visibility = history is null ? Visibility.Collapsed : Visibility.Visible; // nothing to show on it
-        _tools.Visibility = history is null ? Visibility.Collapsed : Visibility.Visible;
-        _used.Show(history?.Document.UsedColours().Take(12).ToList() ?? []);
-        _used.Mark(_keyboard.PaintColour);
         void Enable(Button button, string action, string keys, string? step)
         {
             button.IsEnabled = step is not null;
@@ -527,14 +536,15 @@ internal sealed partial class EditorWindow : Window
         if (selected.Count == 0)
             doc.ResetColours();
         else
-            PaintLamps(doc, selected, doc.Base);
+            ColourLamps(doc, selected, doc.Base);
         _keyboard.Refresh(doc);
         Commit(selected.Count == 0 ? "Reset all colours" : $"Reset {CountLamps(selected)}");
     }
 
-    private static void PaintLamps(ProfileDocument doc, List<LampView> lamps, Rgb colour)
+    /// <summary>Colours keys as layers do (see ProfileDocument.ColourKeys), and zones on their own.</summary>
+    private static void ColourLamps(ProfileDocument doc, List<LampView> lamps, Rgb colour)
     {
-        doc.Paint(lamps.Select(l => l.Key).OfType<string>(), colour);
+        doc.ColourKeys(lamps.Select(l => l.Key).OfType<string>(), colour, Editor.Stage.NameOf);
         foreach (var lamp in lamps)
         {
             if (lamp.Zone is { } zone)
@@ -545,45 +555,109 @@ internal sealed partial class EditorWindow : Window
     private void ChooseColour(Rgb colour)
     {
         UseColour(colour);
-        Commit(ColourStep());
+        AfterColour();
     }
 
-    /// <summary>Makes a colour the paint colour and, with keys selected, paints them, without recording a step yet.</summary>
+    /// <summary>Colours the selected keys and zones without recording a step yet, as the picker does while it is dragged.</summary>
     private void UseColour(Rgb colour)
     {
-        SetPaint(colour);
+        _keyboard.PaintColour = colour; // what new effects and colours start with
         var selected = _keyboard.Selection.ToList();
         if (selected.Count == 0 || _current?.Document is not { } doc)
             return;
-        PaintLamps(doc, selected, colour);
+        ColourLamps(doc, selected, colour);
         _keyboard.Refresh(doc);
     }
 
-    private string ColourStep() => $"Paint {CountLamps(_keyboard.Selection.ToList())}";
-
-    private void SetPaint(Rgb colour)
+    /// <summary>Records the colouring as one step and, when the keys are now one layer, opens it.</summary>
+    private void AfterColour()
     {
-        _keyboard.PaintColour = colour;
-        _colours.Mark(colour);
-        _used.Mark(colour);
-        _customChip.Child = Palette.Chip(colour, 20);
-        _customName.Text = Editor.Stage.NameOf(colour);
-        AutomationProperties.SetName(_custom, $"Paint colour: {Stage(colour)}. Choose any colour");
-        ShowStatus();
+        Commit(ColourStep());
+        if (_current?.Document is not { } doc || _page == Page.Effect)
+            return;
+        var keys = Targets(_keyboard.Selection.ToList()).Keys;
+        if (keys.Count > 0 && keys.Select(doc.GroupOf).Distinct().ToList() is [{ } layer] && layer.Keys.Count == keys.Count)
+            OpenPage(Page.Group, doc.Groups.IndexOf(layer), null);
+        else
+            ShowStatus();
     }
 
-    /// <summary>Paints with a colour taken from a key from now on.</summary>
-    private void PickUp(Rgb colour)
+    private string ColourStep() => $"Colour {CountLamps(_keyboard.Selection.ToList())}";
+
+    /// <summary>Alt+click or Enter on a key: opens the layer it is in, or the base colour.</summary>
+    private void OpenLayerOf(LampView lamp)
     {
-        SetPaint(colour);
-        Announce($"Painting with {Stage(colour)}.");
+        if (_current?.Document is not { } doc)
+            return;
+        if (lamp.Key is { } key && doc.GroupOf(key) is { } group)
+            OpenPage(Page.Group, doc.Groups.IndexOf(group), null);
+        else if (lamp.Zone is null)
+            OpenPage(Page.Base, 0, null);
     }
 
-    private void ShowSelectionTools()
+    /// <summary>Delete on keys: takes them out of their layers, back to the base colour.</summary>
+    private void ResetLamps(IReadOnlyList<LampView> lamps)
     {
-        var any = _keyboard.Selection.Any();
-        ((Button)_root.FindName("SelectAll")).Visibility = _keyboard.SelectMode || any ? Visibility.Visible : Visibility.Collapsed;
-        ((Button)_root.FindName("ClearSelection")).Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        if (_current?.Document is not { } doc || lamps.Count == 0)
+            return;
+        Finish();
+        ColourLamps(doc, lamps.ToList(), doc.Base);
+        _keyboard.Refresh(doc);
+        Commit($"Reset {CountLamps(lamps.ToList())}");
+    }
+
+    /// <summary>The colour most of the selected keys and zones show, or null with none selected.</summary>
+    private Rgb? SelectedColour() => _current?.Document is not { } doc ? null
+        : _keyboard.Selection.Select(l => l.Zone is { } z ? doc.ColourOf(z.Zone) : doc.ColourOf(l.Key!))
+            .GroupBy(c => c).OrderByDescending(g => g.Count()).Select(g => (Rgb?)g.Key).FirstOrDefault();
+
+    /// <summary>The bar under the keyboard while keys are selected: what they are, and colours for them.</summary>
+    private void ShowSelectionBar()
+    {
+        var selected = _keyboard.Selection.ToList();
+        var doc = _current?.Document;
+        _selectionBar.Visibility = selected.Count > 0 && doc is not null ? Visibility.Visible : Visibility.Collapsed;
+        ((FrameworkElement)_root.FindName("Hint")).Visibility = doc is not null && selected.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (selected.Count == 0 || doc is null)
+            return;
+        ((TextBlock)_root.FindName("SelectedCount")).Text = selected.Count == 1 ? selected[0].Title : $"{CountLamps(selected)} selected";
+        var keys = Targets(selected).Keys;
+        var layers = keys.Select(doc.GroupOf).Distinct().ToList();
+        ((TextBlock)_root.FindName("SelectedLayer")).Text = keys.Count == 0 ? "Light bar, vents and logo"
+            : layers is [{ } one] ? $"{one.Name} layer"
+            : layers is [null] ? "Base colour"
+            : $"In {layers.Count} layers";
+        _colours.Mark(SelectedColour() ?? _keyboard.PaintColour);
+    }
+
+    /// <summary>Selects keys by layer, or all of them, or the zones.</summary>
+    private MenuFlyout QuickSelectMenu()
+    {
+        var menu = new MenuFlyout();
+        void Pick(string text, Func<IEnumerable<LampView>> lamps, string? keys = null)
+        {
+            var item = AddTo(menu, text, () =>
+            {
+                Finish();
+                _keyboard.Select(lamps().ToArray());
+                _keyboard.Selection.FirstOrDefault()?.Focus(FocusState.Programmatic);
+            });
+            if (keys is not null)
+                item.KeyboardAcceleratorTextOverride = keys;
+        }
+        if (_current?.Document is not { } doc)
+            return menu;
+        Pick("All keys", () => _keyboard.Find(_keyboard.Layout.Keys.Select(k => k.Key).OfType<string>()), "Ctrl+A");
+        Pick("Light bar, vents and logo", () => _keyboard.ZoneLamps);
+        Pick("Keys not in a layer", () => _keyboard.Find(_keyboard.Layout.Keys.Select(k => k.Key).OfType<string>().Where(k => doc.GroupOf(k) is null)));
+        if (doc.Groups.Count > 0)
+            menu.Items.Add(new MenuFlyoutSeparator());
+        for (var i = doc.Groups.Count - 1; i >= 0; i--)
+        {
+            var n = i;
+            Pick(doc.Groups[n].Name, () => _keyboard.Find(Doc.Groups[n].Keys));
+        }
+        return menu;
     }
 
     /// <summary>Moves between the profiles, the keyboard and the side panel.</summary>
@@ -614,7 +688,7 @@ internal sealed partial class EditorWindow : Window
     private void SetPicker()
     {
         _settingPicker = true;
-        _picker.Color = Editor.Stage.ToColor(_keyboard.PaintColour);
+        _picker.Color = Editor.Stage.ToColor(SelectedColour() ?? _keyboard.PaintColour);
         _settingPicker = false;
     }
 
@@ -814,7 +888,7 @@ internal sealed partial class EditorWindow : Window
 
     private void ShowStatus()
     {
-        ShowSelectionTools();
+        ShowSelectionBar();
         var selected = _keyboard.Selection.ToList();
         _reset.Content = selected.Count == 0 ? "Reset all colours" : "Reset selected";
         if (_current is null)
@@ -827,16 +901,13 @@ internal sealed partial class EditorWindow : Window
             _status.Text = "";
             return;
         }
-        var coloured = doc.KeyColours.Count + doc.Zones.Count + doc.Groups.Count > 0;
-        // Wave and the like replace the colours beneath, so painting would seem to do nothing.
+        // Wave and the like replace the colours beneath, so colouring would seem to do nothing.
         var covered = doc.Effects.Any(e => EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind));
         _status.Text = _keyboard.Hot is { } hot ? hot.SpokenName
-            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(!_keyboard.SelectMode ? "paints" : at.IsSelected ? "deselects" : "selects")} it, Enter picks up its colour, Delete resets it."
-            : selected.Count > 0 ? $"{CountLamps(selected)} selected. Pick a colour to paint {(selected.Count == 1 ? "it" : "them")}, or press Esc to clear."
-            : _keyboard.SelectMode ? "Click or drag to select. Hold Ctrl to add more."
-            : covered ? "This profile's effects cover some or all of the colours you paint."
-            : !coloured ? "Pick a colour, then click or drag across keys."
-            : "Click or drag to paint. Right-click resets a key. Alt+click picks up its colour.";
+            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(at.IsSelected ? "deselects" : "selects")} it, Enter opens its layer, Delete takes it back to the base colour."
+            : selected.Count > 0 ? $"{CountLamps(selected)} selected. Choose a colour for {(selected.Count == 1 ? "it" : "them")} or add an effect. Esc clears."
+            : covered ? "This profile's effects cover some or all of its colours."
+            : "";
     }
 
     // ---- Words ----

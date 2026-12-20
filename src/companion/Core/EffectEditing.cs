@@ -56,7 +56,7 @@ public static class EffectEditing
     public static List<EffectCoverage> Coverages(this ProfileDocument doc, ProfileEffect effect, IReadOnlyList<string> selectedKeys, IReadOnlyList<LightingZone> selectedZones)
     {
         var choices = new List<EffectCoverage> { new("Whole keyboard", [], []) };
-        choices.AddRange(doc.Groups.Where(g => g.Keys.Count > 0).Select(g => new EffectCoverage($"Group: {g.Name}", [.. g.Keys], [])));
+        choices.AddRange(doc.Groups.Where(g => g.Keys.Count > 0).Select(g => new EffectCoverage($"Layer: {g.Name}", [.. g.Keys], [])));
         choices.Add(new("Light bar, vents and logo", [], LightingZones.All.Select(LightingZones.FieldName).ToList()));
         if (selectedKeys.Count + selectedZones.Count > 0)
         {

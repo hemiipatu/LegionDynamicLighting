@@ -77,7 +77,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 **Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
-- **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
+- **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to colour keys, the light bar, vents and logo in layers on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
 - **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
 - **Comes with examples:** an idle layout, which the app writes to `profiles` the first time it runs (only if there is no such folder, so updating never replaces your own), and styles to start from under **New profile** > **Example**: Breathing, Rain, Rainbow cycle, Rainbow wave, Ripple, Starlight and Sunset.
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
@@ -100,19 +100,18 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 
 ### Editing Profiles
 
-Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the side panel on the right shows the profile, or whatever you select on the keyboard.
+Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the profile's layers and settings on the right. The settings of the layer you open are under the keyboard.
 
 - **New profile** (Ctrl+N): a blank one with every light off, a copy of the open one, an example, or **Import from Lenovo Legion Toolkit...**. It is only written to `profiles` when you save it, in a file named after it.
-- **Paint keys:** pick a colour from the palette or **In this profile**, or open the paint colour to choose any, then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour, as does **Paint with this colour** for a selected key. The light bar, vents and logo are drawn where they are on the laptop and painted the same way.
-- **Off:** the slashed swatch at the end of the palette turns keys and zones off.
-- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. **Select all keys** (Ctrl+A) and **Clear selection** (Esc) are above the keyboard.
-- **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". A key is in one group at most, and painting it on its own takes it out. The light bar, vents and logo are never in a group.
-- **Effects:** **Add effect** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Later effects draw over earlier ones.
+- **Select keys:** click or drag across them; hold Ctrl to add keys or take one out. **Quick select** picks every key (Ctrl+A), the light bar, vents and logo, the keys in no layer, or a layer's keys. Esc, or the × beside the selection, clears it.
+- **Colour them:** with keys selected, the bar under the keyboard has a palette, any colour, and **Off**. The light bar, vents and logo are drawn where they are on the laptop and coloured the same way.
+- **Layers:** every coloured key is in a layer, listed on the right with effects above colours and the **Base colour** for every other key at the bottom. Choosing a colour for exactly one layer's keys recolours it; for any other keys it makes a new layer, named for the colour, which you can rename. A layer left with no keys goes. Delete takes keys back to the base colour, and Alt+click or Enter opens a key's layer.
+- **Effects:** **Add** above the layers, or **Add effect** with keys selected, adds a gradient, wave, ripple or other effect, for the selected keys or the whole keyboard. Its settings open under the keyboard: what it covers, its colours, direction, speed and size. Upper effects draw over lower ones.
 - **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Revert** goes back to the saved profile.
 - **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
-- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space paints or selects, Ctrl+Space always selects, Enter picks up a colour and Delete resets. Screen readers hear each key's name, colour and group, and Windows contrast themes are followed.
+- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed.
 - **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, the profiles folder, and putting back a [keyboard backup](#saving-to-the-keyboard). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
 
 ### Profiles
@@ -143,7 +142,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
   | Type | What it does | Size |
   | :--- | :--- | :--- |
-  | `solid` | One fixed colour | |
+  | `solid` | One fixed colour (the editor makes a colour layer instead) | |
   | `gradient` | A fixed blend of the colours across the keys | |
   | `wave` | Bands of the colours (or a rainbow, with none) moving across | Band width |
   | `breathing` | Fades in and out, through each colour | |
@@ -155,7 +154,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
   Ripple, Reactive, Starlight and Rain draw over the colours beneath them; the others replace them. Animated effects are sent about 30 times a second (15 on battery) only while a profile with one is showing, and pause while the PC is locked.
 - **Key presses:** Ripple and Reactive need to know when a key goes down, so while a profile using them is showing, the app watches key presses with a Windows keyboard hook. It only notes which key went down to light it; nothing typed is stored, logged or sent anywhere, and the hook is removed when no such effect is showing.
-- **Group names:** a group's optional `name` is how the editor shows it under **Groups**; the lighting ignores it. Groups without a name are the editor's keys grouped by colour.
+- **Layer names:** a group's optional `name` is the name of its layer in the editor; the lighting ignores it. The editor gives groups without a name the name of their colour when it opens them, and saves those names.
 - **Colours** are `#RRGGBB`, `r,g,b` or `off` (the lamp is off), anywhere a colour goes.
 - **Light bar, vents and logo:** `accent` covers all three, and `lightBar`, `vents` and `logo` set one each. The app finds them from where Windows says each lamp is: the lamps with no key round the keys (on the Legion 7 16IAX7, 8 vent lamps along the back and down the sides towards the back, 10 light bar lamps down the sides towards the front and along the front, and the logo). The log lists the lamps it found for each. A zone the keyboard does not have is listed under **Show problems**.
 - **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
