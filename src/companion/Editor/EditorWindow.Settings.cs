@@ -52,6 +52,7 @@ internal sealed partial class EditorWindow
         CloseMemory();
         _settingsPage ??= MakeSettingsPage();
         _settingsPage.Visibility = Visibility.Visible;
+        Motion.Rise(_settingsPage);
         _detailSplit.Visibility = Visibility.Collapsed;
         _refreshStartup?.Invoke(); // it may have been changed in Task Manager meanwhile
         _refreshUpdates?.Invoke(); // the tray may have checked meanwhile
@@ -246,6 +247,9 @@ internal sealed partial class EditorWindow
         var about = (TextBlock)status.FindName("About");
         var icon = (FontIcon)status.FindName("Icon");
         var buttons = (StackPanel)status.Children[^1];
+        var spinner = new ProgressRing { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(spinner, "Checking for updates");
+        status.Children.Add(spinner); // in the icon's place while it asks GitHub
         AutomationProperties.SetLiveSetting(title, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         var check = Button("Check now", "CheckForUpdates", () => { });
         var get = Button("Get the update", "GetUpdate", () => { }, "\uE8A7");
@@ -279,6 +283,9 @@ internal sealed partial class EditorWindow
         {
             check.IsEnabled = false;
             title.Text = "Checking for updates\u2026";
+            spinner.IsActive = true;
+            spinner.Visibility = Visibility.Visible;
+            icon.Visibility = Visibility.Collapsed;
             var state = UpdateState.Load(Options.AppFolder);
             string? problem = null;
             try
@@ -301,7 +308,13 @@ internal sealed partial class EditorWindow
                 problem = e is TaskCanceledException ? "GitHub did not answer in time. Try again later." : "GitHub could not be reached. Check the internet connection and try again.";
             }
             check.IsEnabled = true;
+            spinner.IsActive = false;
+            spinner.Visibility = Visibility.Collapsed;
+            icon.Visibility = Visibility.Visible;
+            var was = url;
             Show(state, problem);
+            if (was is null && url is not null)
+                Motion.SlideIn(status);
         }
 
         check.Click += (_, _) => _ = CheckNow();

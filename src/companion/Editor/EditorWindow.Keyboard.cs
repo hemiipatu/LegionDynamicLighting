@@ -23,7 +23,7 @@ internal sealed partial class EditorWindow
             await Ask("No profile to save", "Make a profile first, then save it to the keyboard.", "OK");
             return;
         }
-        var saved = false;
+        int? saved = null;
         _savingToKeyboard = true;
         try
         {
@@ -49,7 +49,7 @@ internal sealed partial class EditorWindow
             var layout = _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
             var result = await _options.Memory.Save(profile, chosen.Slot, layout);
             _savingToKeyboard = false;
-            saved = true;
+            saved = chosen.Slot;
             Announce($"Saved {profile.Name} to keyboard profile {chosen.Slot}. What it held before is in {Path.GetFileName(result.Backup)}.");
             if (result.Unmatched.Count > 0)
                 await Ask($"Saved to keyboard profile {chosen.Slot}", $"This keyboard does not have these keys, so they were left out: {string.Join(", ", result.Unmatched)}.", "OK");
@@ -65,8 +65,8 @@ internal sealed partial class EditorWindow
         {
             _savingToKeyboard = false;
         }
-        if (saved && _memoryPage?.Visibility == Visibility.Visible)
-            _ = ShowMemory();
+        if (saved is { } slotWritten && _memoryPage?.Visibility == Visibility.Visible)
+            _ = ShowMemory(slotWritten);
     }
 
     private async void RestoreKeyboard()

@@ -70,6 +70,9 @@ internal sealed partial class LampView : UserControl
         }
     }
 
+    /// <summary>The selection outline, for fading it in.</summary>
+    public UIElement SelectionOutline => _outline;
+
     public bool IsSelected
     {
         get => _outline.Visibility == Visibility.Visible;

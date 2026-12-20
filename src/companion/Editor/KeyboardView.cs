@@ -50,6 +50,7 @@ internal sealed partial class KeyboardView : UserControl
     private string _path = "";
     private (ILampLayout Layout, (float X, float Y)[] Positions)? _engineLamps;
     private float _unit = 1;
+    private bool _picture;
     private Point _origin;
 
     private enum Gesture { None, Paint, Reset, Select }
@@ -189,6 +190,7 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Makes it a picture only: no clicks, no focus, and one name for screen readers.</summary>
     public void ShowOnly()
     {
+        _picture = true;
         IsHitTestVisible = false;
         foreach (var lamp in _lamps)
         {
@@ -387,10 +389,13 @@ internal sealed partial class KeyboardView : UserControl
     public void Select(IReadOnlyCollection<LampView> lamps)
     {
         var changed = false;
+        var added = 0;
         foreach (var lamp in _lamps)
         {
             var selected = lamp.CanLight && lamps.Contains(lamp);
             changed |= selected != lamp.IsSelected;
+            if (selected && !lamp.IsSelected && !_picture)
+                Motion.FadeIn(lamp.SelectionOutline, TimeSpan.FromMilliseconds(Math.Min(added++ * 8, 150))); // a few milliseconds apart along a drag
             lamp.IsSelected = selected;
         }
         if (changed)

@@ -305,6 +305,10 @@ internal sealed partial class EditorWindow
     /// <summary>The layers, top first: effects, then colours, then the base colour under them all.</summary>
     private void ShowLayers(ProfileDocument doc)
     {
+        // Layers not seen in this document before are new, and glow; an undo or another profile is another document.
+        var fresh = !ReferenceEquals(doc, _seenDoc);
+        _seenDoc = doc;
+        bool IsNew(object layer) => !fresh && !_seenLayers.Contains(layer);
         var heading = Load<Grid>("""
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -329,14 +333,14 @@ internal sealed partial class EditorWindow
             {
                 var n = i;
                 Row($"Effect{n}", () => (KindName(Doc.Effects[n]), Doc.Covers(Doc.Effects[n]), ColoursOf(Doc.Effects[n]).ToArray()), () => OpenPage(Page.Effect, n, "EffectType"), () => _page == Page.Effect && _pageIndex == n,
-                    () => (Doc.Effects[n].Locked == true, Doc.Effects[n].Hidden), () => LayerMenu(Layer.Effect, n));
+                    () => (Doc.Effects[n].Locked == true, Doc.Effects[n].Hidden), () => LayerMenu(Layer.Effect, n), IsNew(doc.Effects[n]));
             }
             SubHeading("Colours");
             for (var i = doc.Groups.Count - 1; i >= 0; i--)
             {
                 var n = i;
                 Row($"Group{n}", () => (Doc.Groups[n].Name, KeyList(Doc.Groups[n].Keys), new[] { Doc.Groups[n].Colour }), () => OpenPage(Page.Group, n, "GroupName"), () => _page == Page.Group && _pageIndex == n,
-                    () => (Doc.Groups[n].Locked, Doc.Groups[n].Hidden), () => LayerMenu(Layer.Colour, n));
+                    () => (Doc.Groups[n].Locked, Doc.Groups[n].Hidden), () => LayerMenu(Layer.Colour, n), IsNew(doc.Groups[n]));
             }
             if (LightingZones.All.Any(z => doc.ColourOf(z) != doc.Base))
             {
@@ -349,10 +353,36 @@ internal sealed partial class EditorWindow
         {
             _intoPanel = null;
         }
+        _seenLayers = new HashSet<object>(doc.Groups.Cast<object>().Concat(doc.Effects), ReferenceEqualityComparer.Instance);
         Into.Children.Add(list);
     }
 
     private enum Layer { Colour, Effect }
+
+    private ProfileDocument? _seenDoc;
+    private HashSet<object> _seenLayers = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Makes a layer's row glow, as after it moved, so you can see where it went.</summary>
+    private void GlowRow(string id) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    {
+        if (Focusable().FirstOrDefault(c => AutomationProperties.GetAutomationId(c) == id) is { } row && VisualTreeHelper.GetParent(row) is Grid holder)
+            Glow(holder);
+    });
+
+    /// <summary>A soft accent glow over a row that fades away.</summary>
+    private static void Glow(Grid holder)
+    {
+        var glow = new Border
+        {
+            Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+            CornerRadius = new CornerRadius(4),
+            IsHitTestVisible = false,
+            Opacity = 0,
+        };
+        Grid.SetColumnSpan(glow, 2);
+        holder.Children.Insert(0, glow); // under the row, so its text stays readable
+        Motion.Glow(glow);
+    }
 
     /// <summary>The ⋯ menu of a layer, and the menu its row shows on a right-click.</summary>
     private MenuFlyout LayerMenu(Layer layer, int n)
@@ -448,6 +478,7 @@ internal sealed partial class EditorWindow
                 ProfileDocument.Move(d.Groups, n, by);
         });
         Announce($"{name} moved {(by > 0 ? "up" : "down")}.");
+        GlowRow($"{(layer == Layer.Effect ? "Effect" : "Group")}{n + by}");
     }
 
     /// <summary>Locks or unlocks a layer. It is a step, as it is saved.</summary>
@@ -1228,7 +1259,7 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>A layer in the list, which opens its settings under the keyboard. The open one is marked; a locked or hidden one says so.</summary>
-    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open, Func<bool> current, Func<(bool Locked, bool Hidden)>? state = null, Func<MenuFlyout>? menu = null)
+    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open, Func<bool> current, Func<(bool Locked, bool Hidden)>? state = null, Func<MenuFlyout>? menu = null, bool glow = false)
     {
         var holder = Load<Grid>("""
             <Grid>
@@ -1285,6 +1316,8 @@ internal sealed partial class EditorWindow
             ToolTipService.SetToolTip(row, $"{name}\n{detail}");
         });
         Into.Children.Add(holder);
+        if (glow)
+            Glow(holder);
     }
 
     /// <summary>A ⋯ button that opens a menu made when it is clicked, so it always shows the layer as it is now.</summary>
