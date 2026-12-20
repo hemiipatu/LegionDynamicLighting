@@ -90,7 +90,7 @@ Any lighting profile works; you do not need to set one up.
 
 ### Step 5 (optional): Per-game layouts with Legion Lighting Profiles
 
-Legion Lighting Profiles shows your own per-key layout while a game runs. It needs Windows 11 build 23466 or later and the driver from steps 1 to 3.
+Legion Lighting Profiles shows your own per-key layout while a game is in focus, and the idle layout the rest of the time. It needs Windows 11 build 23466 or later and the driver from steps 1 to 3.
 
 1. **Export LLT layouts first** if you want to reuse them: with `--force-disable-spectrumkb` LLT hides its Spectrum keyboard page, so export each layout (Keyboard page, Export) before adding the argument, or remove it for a moment.
 2. **Download** the `LegionLightingProfiles-x64` artifact from the same CI run and extract it to a folder it can stay in, for example `E:\Apps\LegionLightingProfiles`.

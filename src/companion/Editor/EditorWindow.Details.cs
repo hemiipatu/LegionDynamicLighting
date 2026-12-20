@@ -201,7 +201,7 @@ internal sealed partial class EditorWindow
 
         Heading("Games");
         var when = Text("");
-        _sync.Add(() => when.Text = Doc.IsIdleLayout ? "Idle layout: shows when no game is running. Add a game to show it for that game instead." : $"Shows when {Any(Doc.Games)} is running.");
+        _sync.Add(() => when.Text = Doc.IsIdleLayout ? "Idle layout: shows when no game with a profile is in focus. Add a game to show it for that game instead." : $"Shows while {Any(Doc.Games)} is in focus.");
         if (OtherIdle() is { } other)
             Text($"{other} is also an idle layout. Only the first one by file name is used.");
         for (var i = 0; i < doc.Games.Count; i++)
@@ -240,11 +240,11 @@ internal sealed partial class EditorWindow
             };
             _sync.Add(() => priority.Value = Doc.Priority);
             _details.Children.Add(priority);
-            Text("When games from several profiles are running, the highest priority shows.", tight: true);
+            Text("When several profiles list the same game, the highest priority shows.", tight: true);
             if (!HasIdle)
             {
-                Heading("When no game is running");
-                Text("Windows shows its own lighting, and this layout can take up to 30 seconds to appear when you start the game. With an idle layout, it appears within a second.");
+                Heading("When the game is not in focus");
+                Text("Windows shows its own lighting, and this layout can take up to 30 seconds to appear when you start or switch back to the game. With an idle layout, it appears within a second.");
                 ActionButton("Create an idle layout", "CreateIdle", NewIdle, "Start from the example idle layout");
             }
         }
@@ -507,7 +507,7 @@ internal sealed partial class EditorWindow
         }));
     }
 
-    /// <summary>Whether any profile, saved or not, shows when no game is running.</summary>
+    /// <summary>Whether any profile, saved or not, shows when no game with a profile is in focus.</summary>
     private bool HasIdle => Entries.Any(e => e.Document is { IsIdleLayout: true });
 
     /// <summary>Another profile with no games, if this one has none either.</summary>

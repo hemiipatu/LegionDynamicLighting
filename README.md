@@ -74,7 +74,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 
 ## 🎮 Per-Game Lighting Profiles
 
-**Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game runs, and goes back to an idle layout (or to Windows' own effect) when it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
+**Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
@@ -123,7 +123,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 {
   "name": "Call of Duty: Warzone",
   "games": ["cod.exe"],          // one or more executables; no games = the idle layout
-  "priority": 0,                 // optional: higher wins when two games run at once
+  "priority": 0,                 // optional: higher wins when two profiles list the same game
   "brightness": 1.0,             // optional: 0 to 1
   "base": "#280C00",             // every lamp not listed below
   "accent": "#FF3C00",           // optional: light bar, vents and logo
@@ -137,7 +137,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 }
 ```
 
-- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
+- **Choosing a profile:** a game's profile shows while that game's window is in focus. When you switch to another window, such as the desktop, a browser or a second game without a profile, the profile without `games` is shown. If several profiles list the same game, the higher `priority` wins, then the first by file name. With no idle layout, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
 - **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
 - **Effects:** an optional `effects` list, drawn over the colours in order. Each has a `type`, and where it applies `colours`, `speed` (1 is normal, 0.1 to 5), `direction` (`right`, `left`, `up`, `down` or an angle in degrees) and `size` (0.05 to 2). `keys` and `zones` (`lightBar`, `vents`, `logo`) say what it covers; with neither it covers the whole keyboard. For example `{ "type": "wave", "colours": ["#FF0000", "#0000FF"], "size": 0.3 }`.
 
