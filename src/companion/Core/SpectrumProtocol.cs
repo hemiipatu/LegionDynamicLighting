@@ -260,6 +260,9 @@ public sealed class SpectrumKeyMap(IReadOnlyList<ushort[]> rows, IReadOnlyList<u
         return codes;
     }
 
+    public bool SameAs(SpectrumKeyMap other) =>
+        Rows.Count == other.Rows.Count && Rows.Zip(other.Rows).All(p => p.First.SequenceEqual(p.Second)) && Extra.SequenceEqual(other.Extra);
+
     /// <summary>ISO keyboards (UK and most of Europe) have the extra key beside Enter, code 0xA8.</summary>
     public bool IsIso => Rows.Any(r => r.Contains((ushort)0xA8));
 }

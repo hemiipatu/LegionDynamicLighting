@@ -213,6 +213,18 @@ From a command line:
 
 Without `--slot`, the keyboard profile showing now is used. `--layout us` or `--layout uk` sets the Windows keyboard layout for the punctuation keys, as for `import-llt`.
 
+### Reporting your keyboard
+
+Only the Legion 7 16IAX7 has been tested. If you have another Legion with a per-key RGB keyboard, a report of its lights lets that model be tested without having one:
+
+```powershell
+.\LegionLightingProfiles.exe keyboard-report
+```
+
+It saves `data\keyboard-report.txt` in the app folder (`--out` saves it elsewhere): the laptop model, the keyboard controller's USB product ID and version, and the code of every light. It holds no serial numbers or names. The command only reads: it changes no light, stored profile or setting, and works without the driver or administrator rights. If the keyboard is another kind, the report says so.
+
+Each report in `tests/keyboards/` is run through the driver's lamp code and the app's key and light bar, vent and logo detection by the tests. To add one, save it there, run `make -C tests keyboards` to write its `.lamps` file, check that, and run both sets of tests. The `made-up-` ones stand in for other layouts until real reports arrive.
+
 ### Importing from Lenovo Legion Toolkit
 
 In LLT's **Keyboard** page, design the layout and **Export** it, then choose **New profile** > **Import from Lenovo Legion Toolkit...** in the editor, or tray icon > **Import LLT layout...**, or:
@@ -260,7 +272,7 @@ LegionDynamicLighting/
 │   │   └── profiles/                   (Example profiles, built into the app)
 │   ├── core/                           (Portable C: LampArray model and Spectrum protocol)
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
-├── tests/                              (Unit tests for src/core, run with make)
+├── tests/                              (Unit tests for src/core, run with make; keyboards/ holds keyboard reports)
 ├── tools/                              (package-companion.sh: builds the app into dist/; scripts its build uses)
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
@@ -357,7 +369,7 @@ Tested on the Legion 7 16IAX7 (82TD), Windows 11 26H2, December 2026:
 Not checked yet:
 
 - Key bindings: games or apps lighting individual keys (for example W, A, S and D). On Japanese keyboards four keys that sit in different places (codes `0x4C`, `0x4D`, `0x4E` and `0x60`) are left unbound, because the sources disagree on where they are.
-- Other Spectrum models and keyboard layouts.
+- Other Spectrum models and keyboard layouts. The tests run made-up US and Japanese key maps, and ones without the logo, light bar or vents; no real one but the Legion 7 16IAX7's (UK) has been seen.
 - Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
 - That Windows takes control again after sleep without the device being restarted.
 
@@ -415,6 +427,7 @@ tools/package-companion.sh
 | `scripts/Install-LegionDynamicLighting.ps1` | Checks the PC, signs the catalog with a local certificate, creates the device and installs the driver | Windows |
 | `scripts/Uninstall-LegionDynamicLighting.ps1` | Removes the device, driver package and certificate, and checks nothing is left | Windows |
 | `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
+| `tests/keyboards/` | Keyboard reports (`.txt`) and the lamps the driver makes from them (`.lamps`) | All |
 | `src/companion/App/` | Legion Lighting Profiles: tray menu, game detection, Dynamic Lighting control, the keyboard's own memory | Windows |
 | `src/companion/Editor/` | Profile editor (WinUI 3), a library the app opens | Windows |
 | `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model, settings, backups and where files are kept | All |
