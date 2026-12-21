@@ -106,7 +106,7 @@ NTSTATUS EvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceInit)
 }
 
 /* Reads a size in micrometres, accepting 1 cm to 1 m; anything else keeps Size as it is. */
-static VOID ReadMicrometres(_In_ WDFKEY Key, _In_ PCWSTR Name, _Inout_ ULONG *Size)
+static VOID ReadMicrometres(_In_ WDFKEY Key, _In_ PCWSTR Name, _Inout_ uint32_t *Size)
 {
     UNICODE_STRING name;
     ULONG value;
