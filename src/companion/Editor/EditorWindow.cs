@@ -268,6 +268,8 @@ internal sealed partial class EditorWindow : Window
         /// <summary>When the file was last written as far as the editor knows, to notice changes made elsewhere.</summary>
         public DateTime Written { get; set; }
         public ListViewItem? Item { get; set; }
+        /// <summary>True once its file has been an idle layout while the editor was open, to say what giving it a game changes.</summary>
+        public bool WasIdle { get; set; } = path is not null && history?.Document.IsIdleLayout == true;
     }
 
     private readonly Options _options;
@@ -1191,6 +1193,7 @@ internal sealed partial class EditorWindow : Window
             return false;
         }
         history.MarkSaved();
+        entry.WasIdle |= history.Document.IsIdleLayout;
         if (entry == _current)
             ShowProfile();
         else
