@@ -98,7 +98,7 @@ public static class UpdateCheck
     private static bool Bool(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 }
 
-/// <summary>What the last check found, kept beside the app for the tray and the editor.</summary>
+/// <summary>What the last check found, kept in the app's data folder for the tray and the editor.</summary>
 public sealed class UpdateState
 {
     public const string FileName = "update-check.json";
@@ -139,12 +139,8 @@ public sealed class UpdateState
     }
 
     /// <exception cref="IOException">It could not be written.</exception>
-    public void Save(string folder)
-    {
-        var path = Path.Combine(folder, FileName);
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this, UpdateStateJsonContext.Default.UpdateState) + Environment.NewLine);
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    public void Save(string folder) =>
+        AppFiles.Write(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, UpdateStateJsonContext.Default.UpdateState) + "\n");
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]

@@ -101,7 +101,7 @@ internal sealed partial class EditorWindow
         var (folder, _) = BackupFolder();
         try
         {
-            var path = Backups.Create(_options.ProfilesFolder, Options.AppFolder, folder, reason, about, Version);
+            var path = Backups.Create(_options.ProfilesFolder, AppFiles.DataFolder, folder, reason, about, Version);
             Backups.Prune(folder, _settings.CopiesToKeep);
             _options.Write($"Backed up the profiles to {path}");
             return path;
@@ -122,7 +122,7 @@ internal sealed partial class EditorWindow
         var (folder, _) = BackupFolder();
         try
         {
-            Backups.Create(_options.ProfilesFolder, Options.AppFolder, folder, BackupReason.BeforeDelete, entry.Name, Version);
+            Backups.Create(_options.ProfilesFolder, AppFiles.DataFolder, folder, BackupReason.BeforeDelete, entry.Name, Version);
             Backups.Prune(folder, _settings.CopiesToKeep);
             return true;
         }
@@ -197,7 +197,7 @@ internal sealed partial class EditorWindow
             return;
         try
         {
-            Backups.Create(_options.ProfilesFolder, Options.AppFolder, file.Path, BackupReason.Export, appVersion: Version);
+            Backups.Create(_options.ProfilesFolder, AppFiles.DataFolder, file.Path, BackupReason.Export, appVersion: Version);
             Announce($"Exported the profiles and settings to {Path.GetFileName(file.Path)}.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -239,7 +239,7 @@ internal sealed partial class EditorWindow
             return;
         try
         {
-            Backups.Restore(path, _options.ProfilesFolder, Options.AppFolder, settings);
+            Backups.Restore(path, _options.ProfilesFolder, AppFiles.DataFolder, settings);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -249,7 +249,7 @@ internal sealed partial class EditorWindow
         ReloadProfiles();
         if (settings)
         {
-            _settings = EditorSettings.Load(Options.AppFolder);
+            _settings = EditorSettings.Load(AppFiles.DataFolder);
             UseTheme(_settings.Theme);
             UseLayout();
             RebuildSettings();

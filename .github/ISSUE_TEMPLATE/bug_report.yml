@@ -57,7 +57,7 @@ body:
     id: error
     attributes:
       label: Error Message
-      description: Paste the full text of any error message, the installer's output, or the lines from LegionLightingProfiles.log (next to the app) around the problem.
+      description: Paste the full text of any error message, the installer's output, or the lines from LegionLightingProfiles.log (in the app's data folder) around the problem.
       render: text
     validations:
       required: false

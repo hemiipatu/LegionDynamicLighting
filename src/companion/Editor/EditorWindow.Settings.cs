@@ -194,7 +194,7 @@ internal sealed partial class EditorWindow
         Link("Report a problem", "ReportProblem", () => _ = Launcher.LaunchUriAsync(new Uri("https://github.com/hemiipatu/LegionDynamicLighting/issues/new/choose")));
         if (_options.Tray is { } withLog)
             Link("Open the log file", "OpenLog", () => Attempt("open the log file", () => OpenPath(withLog.LogFile)));
-        Link("Licences", "Licences", () => Attempt("open the licences", () => OpenPath(Path.Combine(Options.AppFolder, "licences"))));
+        Link("Licences", "Licences", () => Attempt("open the licences", () => OpenPath(Path.Combine(AppFiles.AppFolder, "licences"))));
         group.Children.Add(about);
 
         ((Button)page.FindName("Back")).Click += (_, _) => CloseSettings(focus: true);
@@ -219,7 +219,7 @@ internal sealed partial class EditorWindow
         void Change(EditorSettings settings)
         {
             _settings = settings;
-            Attempt("save the settings", () => settings.Save(Options.AppFolder), "Your choice applies until you close the editor.");
+            Attempt("save the settings", () => settings.Save(AppFiles.DataFolder), "Your choice applies until you close the editor.");
         }
 
         void Attempt(string what, Action action, string? then = null)
@@ -354,16 +354,16 @@ internal sealed partial class EditorWindow
             spinner.IsActive = true;
             spinner.Visibility = Visibility.Visible;
             icon.Visibility = Visibility.Collapsed;
-            var state = UpdateState.Load(Options.AppFolder);
+            var state = UpdateState.Load(AppFiles.DataFolder);
             string? problem = null;
             try
             {
                 var found = await UpdateCheck.CheckAsync(AppVersion, _settings.Prereleases(AppVersion));
-                state = UpdateState.Load(Options.AppFolder);
+                state = UpdateState.Load(AppFiles.DataFolder);
                 state.Found(found, DateTimeOffset.Now);
                 try
                 {
-                    state.Save(Options.AppFolder);
+                    state.Save(AppFiles.DataFolder);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
@@ -386,8 +386,8 @@ internal sealed partial class EditorWindow
         }
 
         check.Click += (_, _) => _ = CheckNow();
-        Show(UpdateState.Load(Options.AppFolder));
-        _refreshUpdates = () => Show(UpdateState.Load(Options.AppFolder));
+        Show(UpdateState.Load(AppFiles.DataFolder));
+        _refreshUpdates = () => Show(UpdateState.Load(AppFiles.DataFolder));
 
         var (_, auto) = Switch(group, "\uE823", "Check for updates automatically", "Once a day, from GitHub. Nothing about you or your PC is sent.", "CheckAutomatically");
         auto.IsOn = _settings.CheckForUpdates;
@@ -513,7 +513,7 @@ internal sealed partial class EditorWindow
         _settings = settings;
         try
         {
-            settings.Save(Options.AppFolder);
+            settings.Save(AppFiles.DataFolder);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

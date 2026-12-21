@@ -297,7 +297,7 @@ internal sealed partial class EditorWindow : Window
     public EditorWindow(Options options, EditorTask task = EditorTask.Edit, bool showing = false)
     {
         _options = options;
-        _settings = EditorSettings.Load(Options.AppFolder);
+        _settings = EditorSettings.Load(AppFiles.DataFolder);
         _windowsTheme = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
         Editor.Stage.Use(_windowsTheme.HighContrast);
         _root = (Grid)XamlReader.Load(Shell);

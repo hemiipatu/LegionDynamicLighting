@@ -1,10 +1,12 @@
+using LegionLightingProfiles.Core;
+
 namespace LegionLightingProfiles;
 
-/// <summary>A small log file next to the exe, restarted when it passes 1 MB.</summary>
+/// <summary>A small log file in the app's data folder, restarted when it passes 1 MB.</summary>
 internal static class Log
 {
     private static readonly object Gate = new();
-    public static readonly string LogPath = Path.Combine(Program.AppFolder, "LegionLightingProfiles.log");
+    public static readonly string LogPath = Path.Combine(AppFiles.DataFolder, AppFiles.LogName);
 
     static Log()
     {
@@ -27,6 +29,7 @@ internal static class Log
         {
             try
             {
+                Directory.CreateDirectory(AppFiles.DataFolder);
                 File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}\n");
             }
             catch (IOException)

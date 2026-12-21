@@ -91,7 +91,7 @@ public class UpdateCheckTests
         var folder = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            File.WriteAllText(Path.Combine(folder, "editor-settings.json"), """{ "theme": "dark", "layout": "uk" }""");
+            File.WriteAllText(Path.Combine(folder, "settings.json"), """{ "theme": "dark", "layout": "uk" }""");
             var settings = EditorSettings.Load(folder);
             Assert.Equal(EditorTheme.Dark, settings.Theme);
             Assert.True(settings.CheckForUpdates);

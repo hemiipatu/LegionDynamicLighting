@@ -66,7 +66,7 @@ public sealed class KeyboardSlotRecord
     }
 }
 
-/// <summary>The records of all six keyboard profiles, kept in one file next to the app.</summary>
+/// <summary>The records of all six keyboard profiles, kept in one file in the app's data folder.</summary>
 public sealed class KeyboardSlotRecords
 {
     public const string FileName = "keyboard-memory.json";
@@ -97,12 +97,8 @@ public sealed class KeyboardSlotRecords
     }
 
     /// <exception cref="IOException">It could not be written.</exception>
-    public void Save(string folder)
-    {
-        var path = Path.Combine(folder, FileName);
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(this, KeyboardSlotRecordsJsonContext.Default.KeyboardSlotRecords) + Environment.NewLine);
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    public void Save(string folder) =>
+        AppFiles.Write(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, KeyboardSlotRecordsJsonContext.Default.KeyboardSlotRecords) + "\n");
 
     /// <summary>Notes what was written to a slot, in the records in a folder.</summary>
     public static void Note(string folder, KeyboardSlotRecord record)

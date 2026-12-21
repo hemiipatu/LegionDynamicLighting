@@ -41,7 +41,8 @@ public sealed record BackupInfo(string Path, BackupManifest Manifest);
 /// </summary>
 public static class Backups
 {
-    public const string SettingsFile = "editor-settings.json";
+    public const string SettingsFile = AppFiles.SettingsName;
+    private const string OldSettingsFile = "editor-settings.json"; // its name in backups made before the data folder
     public const int DefaultCopies = 30, MinCopies = 1, MaxCopies = 365;
     private const string Prefix = "backup-", Manifest = "manifest.json", ProfilesDir = "profiles/";
     private const long MaxEntry = 5 * 1024 * 1024; // far beyond any profile; anything bigger is not one
@@ -73,22 +74,22 @@ public static class Backups
     }
 
     /// <summary>The files a backup takes: each profile, and the settings if there are any.</summary>
-    private static List<(string Name, string Path)> Sources(string profilesFolder, string appFolder)
+    private static List<(string Name, string Path)> Sources(string profilesFolder, string dataFolder)
     {
         var files = Directory.Exists(profilesFolder)
             ? Directory.GetFiles(profilesFolder, "*.json").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).Select(p => (ProfilesDir + Path.GetFileName(p), p)).ToList()
             : [];
-        var settings = Path.Combine(appFolder, SettingsFile);
+        var settings = Path.Combine(dataFolder, SettingsFile);
         if (File.Exists(settings))
             files.Add((SettingsFile, settings));
         return files;
     }
 
     /// <summary>A hash of the profiles and settings as they are now.</summary>
-    public static string Fingerprint(string profilesFolder, string appFolder)
+    public static string Fingerprint(string profilesFolder, string dataFolder)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var (name, path) in Sources(profilesFolder, appFolder))
+        foreach (var (name, path) in Sources(profilesFolder, dataFolder))
         {
             hash.AppendData(Encoding.UTF8.GetBytes(name.ToLowerInvariant() + "\n"));
             hash.AppendData(File.ReadAllBytes(path));
@@ -98,14 +99,14 @@ public static class Backups
 
     /// <summary>Writes a backup into a folder, or to the file given; returns its path.</summary>
     /// <exception cref="IOException">It could not be written.</exception>
-    public static string Create(string profilesFolder, string appFolder, string folderOrFile, BackupReason reason, string? about = null, string? appVersion = null, DateTimeOffset? now = null)
+    public static string Create(string profilesFolder, string dataFolder, string folderOrFile, BackupReason reason, string? about = null, string? appVersion = null, DateTimeOffset? now = null)
     {
         var when = now ?? DateTimeOffset.Now;
         var path = reason == BackupReason.Export ? folderOrFile : Path.Combine(folderOrFile, $"{Prefix}{when.ToLocalTime():yyyy-MM-dd-HHmmss}.zip");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         for (var n = 2; reason != BackupReason.Export && File.Exists(path); n++)
             path = Path.Combine(folderOrFile, $"{Prefix}{when.ToLocalTime():yyyy-MM-dd-HHmmss}-{n}.zip");
-        var sources = Sources(profilesFolder, appFolder);
+        var sources = Sources(profilesFolder, dataFolder);
         var manifest = new BackupManifest
         {
             Created = when,
@@ -113,7 +114,7 @@ public static class Backups
             About = about,
             Profiles = sources.Count(s => s.Name.StartsWith(ProfilesDir, StringComparison.Ordinal)),
             HasSettings = sources.Any(s => s.Name == SettingsFile),
-            Fingerprint = Fingerprint(profilesFolder, appFolder),
+            Fingerprint = Fingerprint(profilesFolder, dataFolder),
             App = appVersion,
         };
         var temp = path + ".tmp";
@@ -182,17 +183,17 @@ public static class Backups
     /// Makes the day's automatic backup if the profiles or settings changed since the newest
     /// backup and none was made today. Returns its path, or null if none was needed.
     /// </summary>
-    public static string? Daily(string profilesFolder, string appFolder, string folder, int keep, string? appVersion = null, DateTimeOffset? now = null)
+    public static string? Daily(string profilesFolder, string dataFolder, string folder, int keep, string? appVersion = null, DateTimeOffset? now = null)
     {
         var when = now ?? DateTimeOffset.Now;
         var newest = List(folder).FirstOrDefault();
         if (newest is not null && newest.Manifest.Created.ToLocalTime().Date == when.ToLocalTime().Date && newest.Manifest.Reason == BackupReason.Automatic)
             return null;
-        if (Sources(profilesFolder, appFolder).Count == 0)
+        if (Sources(profilesFolder, dataFolder).Count == 0)
             return null;
-        if (newest is not null && newest.Manifest.Fingerprint == Fingerprint(profilesFolder, appFolder))
+        if (newest is not null && newest.Manifest.Fingerprint == Fingerprint(profilesFolder, dataFolder))
             return null;
-        var path = Create(profilesFolder, appFolder, folder, BackupReason.Automatic, appVersion: appVersion, now: when);
+        var path = Create(profilesFolder, dataFolder, folder, BackupReason.Automatic, appVersion: appVersion, now: when);
         Prune(folder, keep);
         return path;
     }
@@ -203,7 +204,7 @@ public static class Backups
     /// </summary>
     /// <exception cref="InvalidDataException">It is not a backup this app made.</exception>
     /// <exception cref="IOException">A file could not be written.</exception>
-    public static void Restore(string path, string profilesFolder, string appFolder, bool settings)
+    public static void Restore(string path, string profilesFolder, string dataFolder, bool settings)
     {
         using var zip = ZipFile.OpenRead(path);
         if (zip.GetEntry(Manifest) is null)
@@ -213,7 +214,7 @@ public static class Backups
             && e.FullName.Length > ProfilesDir.Length && e.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
             && e.FullName[ProfilesDir.Length..].IndexOfAny(['/', '\\', ':']) < 0 && e.Name == e.FullName[ProfilesDir.Length..]
             && Path.GetFileName(e.Name) == e.Name && e.Length < MaxEntry).ToList();
-        var settingsEntry = zip.GetEntry(SettingsFile) is { Length: < MaxEntry } s ? s : null;
+        var settingsEntry = (zip.GetEntry(SettingsFile) ?? zip.GetEntry(OldSettingsFile)) is { Length: < MaxEntry } s ? s : null;
 
         Directory.CreateDirectory(profilesFolder);
         var staging = Path.Combine(profilesFolder, $".restoring-{Environment.ProcessId}");
@@ -232,7 +233,12 @@ public static class Backups
             Directory.Delete(staging, recursive: true);
         }
         if (settings && settingsEntry is not null)
-            settingsEntry.ExtractToFile(Path.Combine(appFolder, SettingsFile), overwrite: true);
+        {
+            var target = Path.Combine(dataFolder, SettingsFile);
+            Directory.CreateDirectory(dataFolder);
+            settingsEntry.ExtractToFile(target + ".tmp", overwrite: true);
+            File.Move(target + ".tmp", target, overwrite: true);
+        }
     }
 }
 

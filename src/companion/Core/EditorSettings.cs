@@ -11,11 +11,10 @@ public enum EditorTheme
     Dark,
 }
 
-/// <summary>What the user chose for the editor itself, kept in a file beside the app.</summary>
+/// <summary>What the user chose for the editor and the tray app, kept in settings.json in the app's data folder.</summary>
 public sealed record EditorSettings
 {
-    private const string FileName = "editor-settings.json";
-    private const string OldThemeFile = "editor-theme.txt"; // one word, from the earlier editor
+    private const string FileName = AppFiles.SettingsName;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -60,9 +59,6 @@ public sealed record EditorSettings
             var path = Path.Combine(folder, FileName);
             if (File.Exists(path))
                 return JsonSerializer.Deserialize<EditorSettings>(File.ReadAllText(path), Json) ?? new EditorSettings();
-            path = Path.Combine(folder, OldThemeFile);
-            if (File.Exists(path) && Enum.TryParse<EditorTheme>(File.ReadAllText(path).Trim(), ignoreCase: true, out var theme) && Enum.IsDefined(theme))
-                return new EditorSettings { Theme = theme };
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -73,6 +69,5 @@ public sealed record EditorSettings
 
     /// <exception cref="IOException">The file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The folder is read-only for this user.</exception>
-    public void Save(string folder) =>
-        File.WriteAllText(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, Json).ReplaceLineEndings("\n") + "\n");
+    public void Save(string folder) => AppFiles.Write(Path.Combine(folder, FileName), JsonSerializer.Serialize(this, Json) + "\n");
 }
