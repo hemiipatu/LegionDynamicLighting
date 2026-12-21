@@ -51,6 +51,9 @@ public static class LltConverter
         return Usages.GetValueOrDefault(code);
     }
 
+    /// <summary>The Fn key, which has a light but no HID usage.</summary>
+    public const ushort FnCode = 0x80;
+
     /// <summary>The virtual key Windows gives a HID usage on the US or UK layout, or 0.</summary>
     public static ushort VirtualKeyFor(byte usage, bool ukLayout)
     {
@@ -205,7 +208,7 @@ public static class LltConverter
             var keyName = vk == 0 ? null : KeyNames.CanonicalName(vk);
             if (keyName is null)
             {
-                if (code != 0x80) // Fn has no lamp binding; not worth a warning
+                if (code != FnCode) // Fn has no lamp binding; not worth a warning
                     warnings.Add($"Spectrum key code 0x{code:X2} has no key name; left at the base colour");
                 continue;
             }

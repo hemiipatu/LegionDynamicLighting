@@ -468,12 +468,88 @@ static void test_input_bindings(la_array *a)
     CHECK(buf[28] == 0x64);
 }
 
-int main(void)
+/* Reads one "row:" or "extra:" line's hex codes. Returns how many, 0 if it is malformed. */
+static uint8_t read_codes(const char *p, uint16_t *codes)
+{
+    uint8_t n = 0;
+
+    for (;;) {
+        char *end;
+        unsigned long code;
+
+        p += strspn(p, " \r\n");
+        if (*p == '\0') {
+            return n;
+        }
+        code = strtoul(p, &end, 16);
+        if (end == p || code > UINT16_MAX || n == SP_MAX_COLS) {
+            return 0;
+        }
+        codes[n++] = (uint16_t)code;
+        p = end;
+    }
+}
+
+/* Reads the key map out of a keyboard report (see tests/keyboards). */
+static bool read_report(const char *path, sp_keymap *km)
+{
+    char line[512];
+    bool whole = false;
+    bool good = true;
+    FILE *f = fopen(path, "r");
+
+    if (f == NULL) {
+        return false;
+    }
+    memset(km, 0, sizeof(*km));
+    while (good && fgets(line, sizeof(line), f) != NULL) {
+        if (strncmp(line, "row:", 4) == 0) {
+            uint8_t n = km->rows < SP_MAX_ROWS ? read_codes(line + 4, km->codes[km->rows]) : 0;
+
+            good = n != 0 && (km->rows == 0 || n == km->cols);
+            km->cols = n;
+            km->rows++;
+        } else if (strncmp(line, "extra:", 6) == 0) {
+            whole = read_codes(line + 6, km->extra) == km->cols;
+        }
+    }
+    fclose(f);
+    return good && whole && km->rows != 0;
+}
+
+/* Prints the lamps the driver makes for the keyboard in a report, for comparing with its .lamps file. */
+static int print_lamps(const char *path, la_array *a)
+{
+    static const sp_geometry deck = { 330000, 115000, 2000, 33000 }; /* the driver's defaults */
+    sp_keymap km;
+    uint16_t i;
+
+    if (!read_report(path, &km) || sp_build_lamps(&km, &deck, a) == 0) {
+        fprintf(stderr, "%s: no whole key map\n", path);
+        return 1;
+    }
+    printf("# lamp, code, x and y in micrometres, HID usage of its key (00 for none)\n");
+    for (i = 0; i < a->lamp_count; i++) {
+        const la_lamp *lamp = &a->lamps[i];
+
+        printf("%u %03X %u %u %02X\n", (unsigned)i, (unsigned)lamp->key_code, (unsigned)lamp->x_um,
+               (unsigned)lamp->y_um, (unsigned)lamp->input_binding);
+    }
+    return 0;
+}
+
+int main(int argc, char **argv)
 {
     la_array *a = calloc(1, sizeof(*a));
 
     if (a == NULL) {
         return 2;
+    }
+    if (argc == 3 && strcmp(argv[1], "lamps") == 0) {
+        int result = print_lamps(argv[2], a);
+
+        free(a);
+        return result;
     }
     test_descriptor();
     test_build_lamps(a);

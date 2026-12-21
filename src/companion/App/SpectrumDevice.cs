@@ -17,8 +17,8 @@ internal sealed class SpectrumDevice : IDisposable
 
     public void Dispose() => _handle.Dispose();
 
-    /// <summary>Opens the keyboard, or returns null if there is no Spectrum keyboard.</summary>
-    public static SpectrumDevice? Open()
+    /// <summary>Opens the keyboard, or returns null if there is no Spectrum keyboard. Replies gets the start of each answer, for a report.</summary>
+    public static SpectrumDevice? Open(List<string>? replies = null)
     {
         HidD_GetHidGuid(out var guid);
         foreach (var path in InterfacePaths(guid))
@@ -31,11 +31,14 @@ internal sealed class SpectrumDevice : IDisposable
             var device = new SpectrumDevice(handle);
             try
             {
-                if (SpectrumProtocol.IsCompatible(device.Transact(SpectrumProtocol.CompatibilityRequest())))
+                var reply = device.Transact(SpectrumProtocol.CompatibilityRequest());
+                replies?.Add(Convert.ToHexString(reply, 0, 8));
+                if (SpectrumProtocol.IsCompatible(reply))
                     return device;
             }
-            catch (SpectrumException)
+            catch (SpectrumException e)
             {
+                replies?.Add(e.Message);
             }
             device.Dispose();
         }
@@ -122,20 +125,32 @@ internal sealed class SpectrumDevice : IDisposable
             throw new SpectrumException($"Writing to the keyboard failed (error {Marshal.GetLastPInvokeError()})");
     }
 
-    private static bool IsSpectrumCollection(string path)
+    /// <summary>Every HID collection of the lighting controller, whether or not it is a Spectrum keyboard.</summary>
+    public static List<LightingCollection> Collections()
+    {
+        HidD_GetHidGuid(out var guid);
+        return [.. InterfacePaths(guid).Select(Describe).OfType<LightingCollection>()];
+    }
+
+    private static bool IsSpectrumCollection(string path) => Describe(path)?.FeatureLength == SpectrumProtocol.ReportLength;
+
+    /// <summary>The collection at a path, or null if it is not the lighting controller's.</summary>
+    private static LightingCollection? Describe(string path)
     {
         // Opened without access rights, so devices Windows holds exclusively can still be queried.
         using var handle = CreateFileW(path, 0, FileShareRead | FileShareWrite, 0, OpenExisting, 0, 0);
         if (handle.IsInvalid)
-            return false;
+            return null;
         var attributes = new HiddAttributes { Size = Marshal.SizeOf<HiddAttributes>() };
         if (!HidD_GetAttributes(handle, ref attributes) || attributes.VendorId != 0x048D)
-            return false;
+            return null;
         if (!HidD_GetPreparsedData(handle, out var preparsed))
-            return false;
+            return null;
         try
         {
-            return HidP_GetCaps(preparsed, out var caps) == HidpStatusSuccess && caps.FeatureReportByteLength == SpectrumProtocol.ReportLength;
+            return HidP_GetCaps(preparsed, out var caps) == HidpStatusSuccess
+                ? new LightingCollection(attributes.ProductId, attributes.VersionNumber, caps.UsagePage, caps.Usage, caps.FeatureReportByteLength)
+                : null;
         }
         finally
         {
