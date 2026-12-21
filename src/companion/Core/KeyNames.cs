@@ -22,7 +22,7 @@ public sealed record KeyTarget(int? LampIndex, IReadOnlyList<IReadOnlyList<ushor
 public static class KeyNames
 {
     // Canonical is filled by Build, so it must be declared (and initialised) first.
-    private static readonly Dictionary<ushort, string> Canonical = new();
+    private static readonly Dictionary<ushort, string> Canonical = [];
     private static readonly Dictionary<string, KeyTarget> Names = Build();
 
     /// <summary>Resolves a key name, "Lamp:12" or "VK:0x41". Case is ignored.</summary>

@@ -87,8 +87,7 @@ public static class LltConverter
     }
 
     // LLT effects that light everything from another source; they have no key colours.
-    private static readonly HashSet<string> AllLightsEffects = new(StringComparer.OrdinalIgnoreCase)
-        { "AudioBounce", "AudioRipple", "AuroraSync", "10", "11", "12" };
+    private static readonly HashSet<string> AllLightsEffects = [with(StringComparer.OrdinalIgnoreCase), "AudioBounce", "AudioRipple", "AuroraSync", "10", "11", "12"];
 
     // LLT's SpectrumKeyboardBacklightEffectType values, for files that store numbers.
     private static readonly string[] EffectNames =
@@ -232,7 +231,7 @@ public static class LltConverter
         foreach (var effect in effects)
         {
             // With no keys or zones named, an effect covers the whole keyboard.
-            if (effect.Zones?.Count == LightingZones.All.Count() && AllKeys(uk).IsSubsetOf(effect.Keys ?? []))
+            if (effect.Zones?.Count == LightingZones.All.Length && AllKeys(uk).IsSubsetOf(effect.Keys ?? []))
                 effect.Keys = effect.Zones = null;
         }
 
@@ -253,13 +252,13 @@ public static class LltConverter
         var groups = keyColours
             .Where(k => k.Colour != baseColour)
             .GroupBy(k => k.Colour)
-            .Select(g => new ProfileKeyGroup { Colour = g.Key.ToString(), Keys = g.Select(k => k.Name).ToList() })
+            .Select(g => new ProfileKeyGroup { Colour = g.Key.ToString(), Keys = [.. g.Select(k => k.Name)] })
             .ToList();
 
         var file = new ProfileFile
         {
             Name = name,
-            Games = games.ToList(),
+            Games = [.. games],
             Base = baseColour.ToString(),
             Accent = accent?.ToString(),
             Keys = groups,
@@ -271,7 +270,7 @@ public static class LltConverter
     }
 
     private static HashSet<string> AllKeys(bool uk) =>
-        (uk ? KeyboardLayout.Uk : KeyboardLayout.Us).Keys.Select(k => k.Key).OfType<string>().Select(k => ProfileDocument.Canonical(k) ?? k).ToHashSet();
+        [.. (uk ? KeyboardLayout.Uk : KeyboardLayout.Us).Keys.Select(k => k.Key).OfType<string>().Select(k => ProfileDocument.Canonical(k) ?? k)];
 
     /// <summary>The nearest effect here to an animated one in LLT, without what it covers, or null for a steady colour.</summary>
     private static ProfileEffect? Animated(JsonElement effect, string type, List<Rgb> colours)

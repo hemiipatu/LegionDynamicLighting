@@ -12,7 +12,7 @@ internal sealed partial class EditorWindow
 {
     private const string SettingsMarkup = """
         <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Padding="24,18,24,24" Spacing="12" MaxWidth="1100" HorizontalAlignment="Stretch">
+          <StackPanel Padding="24,18,24,24" Spacing="12" MaxWidth="1100" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,4">
               <Button x:Name="Back" Style="{ThemeResource SubtleButtonStyle}" Padding="8" ToolTipService.ToolTip="Back to the profile (Esc)" AutomationProperties.Name="Back to the profile" AutomationProperties.AutomationId="SettingsBack"><FontIcon Glyph="&#xE72B;" FontSize="16"/></Button>
               <TextBlock Text="Settings" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
@@ -43,6 +43,9 @@ internal sealed partial class EditorWindow
         WindowsKeyboardLayout.Uk => KeyboardLayout.Uk,
         _ => WindowsUsesUs ? KeyboardLayout.Us : KeyboardLayout.Uk,
     };
+
+    /// <summary>The layout the keyboard is drawn in, as the keyboard's memory names it.</summary>
+    private WindowsKeyboardLayout DrawnLayout => _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
 
     // ---- The page ----
 
@@ -141,6 +144,8 @@ internal sealed partial class EditorWindow
         }
         Row(group, "\uE781", "Dynamic Lighting", "Choose this app under Background light control.",
             Button("Open", "DynamicLighting", () => _ = Launcher.LaunchUriAsync(new Uri("ms-settings:personalization-lighting")), "\uE8A7"));
+        if (_options.Memory.WindowsSlot() is (true, var windowsSlotNow))
+            MakeWindowsSlot(group, windowsSlotNow, page);
 
         // ---- Updates
         group = Group(right, "Updates");
@@ -162,18 +167,18 @@ internal sealed partial class EditorWindow
         Row(group, "\uE8B5", "Import from Legion Toolkit", "Makes a new profile from a Lenovo Legion Toolkit layout.", Button("Import\u2026", "ImportLlt", Import));
 
         // ---- About
-        group = Group(left, "About");
+        group = Group(right, "About"); // last, after Updates and Backups, in one column or two
         var version = typeof(EditorWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
         var about = Load<StackPanel>("""
-            <StackPanel Spacing="10" Padding="16,14">
+            <StackPanel Spacing="6" Padding="16,12">
               <StackPanel Orientation="Horizontal" Spacing="14">
-                <Image x:Name="Logo" Width="32" Height="32"/>
+                <Image x:Name="Logo" Width="24" Height="24" Margin="-3,0" VerticalAlignment="Center"/>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock x:Name="Name" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                   <TextBlock Text="Free software under the GNU GPL v3. Tested on a Legion 7 16IAX7 only." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                 </StackPanel>
               </StackPanel>
-              <StackPanel x:Name="Links" Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0"/>
+              <StackPanel x:Name="Links" Orientation="Horizontal" Spacing="4" Margin="24,0,0,0"/>
             </StackPanel>
             """);
         ((TextBlock)about.FindName("Name")).Text = $"Legion Lighting Profiles {version}";
@@ -190,7 +195,7 @@ internal sealed partial class EditorWindow
         if (_options.Tray is { } withLog)
             Link("Open the log file", "OpenLog", () => Attempt("open the log file", () => OpenPath(withLog.LogFile)));
         Link("Licences", "Licences", () => Attempt("open the licences", () => OpenPath(Path.Combine(Options.AppFolder, "licences"))));
-        Card(group).Child = about;
+        group.Children.Add(about);
 
         ((Button)page.FindName("Back")).Click += (_, _) => CloseSettings(focus: true);
         page.KeyDown += (_, e) =>
@@ -236,6 +241,64 @@ internal sealed partial class EditorWindow
 
     private Action? _refreshStartup;
 
+    /// <summary>
+    /// Keyboard profile for Windows: while Windows lights the keyboard, the keyboard still runs one of
+    /// its own profiles underneath, which shows through dimly on the light bar and vents. Choosing one
+    /// makes it one for Windows lighting (Lenovo's Aurora sync, which lights nothing itself) and has
+    /// the driver use it.
+    /// </summary>
+    private void MakeWindowsSlot(StackPanel group, int? slot, ScrollViewer page)
+    {
+        string[] items = ["The one showing", .. Enumerable.Range(SpectrumProtocol.FirstSlot, SpectrumProtocol.LastSlot).Select(n => $"Keyboard profile {n}")];
+        var box = Choice(group, "\uE7F4", "Keyboard profile for Windows", "Set aside for Windows lighting, so the keyboard's own lighting does not show through on the light bar and vents.", "WindowsSlot", items);
+        box.SelectedIndex = slot ?? 0;
+        var shown = slot;
+        var changing = false;
+        box.SelectionChanged += async (_, _) =>
+        {
+            if (changing)
+                return;
+            int? chosen = box.SelectedIndex > 0 ? box.SelectedIndex : null;
+            if (chosen == shown)
+                return;
+            void Back()
+            {
+                changing = true;
+                box.SelectedIndex = shown ?? 0;
+                changing = false;
+            }
+            var problem = (InfoBar)page.FindName("Problem");
+            problem.IsOpen = false;
+            var (title, text, button) = chosen is { } n
+                ? ($"Use keyboard profile {n} for Windows?",
+                   $"Keyboard profile {n} is set up for Windows lighting, as Lenovo's software does, so nothing shows through the colours Windows sends. What it holds now is backed up first, and Keyboard memory can put it back. Windows then asks to let this app change the driver's setting, and the keyboard lighting restarts.",
+                   $"Use profile {n}")
+                : ("Stop using a keyboard profile for Windows?",
+                   "The driver goes back to the keyboard profile that is showing, whose lighting can show through. Windows asks to let this app change the driver's setting, and the keyboard lighting restarts.",
+                   "Stop using it");
+            if (await Ask(title, text, button) != ContentDialogResult.Primary)
+            {
+                Back();
+                return;
+            }
+            box.IsEnabled = false;
+            var failed = await _options.Memory.UseWindowsSlot(chosen);
+            box.IsEnabled = true;
+            if (failed is null)
+            {
+                shown = chosen;
+                Announce(chosen is { } done ? $"Windows lighting now runs over keyboard profile {done}, which shows nothing of its own." : "Windows lighting now runs over the keyboard profile showing.");
+                return;
+            }
+            Back();
+            if (failed.Length == 0)
+                return; // they said no to running as administrator
+            problem.Title = "Could not change the keyboard profile for Windows";
+            problem.Message = failed;
+            problem.IsOpen = true;
+        };
+    }
+
     private static readonly Version AppVersion = typeof(EditorWindow).Assembly.GetName().Version ?? new Version(0, 0);
 
     /// <summary>The Updates card: what the last check found, Check now, and the two choices.</summary>
@@ -266,7 +329,10 @@ internal sealed partial class EditorWindow
             get.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
             check.Visibility = newer is null ? Visibility.Visible : Visibility.Collapsed;
             icon.Glyph = newer is null ? "\uE895" : "\uE896";
-            icon.Foreground = newer is null ? null : (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            if (newer is null)
+                icon.ClearValue(IconElement.ForegroundProperty);
+            else
+                icon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
             if (newer is not null)
             {
                 title.Text = $"Version {UpdateCheck.Show(newer.Version)} is available";
@@ -481,6 +547,7 @@ internal sealed partial class EditorWindow
     {
         var keyboard = new KeyboardView(ChosenLayout);
         keyboard.SelectionChanged += OnSelectionChanged;
+        keyboard.GestureEnded += AfterGesture;
         keyboard.Edited += Commit;
         keyboard.Picked += OpenLayerOf;
         keyboard.ResetWanted += ResetLamps;

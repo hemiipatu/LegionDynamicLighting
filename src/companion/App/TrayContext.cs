@@ -11,6 +11,8 @@ internal sealed class TrayContext : ApplicationContext
     private const string StartupTaskId = "LegionLightingProfiles";
 
     private readonly NotifyIcon _icon;
+    private readonly EventWaitHandle _openRequest = new(false, EventResetMode.AutoReset, Program.OpenEditorEvent);
+    private readonly RegisteredWaitHandle _openRequestWait;
     private readonly ToolStripMenuItem _status = new() { Enabled = false };
     private readonly ToolStripMenuItem _device = new() { Enabled = false };
     private readonly ToolStripMenuItem _pause = new("Pause") { CheckOnClick = true };
@@ -22,7 +24,7 @@ internal sealed class TrayContext : ApplicationContext
     private DateTime _nextUpdateCheck, _nextBackup;
     private bool _backingUp;
     private bool _checkingUpdate;
-    private string? _balloonUrl; // where clicking the last notification goes; null for the driver's help
+    private Action? _balloonClick; // what clicking the last notification does
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
@@ -85,13 +87,7 @@ internal sealed class TrayContext : ApplicationContext
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => OpenEditor();
-        _icon.BalloonTipClicked += (_, _) =>
-        {
-            if (_balloonUrl is { } url)
-                OpenUrl(url);
-            else
-                OpenDriverHelp();
-        };
+        _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
         _update.Click += (_, _) => OpenUrl(UpdateState.Load(Program.AppFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
         _nextUpdateCheck = _started + FirstUpdateCheck;
         _nextBackup = _started + TimeSpan.FromMinutes(1);
@@ -108,6 +104,9 @@ internal sealed class TrayContext : ApplicationContext
         _pause.CheckedChanged += (_, _) => _editorTray.PauseChanged();
         _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write) { Tray = _editorTray };
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
+        // Started again while running (from Start, or by clicking one of its notifications in the
+        // notification centre, which Windows does by starting it): the editor opens here instead.
+        _openRequestWait = ThreadPool.RegisterWaitForSingleObject(_openRequest, (_, _) => _ui.Post(_ => OpenEditor(), null), null, Timeout.Infinite, executeOnlyOnce: false);
 
         try
         {
@@ -213,7 +212,7 @@ internal sealed class TrayContext : ApplicationContext
             {
                 _shownNotice = _driverNotice.Message;
                 Log.Write($"Keyboard not found: driver {status.State}" + (status.ProblemCode == 0 ? "" : $", code {status.ProblemCode}"));
-                _balloonUrl = null;
+                _balloonClick = OpenDriverHelp;
                 _icon.ShowBalloonTip(10000, "Keyboard not found", _driverNotice.Message, ToolTipIcon.Warning);
             }
             UpdateMenu();
@@ -261,7 +260,8 @@ internal sealed class TrayContext : ApplicationContext
             ShowUpdate(latest);
             if (tell)
             {
-                _balloonUrl = t.Result!.Url;
+                var url = t.Result!.Url;
+                _balloonClick = () => OpenUrl(url);
                 _icon.ShowBalloonTip(10000, "Update available", $"Legion Lighting Profiles {UpdateCheck.Show(t.Result.Version)} is out; you have {UpdateCheck.Show(AppVersion)}. Click to see what's new and get it.", ToolTipIcon.Info);
             }
         }, null), TaskScheduler.Default);
@@ -352,7 +352,10 @@ internal sealed class TrayContext : ApplicationContext
         foreach (var p in problems)
             Log.Write("  " + p);
         if (problems.Count > 0)
-            _icon.ShowBalloonTip(5000, "Legion Lighting Profiles", $"{problems.Count} problem(s) in the profiles. Open the menu, Show problems.", ToolTipIcon.Warning);
+        {
+            _balloonClick = ShowProblems;
+            _icon.ShowBalloonTip(5000, "Legion Lighting Profiles", $"{problems.Count} problem(s) in the profiles. Click to see them, or open the menu, Show problems.", ToolTipIcon.Warning);
+        }
     }
 
     private void UpdateMenu()
@@ -504,6 +507,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
+            _openRequestWait.Unregister(null);
+            _openRequest.Dispose();
             _timer.Dispose();
             _editor.Dispose();
             _watcher?.Dispose();

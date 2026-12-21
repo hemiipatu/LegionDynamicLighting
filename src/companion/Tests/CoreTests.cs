@@ -48,8 +48,8 @@ public class KeyNameTests
     public void ModifiersFallBackToTheGenericKey()
     {
         Assert.True(KeyNames.TryResolve("Shift", out var t));
-        Assert.Equal(new ushort[] { 0xA0 }, t.VirtualKeyChoices[0]);
-        Assert.Equal(new ushort[] { 0x10 }, t.VirtualKeyChoices[1]);
+        Assert.Equal([0xA0], t.VirtualKeyChoices[0]);
+        Assert.Equal([0x10], t.VirtualKeyChoices[1]);
     }
 
     [Fact]
@@ -116,12 +116,12 @@ public class ProfileLoaderTests
         var p = ProfileLoader.Load(path, warnings);
 
         Assert.Equal("Warzone", p.Name);
-        Assert.Equal(new[] { "cod", "other" }, p.Games);
+        Assert.Equal(["cod", "other"], p.Games);
         Assert.Equal(2, p.Priority);
         Assert.Equal(0.5, p.Brightness);
         Assert.Equal(new Rgb(16, 0, 0), p.Base);
         Assert.Equal(new Rgb(255, 0, 0), p.Accent);
-        Assert.Equal(new[] { "W", "A", "S", "D" }, p.Groups[0].Names);
+        Assert.Equal(["W", "A", "S", "D"], p.Groups[0].Names);
         Assert.Contains(warnings, w => w.Contains("'Nope'"));
         Assert.False(p.IsIdleLayout);
     }
@@ -162,7 +162,7 @@ public class ProfileLoaderTests
         var problems = new List<string>();
         var profiles = ProfileLoader.LoadFolder(dir.Path, problems);
 
-        Assert.Equal(new[] { "a", "c", "d" }, profiles.Select(p => p.Name));
+        Assert.Equal(["a", "c", "d"], profiles.Select(p => p.Name));
         Assert.Contains(problems, p => p.Contains("b.json"));
         Assert.Contains(problems, p => p.Contains("using c.json as the idle layout"));
     }
@@ -175,7 +175,7 @@ public class ProfileLoaderTests
 public class ProfileSelectorTests
 {
     private static LightingProfile P(string name, int priority, params string[] games) =>
-        new(name, games.Select(LightingProfile.NormaliseGame).ToList(), priority, null, Rgb.Black, null, [], name + ".json");
+        new(name, [.. games.Select(LightingProfile.NormaliseGame)], priority, null, Rgb.Black, null, [], name + ".json");
 
     private readonly List<LightingProfile> _profiles =
     [
@@ -198,7 +198,7 @@ public class ProfileSelectorTests
 
     [Fact]
     public void NoIdleLayoutMeansNoProfile() =>
-        Assert.Null(new ProfileSelector().Select(_profiles.Skip(1).ToList(), "explorer"));
+        Assert.Null(new ProfileSelector().Select([.. _profiles.Skip(1)], "explorer"));
 
     [Fact]
     public void MatchesProcessNamesWithoutCaseOrExtension() =>
@@ -233,7 +233,7 @@ public class FramePlannerTests
 {
     private sealed class FakeLayout : ILampLayout
     {
-        public Dictionary<ushort, int[]> Keys { get; } = new();
+        public Dictionary<ushort, int[]> Keys { get; } = [];
         public int LampCount { get; init; } = 10;
         public IReadOnlyList<int> AccentIndices { get; init; } = [8, 9];
         public IReadOnlyDictionary<int, LightingZone> ZoneLamps { get; init; } = new Dictionary<int, LightingZone>();
@@ -246,11 +246,11 @@ public class FramePlannerTests
 
     private static LightingProfile Profile(Rgb? accent, params (Rgb Colour, string[] Keys)[] groups) =>
         new("t", ["t"], 0, null, Dim, accent,
-            groups.Select(g => new KeyGroup(g.Colour, g.Keys, g.Keys.Select(k =>
+            [.. groups.Select(g => new KeyGroup(g.Colour, g.Keys, [.. g.Keys.Select(k =>
             {
                 Assert.True(KeyNames.TryResolve(k, out var t));
                 return t;
-            }).ToList())).ToList(), "t.json");
+            })]))], "t.json");
 
     [Fact]
     public void FillsBaseAccentThenGroupsInOrder()
@@ -278,16 +278,16 @@ public class FramePlannerTests
     public void ModifierUsesTheGenericKeyOnlyWhenTheSideKeyHasNoLamp()
     {
         var generic = new FakeLayout { Keys = { [0x10] = [4, 5] } };
-        Assert.Equal(new[] { 4, 5 }, FramePlanner.Resolve(Target("Shift"), generic));
+        Assert.Equal([4, 5], FramePlanner.Resolve(Target("Shift"), generic));
 
         var both = new FakeLayout { Keys = { [0xA0] = [4], [0x10] = [4, 5] } };
-        Assert.Equal(new[] { 4 }, FramePlanner.Resolve(Target("Shift"), both));
+        Assert.Equal([4], FramePlanner.Resolve(Target("Shift"), both));
     }
 
     [Fact]
     public void LampIndexOutsideTheDeviceMatchesNothing()
     {
-        Assert.Equal(new[] { 7 }, FramePlanner.Resolve(Target("Lamp:7"), new FakeLayout()));
+        Assert.Equal([7], FramePlanner.Resolve(Target("Lamp:7"), new FakeLayout()));
         Assert.Empty(FramePlanner.Resolve(Target("Lamp:10"), new FakeLayout()));
     }
 
@@ -295,7 +295,7 @@ public class FramePlannerTests
     public void IgnoresOutOfRangeIndicesFromWindows()
     {
         var layout = new FakeLayout { Keys = { [0x57] = [1, 99] } };
-        Assert.Equal(new[] { 1 }, FramePlanner.Resolve(Target("W"), layout));
+        Assert.Equal([1], FramePlanner.Resolve(Target("W"), layout));
     }
 
     private static KeyTarget Target(string name)
@@ -343,7 +343,7 @@ public class LltConverterTests
         var warnings = new List<string>();
         var p = ProfileLoader.FromFile(f, "warzone.json", warnings);
         Assert.Empty(warnings);
-        Assert.Equal(new[] { "cod" }, p.Games);
+        Assert.Equal(["cod"], p.Games);
     }
 
     [Theory]
@@ -508,7 +508,7 @@ public class ImportCommandTests
         Assert.Contains(path, output);
         var p = ProfileLoader.Load(path, []);
         Assert.Equal("Call of Duty: Warzone", p.Name);
-        Assert.Equal(new[] { "cod" }, p.Games);
+        Assert.Equal(["cod"], p.Games);
         Assert.DoesNotContain("\r", File.ReadAllText(path));
     }
 

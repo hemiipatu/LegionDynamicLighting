@@ -70,6 +70,49 @@ internal static class Motion
         Run(element, "Opacity", (0, 0), (Slow.TotalMilliseconds, 1));
     }
 
+    /// <summary>
+    /// A row coming into view: its parts slide in from the right and fade in, one just after another,
+    /// as WinUI's own entrance does for a list.
+    /// </summary>
+    public static void Enter(IEnumerable<UIElement> parts)
+    {
+        var i = 0;
+        foreach (var part in parts)
+        {
+            if (!On)
+            {
+                part.Opacity = 1;
+                continue;
+            }
+            var delay = Math.Min(i++ * 20, 240);
+            part.Opacity = 0;
+            Run(Move(part), "X", (0, 40), (delay, 40), (delay + 300, 0));
+            Run(part, "Opacity", (0, 0), (delay, 0), (delay + Normal.TotalMilliseconds, 1));
+        }
+    }
+
+    /// <summary>
+    /// Moves something up or down to a place, quickly, as a layer row making room for one dragged
+    /// past it. It can be sent somewhere else at once, mid-way.
+    /// </summary>
+    public static void SlideTo(UIElement element, double y)
+    {
+        var move = Move(element);
+        if (move.Y == y)
+            return;
+        var from = move.Y;
+        move.Y = y;
+        if (!On)
+            return;
+        // Runs from where it was, then stops, leaving the value set here, which can be changed again.
+        var slide = new DoubleAnimation { From = from, To = y, Duration = Fast, FillBehavior = FillBehavior.Stop, EasingFunction = Decelerate };
+        Storyboard.SetTarget(slide, move);
+        Storyboard.SetTargetProperty(slide, "Y");
+        var story = new Storyboard();
+        story.Children.Add(slide);
+        story.Begin();
+    }
+
     /// <summary>A glow over something just made, which fades away: the layer that was added.</summary>
     public static void Glow(UIElement glow)
     {
@@ -93,7 +136,8 @@ internal static class Motion
         story.Completed += (_, _) => element.Clip = null;
     }
 
-    private static TranslateTransform Move(UIElement element) =>
+    /// <summary>The element's own move, made the first time it is needed.</summary>
+    public static TranslateTransform Move(UIElement element) =>
         element.RenderTransform as TranslateTransform ?? (TranslateTransform)(element.RenderTransform = new TranslateTransform());
 
     private static ScaleTransform Scale(UIElement element)

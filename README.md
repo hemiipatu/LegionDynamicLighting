@@ -279,7 +279,7 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 | Value | Default | Purpose |
 |-------|---------|---------|
-| `AuroraProfile` | the profile the keyboard is showing | Lighting profile to use for Aurora mode (Lenovo's software numbers them 1 to 6) |
+| `AuroraProfile` | the profile the keyboard is showing | Lighting profile to use for Aurora mode (Lenovo's software numbers them 1 to 6). The keyboard keeps running that profile's own lighting underneath, which shows through dimly, so a profile made for it works best, holding only Lenovo's Aurora sync effect over every light: **Settings > Keyboard profile for Windows** in Legion Lighting Profiles stores one and sets this value. If the keyboard's own profile key is pressed meanwhile, the driver switches it straight back to this profile and notes the one chosen. When Windows hands the lighting back, the driver switches the keyboard back to the profile it was showing before, or the one chosen meanwhile. |
 | `KeyboardWidthUm` | `330000` (330 mm) | Width of the lit area, used to place lamps |
 | `KeyboardHeightUm` | `115000` (115 mm) | Depth of the lit area, front to back |
 

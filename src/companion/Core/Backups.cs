@@ -188,7 +188,7 @@ public static class Backups
         var newest = List(folder).FirstOrDefault();
         if (newest is not null && newest.Manifest.Created.ToLocalTime().Date == when.ToLocalTime().Date && newest.Manifest.Reason == BackupReason.Automatic)
             return null;
-        if (!Sources(profilesFolder, appFolder).Any())
+        if (Sources(profilesFolder, appFolder).Count == 0)
             return null;
         if (newest is not null && newest.Manifest.Fingerprint == Fingerprint(profilesFolder, appFolder))
             return null;

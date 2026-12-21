@@ -335,12 +335,11 @@ public class ZoneAndOffTests
 
     /// <summary>The real lamps of a Legion 7 16IAX7, from Fixtures.</summary>
     private static List<LampSpot> Legion7Lamps() =>
-        File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "legion7-16iax7-lamps.txt"))
+        [.. File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "legion7-16iax7-lamps.txt"))
             .Where(l => !l.StartsWith('#'))
             .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .Select(f => new LampSpot(int.Parse(f[0]), double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) / 1000,
-                double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) / 1000, f[4] != "-"))
-            .ToList();
+                double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) / 1000, f[4] != "-"))];
 
     private sealed class Layout(int lamps, int[] accent, Dictionary<int, LightingZone> zones) : ILampLayout
     {
@@ -359,7 +358,7 @@ public class ZoneAndOffTests
     public void ClassifiesTheLegion7Lamps()
     {
         var zones = LightingZones.Classify(Legion7Lamps());
-        int[] Of(LightingZone z) => zones.Where(kv => kv.Value == z).Select(kv => kv.Key).Order().ToArray();
+        int[] Of(LightingZone z) => [.. zones.Where(kv => kv.Value == z).Select(kv => kv.Key).Order()];
         Assert.Equal([0, 1, 2, 3, 4, 25, 44, 63], Of(LightingZone.Vents));
         Assert.Equal([80, 98, 109, 113, 114, 115, 116, 117, 118, 119], Of(LightingZone.LightBar));
         Assert.Equal([120], Of(LightingZone.Logo));
@@ -610,7 +609,7 @@ public class LockAndHideTests
         Assert.True(again.Groups[0].Locked);
         Assert.False(again.Groups[1].Locked);
         Assert.True(again.Effects[0].Locked);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(doc.ToJson(), "\"locked\": true").Count - 1);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(doc.ToJson(), "\"locked\": true") - 1);
     }
 
     [Fact]

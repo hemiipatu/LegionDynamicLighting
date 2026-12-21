@@ -105,6 +105,18 @@ NTSTATUS EvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceInit)
     return WdfIoQueueCreate(device, &queueConfig, WDF_NO_OBJECT_ATTRIBUTES, &context->ManualQueue);
 }
 
+/* Reads a size in micrometres, accepting 1 cm to 1 m; anything else keeps Size as it is. */
+static VOID ReadMicrometres(_In_ WDFKEY Key, _In_ PCWSTR Name, _Inout_ uint32_t *Size)
+{
+    UNICODE_STRING name;
+    ULONG value;
+
+    RtlInitUnicodeString(&name, Name);
+    if (NT_SUCCESS(WdfRegistryQueryULong(Key, &name, &value)) && value >= 10000 && value <= 1000000) {
+        *Size = value;
+    }
+}
+
 /* Reads optional overrides from the device's hardware registry key. */
 static VOID ReadSettings(_Inout_ PDEVICE_CONTEXT Context)
 {
@@ -123,20 +135,13 @@ static VOID ReadSettings(_Inout_ PDEVICE_CONTEXT Context)
         return;
     }
 
+    /* Only a profile the keyboard has; anything else uses the one showing. */
     RtlInitUnicodeString(&name, L"AuroraProfile");
-    if (NT_SUCCESS(WdfRegistryQueryULong(key, &name, &value))) {
+    if (NT_SUCCESS(WdfRegistryQueryULong(key, &name, &value)) && SP_IS_PROFILE(value)) {
         Context->ConfiguredProfile = value;
     }
-
-    /* Accept sizes from 1 cm to 1 m; anything else keeps the default. */
-    RtlInitUnicodeString(&name, L"KeyboardWidthUm");
-    if (NT_SUCCESS(WdfRegistryQueryULong(key, &name, &value)) && value >= 10000 && value <= 1000000) {
-        Context->Geometry.width_um = value;
-    }
-    RtlInitUnicodeString(&name, L"KeyboardHeightUm");
-    if (NT_SUCCESS(WdfRegistryQueryULong(key, &name, &value)) && value >= 10000 && value <= 1000000) {
-        Context->Geometry.height_um = value;
-    }
+    ReadMicrometres(key, L"KeyboardWidthUm", &Context->Geometry.width_um);
+    ReadMicrometres(key, L"KeyboardHeightUm", &Context->Geometry.height_um);
 
     WdfRegistryClose(key);
 }
@@ -152,8 +157,20 @@ static VOID StartAurora(_Inout_ PDEVICE_CONTEXT Context)
     if (Context->AuroraRunning || Context->Keyboard.Handle == INVALID_HANDLE_VALUE) {
         return;
     }
-    if (Context->ConfiguredProfile <= 0xFF) {
+    if (Context->ConfiguredProfile != LDL_PROFILE_ACTIVE) {
+        UCHAR showing;
+
         profile = (UCHAR)Context->ConfiguredProfile;
+        /*
+         * Aurora on a set profile leaves the keyboard on it afterwards, so the one it was
+         * showing is noted and switched back to when Windows hands the lighting back. If the
+         * keyboard is already on the set profile (it was not handed back last time), the one
+         * noted before is kept.
+         */
+        if (KeyboardGetProfile(&Context->Keyboard, &showing) && showing != profile && SP_IS_PROFILE(showing)) {
+            Context->ShownProfile = showing;
+        }
+        Context->RestoreProfile = (BOOLEAN)(SP_IS_PROFILE(Context->ShownProfile) && Context->ShownProfile != profile);
     } else if (!KeyboardGetProfile(&Context->Keyboard, &profile)) {
         return;
     }
@@ -172,9 +189,37 @@ static VOID StopAurora(_Inout_ PDEVICE_CONTEXT Context)
     WdfTimerStop(Context->Timer, FALSE);
     if (Context->Keyboard.Handle != INVALID_HANDLE_VALUE) {
         KeyboardAurora(&Context->Keyboard, FALSE, Context->AuroraProfile);
+        if (Context->RestoreProfile) {
+            KeyboardShowProfile(&Context->Keyboard, Context->ShownProfile);
+        }
     }
     Context->AuroraRunning = FALSE;
     Context->FrameDirty = FALSE;
+}
+
+/*
+ * With a set profile, keeps the keyboard on it: the keyboard's own profile key still switches
+ * profiles while Windows lights it, and that profile's lighting would then show through. The one
+ * chosen is noted, to switch to when Windows hands the lighting back.
+ */
+static VOID KeepAuroraProfile(_Inout_ PDEVICE_CONTEXT Context)
+{
+    UCHAR showing;
+    ULONGLONG now = GetTickCount64();
+
+    if (Context->ConfiguredProfile == LDL_PROFILE_ACTIVE || now - Context->LastProfileCheckMs < LDL_PROFILE_CHECK_MS) {
+        return;
+    }
+    Context->LastProfileCheckMs = now;
+    if (KeyboardGetProfile(&Context->Keyboard, &showing) && showing != Context->AuroraProfile && SP_IS_PROFILE(showing)) {
+        Context->ShownProfile = showing;
+        Context->RestoreProfile = TRUE;
+        /* As Lenovo's software changes profile: stop Aurora, switch, give the keyboard a moment, start again. */
+        KeyboardAurora(&Context->Keyboard, FALSE, showing);
+        KeyboardShowProfile(&Context->Keyboard, Context->AuroraProfile);
+        Sleep(LDL_PROFILE_SWITCH_MS);
+        KeyboardAurora(&Context->Keyboard, TRUE, Context->AuroraProfile);
+    }
 }
 
 /* Sends the current frame and arms the keep-alive. */
@@ -183,6 +228,7 @@ static VOID SendFrame(_Inout_ PDEVICE_CONTEXT Context)
     if (!Context->AuroraRunning || Context->Keyboard.Handle == INVALID_HANDLE_VALUE) {
         return;
     }
+    KeepAuroraProfile(Context);
     KeyboardSendFrame(&Context->Keyboard, &Context->Lamps);
     Context->FrameDirty = FALSE;
     Context->LastSendMs = GetTickCount64();

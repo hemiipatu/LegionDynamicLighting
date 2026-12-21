@@ -15,6 +15,14 @@ public static class UpdateCheck
     public const string ReleasesApi = "https://api.github.com/repos/hemiipatu/LegionDynamicLighting/releases?per_page=30";
     public const string ReleasesPage = "https://github.com/hemiipatu/LegionDynamicLighting/releases";
 
+    /// <summary>
+    /// A release link, only if it is one of this project's release pages, as it is opened in the
+    /// browser; otherwise the fallback. Saved links are checked again, as the file can be edited.
+    /// </summary>
+    public static string SafeUrl(string? url, string fallback = ReleasesPage) =>
+        url is not null && url.StartsWith(ReleasesPage + "/", StringComparison.Ordinal) && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? url : fallback;
+
     /// <summary>How long after a check the next automatic one is due.</summary>
     public static readonly TimeSpan Every = TimeSpan.FromDays(1);
 
@@ -42,7 +50,7 @@ public static class UpdateCheck
             if (VersionOf(tag) is not { } version)
                 continue;
             var published = r.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String && p.TryGetDateTimeOffset(out var at) ? at : DateTimeOffset.MinValue;
-            var url = Text(r, "html_url") is { } u && u.StartsWith(ReleasesPage + "/", StringComparison.Ordinal) ? u : $"{ReleasesPage}/tag/{tag}";
+            var url = SafeUrl(Text(r, "html_url"), $"{ReleasesPage}/tag/{tag}");
             releases.Add(new ReleaseInfo(version, tag!, Bool(r, "prerelease"), url, published));
         }
         return releases;
@@ -107,7 +115,7 @@ public sealed class UpdateState
 
     /// <summary>The release still newer than the app, or null; a later app version makes it out of date.</summary>
     public ReleaseInfo? NewerThan(Version current) =>
-        UpdateCheck.VersionOf(Available) is { } v && UpdateCheck.Newer([new ReleaseInfo(v, Available!, false, Url ?? UpdateCheck.ReleasesPage, Published ?? DateTimeOffset.MinValue)], current, true) is { } r ? r : null;
+        UpdateCheck.VersionOf(Available) is { } v && UpdateCheck.Newer([new ReleaseInfo(v, Available!, false, UpdateCheck.SafeUrl(Url), Published ?? DateTimeOffset.MinValue)], current, true) is { } r ? r : null;
 
     /// <summary>Notes a check's result.</summary>
     public void Found(ReleaseInfo? release, DateTimeOffset when)

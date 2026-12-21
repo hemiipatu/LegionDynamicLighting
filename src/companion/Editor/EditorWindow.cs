@@ -41,13 +41,13 @@ internal sealed partial class EditorWindow : Window
                   </Button>
                 </Grid>
                 <ListView x:Name="Profiles" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True" Padding="4,0,4,8" AutomationProperties.Name="Profiles"/>
-                <Button x:Name="Memory" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,0" Padding="20,10" ToolTipService.ToolTip="The keyboard's own six profiles" AutomationProperties.AutomationId="KeyboardMemory" AutomationProperties.Name="Keyboard memory">
+                <Button x:Name="Memory" Grid.Row="2" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,0" Padding="19,10" ToolTipService.ToolTip="The keyboard's own six profiles" AutomationProperties.AutomationId="KeyboardMemory" AutomationProperties.Name="Keyboard memory">
                   <StackPanel Orientation="Horizontal" Spacing="20">
                     <FontIcon Glyph="&#xE765;" FontSize="16"/>
                     <TextBlock x:Name="MemoryText" Text="Keyboard memory"/>
                   </StackPanel>
                 </Button>
-                <Button x:Name="Settings" Grid.Row="3" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="20,10" ToolTipService.ToolTip="Settings (Ctrl+,)" AutomationProperties.AutomationId="Settings" AutomationProperties.Name="Settings">
+                <Button x:Name="Settings" Grid.Row="3" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,4,4,12" Padding="19,10" ToolTipService.ToolTip="Settings (Ctrl+,)" AutomationProperties.AutomationId="Settings" AutomationProperties.Name="Settings">
                   <StackPanel Orientation="Horizontal" Spacing="20">
                     <FontIcon Glyph="&#xE713;" FontSize="16"/>
                     <TextBlock x:Name="SettingsText" Text="Settings"/>
@@ -72,61 +72,77 @@ internal sealed partial class EditorWindow : Window
                 <ContentControl TabIndex="1" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" TabFocusNavigation="Local">
                 <Grid Padding="24,18,24,16" RowSpacing="12">
                   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                  <Grid ColumnSpacing="12">
+                  <!-- Spacing by margins: a hidden column would still get ColumnSpacing and push the status in from the edge. -->
+                  <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Spacing="2" VerticalAlignment="Top">
-                      <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1"/>
-                      <StackPanel x:Name="WhenLine" Orientation="Horizontal" Spacing="2">
+                      <Grid>
+                        <TextBlock x:Name="ProfileName" Style="{ThemeResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.HeadingLevel="Level1" ToolTipService.ToolTip="Double-click to rename (F2)"/>
+                        <!-- Renaming in place: the same size of text, pulled left and up by the box's padding so the name does not move. -->
+                        <TextBox x:Name="ProfileNameEdit" Visibility="Collapsed" FontSize="20" FontWeight="SemiBold" MaxLength="100" Padding="10,1,6,2" Margin="-11,-3,0,-3" MinWidth="240" HorizontalAlignment="Left" AutomationProperties.Name="Profile name" AutomationProperties.AutomationId="ProfileNameEdit"/>
+                      </Grid>
+                      <!-- A grid, not a stack, so in a narrow window the words are cut short rather than the link. -->
+                      <Grid x:Name="WhenLine" HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <TextBlock x:Name="When" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                        <HyperlinkButton x:Name="ChangeGames" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center" AutomationProperties.AutomationId="ChangeGames"/>
-                      </StackPanel>
+                        <HyperlinkButton x:Name="ChangeGames" Grid.Column="1" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center" AutomationProperties.AutomationId="ChangeGames"/>
+                      </Grid>
                     </StackPanel>
-                    <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE765;" FontSize="16"/>
-                        <Ellipse x:Name="LiveDot" Width="8" Height="8" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="LiveText"/>
-                        <FontIcon Glyph="&#xE70D;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                    <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Top" Margin="12,-2,0,0" Padding="10,5,10,6" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
+                      <!-- Centred on the profile's name. The dot belongs to its words, so it sits closer to them than to the icon. -->
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <!-- Its outline ends on the words' baseline rather than being centred on them. -->
+                        <FontIcon Glyph="&#xE765;" FontSize="16" VerticalAlignment="Center" Margin="0,2.67,0,0"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Ellipse x:Name="LiveDot" Width="8" Height="8" VerticalAlignment="Center" Margin="0,2,0,0"/>
+                          <TextBlock x:Name="LiveText" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <FontIcon Glyph="&#xE70D;" FontSize="12" VerticalAlignment="Center" Margin="-2,2,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                       </StackPanel>
                       <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
-                          <StackPanel Width="320" Spacing="12">
-                            <Grid ColumnSpacing="12">
+                        <Flyout Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="False">
+                          <StackPanel Width="340" Spacing="12">
+                            <Grid ColumnSpacing="12" Margin="16,0,0,0">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                               <StackPanel>
                                 <TextBlock Text="Show edits on the keyboard" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                                 <TextBlock Text="Turn off to edit without changing the lighting" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
                               </StackPanel>
-                              <ToggleSwitch x:Name="LiveOn" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="Show edits on the keyboard" AutomationProperties.AutomationId="LightKeyboard"/>
+                              <ToggleSwitch x:Name="LiveOn" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" VerticalAlignment="Center" AutomationProperties.Name="Show edits on the keyboard" AutomationProperties.AutomationId="LightKeyboard"/>
                             </Grid>
                             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <Grid ColumnSpacing="10">
-                              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                              <Ellipse x:Name="LiveDot2" Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"/>
-                              <StackPanel Grid.Column="1">
+                            <!-- The dot goes before the state's name, as on the button; everything else lines up with the
+                                 name (the dot's 8 px and its 8 px gap in), so the dot stands out at the edge, and text
+                                 keeps the same 16 px from the right. -->
+                            <StackPanel Spacing="2">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="LiveDot2" Width="8" Height="8" VerticalAlignment="Center" Margin="0,2,0,0"/>
                                 <TextBlock x:Name="LiveTitle" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                                <TextBlock x:Name="LiveAbout" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                               </StackPanel>
-                            </Grid>
-                            <Grid x:Name="LiveFacts" ColumnSpacing="16" RowSpacing="4">
+                              <TextBlock x:Name="LiveAbout" TextWrapping="Wrap" Margin="16,0,16,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            </StackPanel>
+                            <Grid x:Name="LiveFacts" ColumnSpacing="16" RowSpacing="4" Margin="16,0,16,0">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                              <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                              <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                               <TextBlock Text="Keyboard" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                               <TextBlock x:Name="LiveKeyboard" Grid.Column="1" TextWrapping="Wrap"/>
-                              <TextBlock Grid.Row="1" Text="Lighting control" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                              <TextBlock x:Name="LiveControl" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"/>
+                              <TextBlock x:Name="LiveLampsLabel" Grid.Row="1" Text="Lamps" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              <TextBlock x:Name="LiveLamps" Grid.Row="1" Grid.Column="1"/>
+                              <TextBlock Grid.Row="2" Text="Lighting control" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              <TextBlock x:Name="LiveControl" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"/>
                             </Grid>
-                            <Button x:Name="LiveFix" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" AutomationProperties.AutomationId="HowToFix">
+                            <Button x:Name="LiveFix" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" Margin="16,0,16,0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="HowToFix">
                               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE897;" FontSize="14"/><TextBlock Text="How to fix this"/></StackPanel>
                             </Button>
-                            <Button x:Name="LiveSettings" AutomationProperties.AutomationId="DynamicLightingSettings">
+                            <!-- As wide as the text above, inside the same 16 px either side, so the panel ends evenly. -->
+                            <Button x:Name="LiveSettings" Margin="16,0,16,0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="DynamicLightingSettings">
                               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8A7;" FontSize="14"/><TextBlock Text="Dynamic Lighting settings"/></StackPanel>
                             </Button>
                           </StackPanel>
                         </Flyout>
                       </Button.Flyout>
                     </Button>
-                    <Button x:Name="ShowDetails" Grid.Column="2" Content="Details" Visibility="Collapsed"/>
+                    <Button x:Name="ShowDetails" Grid.Column="2" Content="Details" Visibility="Collapsed" Margin="12,0,0,0"/>
                   </Grid>
                   <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -142,9 +158,12 @@ internal sealed partial class EditorWindow : Window
                       <Button x:Name="Redo" AllowFocusWhenDisabled="True" Style="{ThemeResource SubtleButtonStyle}" AutomationProperties.Name="Redo" Padding="10,7"><FontIcon Glyph="&#xE7A6;" FontSize="16"/></Button>
                     </StackPanel>
                   </Grid>
-                  <Grid Grid.Row="2" RowSpacing="12" VerticalAlignment="Top">
-                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <ContentControl x:Name="Stage" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
+                  <!-- The keyboard is as tall as SizeKeyboard says, which only the window changes. In a short
+                       window it keeps a usable size and the area scrolls, rather than squeeze it. -->
+                  <ScrollViewer x:Name="StageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" Padding="0,0,14,0" Margin="0,0,-14,0">
+                  <Grid x:Name="StageArea" RowSpacing="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                    <ContentControl x:Name="Stage" HorizontalContentAlignment="Center" VerticalContentAlignment="Stretch" IsTabStop="False"/>
                     <Grid x:Name="SelectionBar" Grid.Row="1" ColumnSpacing="16" Visibility="Collapsed">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <StackPanel MinWidth="150" VerticalAlignment="Center">
@@ -154,9 +173,10 @@ internal sealed partial class EditorWindow : Window
                         </StackPanel>
                         <TextBlock x:Name="SelectedLayer" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <GridView x:Name="Colours" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours" Margin="0,4,0,0"/>
-                        <Button x:Name="Custom" Padding="0" Width="32" Height="32" Margin="0,0,4,0" ToolTipService.ToolTip="Choose any colour" AutomationProperties.AutomationId="CustomColour">
+                      <!-- No spacing: each swatch ends with its own 4 px gap, so Any colour and Off are spaced the same. -->
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <GridView x:Name="Colours" SelectionMode="Single" SingleSelectionFollowsFocus="False" IsItemClickEnabled="True" AutomationProperties.Name="Colours" VerticalAlignment="Center" Padding="0" ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Hidden"/>
+                        <Button x:Name="Custom" Padding="0" Width="28" Height="28" Margin="0,0,4,0" BorderThickness="0" CornerRadius="4" ToolTipService.ToolTip="Choose any colour" AutomationProperties.AutomationId="CustomColour">
                           <Grid Width="28" Height="28" CornerRadius="4">
                             <Grid.Background>
                               <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -167,7 +187,7 @@ internal sealed partial class EditorWindow : Window
                             <FontIcon Glyph="&#xE710;" FontSize="10" Foreground="White"/>
                           </Grid>
                           <Button.Flyout>
-                            <Flyout x:Name="CustomFlyout" Placement="Top">
+                            <Flyout x:Name="CustomFlyout" Placement="Bottom" ShouldConstrainToRootBounds="False">
                               <ColorPicker x:Name="Picker" IsAlphaEnabled="False" IsMoreButtonVisible="False" IsColorSliderVisible="True" ColorSpectrumShape="Box"/>
                             </Flyout>
                           </Button.Flyout>
@@ -175,13 +195,14 @@ internal sealed partial class EditorWindow : Window
                         <Button x:Name="Off" Content="Off" Padding="12,5" ToolTipService.ToolTip="Turn these lights off" AutomationProperties.AutomationId="OffColour" AutomationProperties.Name="Off: turn these lights off"/>
                       </StackPanel>
                       <Button x:Name="AddEffectHere" Grid.Column="3" VerticalAlignment="Center" AutomationProperties.AutomationId="AddEffectHere">
-                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE945;" FontSize="16"/><TextBlock Text="Add effect"/></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE945;" FontSize="16"/><TextBlock x:Name="AddEffectText" Text="Add effect"/></StackPanel>
                       </Button>
                     </Grid>
-                    <Border x:Name="InspectorBox" Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Visibility="Collapsed">
+                    <Border x:Name="InspectorBox" Grid.Row="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Visibility="Collapsed" VerticalAlignment="Top">
                       <StackPanel x:Name="Inspector" Spacing="14" AutomationProperties.Name="Layer settings"/>
                     </Border>
                   </Grid>
+                  </ScrollViewer>
                   <Grid Grid.Row="3" ColumnSpacing="12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock x:Name="Status" AutomationProperties.AutomationId="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -253,9 +274,9 @@ internal sealed partial class EditorWindow : Window
     private readonly ListView _profiles;
     private readonly StackPanel _details;
     private readonly KeyboardPreview _preview;
-    private readonly ScrollViewer _detailScroll;
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
+    private readonly TextBox _nameEdit;
     private readonly Button _showDetails;
     private KeyboardView _keyboard; // another one when the layout changes
     private readonly Button _undo, _redo, _save, _revert, _reset;
@@ -281,10 +302,32 @@ internal sealed partial class EditorWindow : Window
         T Part<T>(string name) => (T)_root.FindName(name);
         _profiles = Part<ListView>("Profiles");
         _details = Part<StackPanel>("Details");
-        _detailScroll = Part<ScrollViewer>("DetailScroll");
         _listSplit = Part<SplitView>("ListSplit");
         _detailSplit = Part<SplitView>("DetailSplit");
         _profileName = Part<TextBlock>("ProfileName");
+        _nameEdit = Part<TextBox>("ProfileNameEdit");
+        _profileName.DoubleTapped += (_, e) =>
+        {
+            e.Handled = true;
+            BeginRename();
+        };
+        _nameEdit.KeyDown += (_, e) =>
+        {
+            if (e.Key is VirtualKey.Enter or VirtualKey.Escape)
+            {
+                e.Handled = true;
+                EndRename(keep: e.Key == VirtualKey.Enter);
+            }
+        };
+        _nameEdit.LostFocus += (_, _) => EndRename(keep: true);
+        // F2 in the profile list renames the profile; elsewhere it renames the open layer, as before.
+        _profiles.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.F2 || _asking)
+                return;
+            e.Handled = true;
+            BeginRename();
+        };
         _status = Part<TextBlock>("Status");
         _listHeading = Part<TextBlock>("ListHeading");
         _showDetails = Part<Button>("ShowDetails");
@@ -296,6 +339,11 @@ internal sealed partial class EditorWindow : Window
         _reset = Part<Button>("Reset");
         _picker = Part<ColorPicker>("Picker");
         _selectionBar = Part<Grid>("SelectionBar");
+        _stage = Part<FrameworkElement>("Stage");
+        _stageArea = Part<Grid>("StageArea");
+        _stageScroll = Part<FrameworkElement>("StageScroll");
+        _addEffect = Part<Button>("AddEffectHere");
+        _addEffectText = Part<TextBlock>("AddEffectText");
         _inspector = Part<StackPanel>("Inspector");
         _inspectorBox = Part<Border>("InspectorBox");
         _colours = new Palette(Part<GridView>("Colours"));
@@ -329,6 +377,23 @@ internal sealed partial class EditorWindow : Window
         Part<Button>("Settings").Click += (_, _) => OpenSettings();
         Part<Button>("Memory").Click += (_, _) => OpenMemory();
         FreshMenu(QuickSelectMenu, menu => Part<DropDownButton>("QuickSelect").Flyout = menu);
+        _selectionBar.SizeChanged += (_, e) =>
+        {
+            FitSelectionBar();
+            // Room under the keyboard is kept for the bar (see SizeKeyboard), as tall as it really is.
+            if (e.NewSize.Height > 0 && e.NewSize.Height != _barHeight)
+            {
+                _barHeight = e.NewSize.Height;
+                SizeKeyboard();
+            }
+        };
+        _stageArea.SizeChanged += (_, _) => FitSelectionBar();
+        if (_selectionBar.Children.OfType<FrameworkElement>().FirstOrDefault(c => Grid.GetColumn(c) == 0) is { } name)
+            name.SizeChanged += (_, e) =>
+            {
+                if (e.NewSize.Width != e.PreviousSize.Width)
+                    FitSelectionBar(); // the selection's name can be wider
+            };
         Part<Button>("ClearSelection").Click += (_, _) =>
         {
             Finish();
@@ -411,6 +476,8 @@ internal sealed partial class EditorWindow : Window
         _windowsTheme.Changed += (_, _) => DispatcherQueue.TryEnqueue(UseContrast);
         _showDetails.Click += (_, _) => _detailSplit.IsPaneOpen = true;
         _root.SizeChanged += (_, e) => Adapt(e.NewSize.Width);
+        // The keyboard's size follows the window only (see SizeKeyboard).
+        _stageScroll.SizeChanged += (_, _) => SizeKeyboard();
         _root.Loaded += (_, _) =>
         {
             Ready();
@@ -667,10 +734,10 @@ internal sealed partial class EditorWindow : Window
     private void AfterColour()
     {
         Commit(ColourStep());
-        TellLocked(_keyboard.Selection.ToList());
+        TellLocked([.. _keyboard.Selection]);
         if (_current?.Document is not { } doc || _page == Page.Effect)
             return;
-        var keys = Targets(_keyboard.Selection.ToList()).Keys;
+        var keys = Targets([.. _keyboard.Selection]).Keys;
         if (keys.Count > 0 && keys.Select(doc.GroupOf).Distinct().ToList() is [{ } layer] && layer.Keys.Count == keys.Count)
             OpenPage(Page.Group, doc.Groups.IndexOf(layer), null);
         else
@@ -686,7 +753,7 @@ internal sealed partial class EditorWindow : Window
         foreach (var lamp in lamps.Where(l => l.Key is { } k && doc.GroupOf(k) is { Locked: true }))
             Motion.Shake(lamp);
         if (locked.Count > 0)
-            TellLocked(locked.Count == 1 ? locked[0].Name : Any(locked.Select(g => g.Name).ToList()), locked.Count == 1, keys: true);
+            TellLocked(locked.Count == 1 ? locked[0].Name : Any([.. locked.Select(g => g.Name)]), locked.Count == 1, keys: true);
     }
 
     /// <summary>A tip saying something is locked, by the selection when it is showing, and in the status for screen readers.</summary>
@@ -714,7 +781,7 @@ internal sealed partial class EditorWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _tipTimer; // kept, or it is collected before it fires
 
-    private string ColourStep() => $"Colour {CountLamps(_keyboard.Selection.ToList())}";
+    private string ColourStep() => $"Colour {CountLamps([.. _keyboard.Selection])}";
 
     /// <summary>Alt+click or Enter on a key: opens the layer it is in, or the base colour.</summary>
     private void OpenLayerOf(LampView lamp)
@@ -733,10 +800,10 @@ internal sealed partial class EditorWindow : Window
         if (_current?.Document is not { } doc || lamps.Count == 0)
             return;
         Finish();
-        ColourLamps(doc, lamps.ToList(), doc.Base);
+        ColourLamps(doc, [.. lamps], doc.Base);
         _keyboard.Refresh(doc);
-        Commit($"Reset {CountLamps(lamps.ToList())}");
-        TellLocked(lamps.ToList());
+        Commit($"Reset {CountLamps([.. lamps])}");
+        TellLocked([.. lamps]);
     }
 
     /// <summary>The colour most of the selected keys and zones show, or null with none selected.</summary>
@@ -749,7 +816,9 @@ internal sealed partial class EditorWindow : Window
     {
         var selected = _keyboard.Selection.ToList();
         var doc = _current?.Document;
-        _selectionBar.Visibility = selected.Count > 0 && doc is not null ? Visibility.Visible : Visibility.Collapsed;
+        var showBar = selected.Count > 0 && doc is not null;
+        var appearing = showBar && _selectionBar.Visibility == Visibility.Collapsed;
+        _selectionBar.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
         ((FrameworkElement)_root.FindName("Hint")).Visibility = doc is not null && selected.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (selected.Count == 0 || doc is null)
             return;
@@ -761,12 +830,109 @@ internal sealed partial class EditorWindow : Window
             : layers is [null] ? "Base colour"
             : $"In {layers.Count} layers";
         _colours.Mark(SelectedColour() ?? _keyboard.PaintColour);
+        if (appearing)
+            Motion.Enter(BarParts());
+    }
+
+    /// <summary>The selection bar's parts from left to right, each swatch on its own.</summary>
+    private IEnumerable<UIElement> BarParts()
+    {
+        foreach (var part in _selectionBar.Children.OfType<FrameworkElement>().OrderBy(Grid.GetColumn))
+        {
+            if (part is StackPanel { Orientation: Orientation.Horizontal } row && row.Children.OfType<GridView>().Any())
+            {
+                foreach (var inner in row.Children)
+                {
+                    if (inner is GridView swatches)
+                        foreach (var item in swatches.Items.OfType<UIElement>())
+                            yield return item;
+                    else
+                        yield return inner;
+                }
+            }
+            else
+                yield return part;
+        }
+    }
+
+    private double _addEffectWide, _coloursWide;
+    private double _barHeight = 44; // until the bar has been shown
+
+    /// <summary>
+    /// Room kept under the keyboard for a layer's settings: a colour layer's and the simpler effects'.
+    /// The tallest effects scroll in it when the window is short.
+    /// </summary>
+    private const double SettingsRoom = 175;
+
+    /// <summary>
+    /// Sizes the keyboard from the window alone, keeping room under it for the selection bar and a
+    /// layer's settings, so selecting keys or opening a layer never makes it jump or shrink.
+    /// </summary>
+    private void SizeKeyboard()
+    {
+        var view = _stageScroll.ActualHeight;
+        if (view <= 0)
+            return;
+        var room = view - _barHeight - SettingsRoom - 2 * _stageArea.RowSpacing;
+        // In a short window the keyboard keeps a usable size, and what is under it scrolls into view.
+        _stage.MaxHeight = Math.Max(room, view * 0.6);
+    }
+
+    private readonly FrameworkElement _stage, _stageScroll;
+    private readonly Grid _stageArea;
+    private readonly Button _addEffect;
+    private readonly TextBlock _addEffectText;
+
+    /// <summary>
+    /// When the window is too narrow for the whole selection bar, Add effect shows only its icon
+    /// (its name stays in the tooltip), so nothing is cut off.
+    /// </summary>
+    private void FitSelectionBar()
+    {
+        if (_selectionBar.Visibility != Visibility.Visible || _selectionBar.ActualWidth <= 0)
+            return;
+        // The colours and Add effect never change width, so they are measured once, at their full width
+        // (the bar's columns may have clipped them). Measuring on every change made dragging lag, as the
+        // selection's name changes with each key.
+        static double Natural(UIElement part)
+        {
+            part.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return part.DesiredSize.Width;
+        }
+        if (_addEffectWide == 0 || _coloursWide == 0)
+        {
+            if (_addEffectText.Visibility == Visibility.Visible)
+                _addEffectWide = Natural(_addEffect);
+            _coloursWide = _selectionBar.Children.OfType<FrameworkElement>().Where(c => Grid.GetColumn(c) == 1).Sum(Natural);
+            _selectionBar.InvalidateMeasure();
+        }
+        // The selection's name is in the first column, which always gets the width it asks for.
+        var children = _selectionBar.Children.OfType<FrameworkElement>().Where(c => Grid.GetColumn(c) == 0).Sum(c => c.DesiredSize.Width) + _coloursWide;
+        // The area has the width there is; the bar itself reports what it asked for, and the
+        // keyboard's box can be narrower than the area in a short window.
+        var room = _stageArea.ActualWidth;
+        var fits = children + _addEffectWide + 3 * _selectionBar.ColumnSpacing <= room;
+        var show = fits ? Visibility.Visible : Visibility.Collapsed;
+        if (_addEffectText.Visibility != show)
+        {
+            _addEffectText.Visibility = show;
+            ToolTipService.SetToolTip(_addEffect, fits ? null : "Add effect");
+            AutomationProperties.SetName(_addEffect, "Add effect");
+        }
     }
 
     /// <summary>Selects keys by layer, or all of them, or the zones.</summary>
     private MenuFlyout QuickSelectMenu()
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
+        // Filled as it opens: it is made before a profile is open, and layers change while it is closed.
+        menu.Opening += (_, _) => FillQuickSelect(menu);
+        return menu;
+    }
+
+    private void FillQuickSelect(MenuFlyout menu)
+    {
+        menu.Items.Clear();
         void Pick(string text, Func<IEnumerable<LampView>> lamps, string? keys = null)
         {
             var item = AddTo(menu, text, () =>
@@ -779,7 +945,7 @@ internal sealed partial class EditorWindow : Window
                 item.KeyboardAcceleratorTextOverride = keys;
         }
         if (_current?.Document is not { } doc)
-            return menu;
+            return;
         Pick("All keys", () => _keyboard.Find(_keyboard.Layout.Keys.Select(k => k.Key).OfType<string>()), "Ctrl+A");
         Pick("Light bar, vents and logo", () => _keyboard.ZoneLamps);
         Pick("Keys not in a layer", () => _keyboard.Find(_keyboard.Layout.Keys.Select(k => k.Key).OfType<string>().Where(k => doc.GroupOf(k) is null)));
@@ -790,7 +956,6 @@ internal sealed partial class EditorWindow : Window
             var n = i;
             Pick(doc.Groups[n].Name, () => _keyboard.Find(Doc.Groups[n].Keys));
         }
-        return menu;
     }
 
     /// <summary>Moves between the profiles, the keyboard and the side panel.</summary>
@@ -882,7 +1047,11 @@ internal sealed partial class EditorWindow : Window
         ((TextBlock)_root.FindName("LiveAbout")).Text = about;
         var found = _preview.State is KeyboardState.Live or KeyboardState.Paused or KeyboardState.NotGiven or KeyboardState.Off && _preview.LampCount > 0;
         ((FrameworkElement)_root.FindName("LiveFacts")).Visibility = found ? Visibility.Visible : Visibility.Collapsed;
-        ((TextBlock)_root.FindName("LiveKeyboard")).Text = _preview.LampCount > 0 ? $"LegionDynamicLighting, {_preview.LampCount} lamps" : "LegionDynamicLighting";
+        ((TextBlock)_root.FindName("LiveKeyboard")).Text = "LegionDynamicLighting";
+        ((TextBlock)_root.FindName("LiveLamps")).Text = _preview.LampCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        var lamps = _preview.LampCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ((FrameworkElement)_root.FindName("LiveLamps")).Visibility = lamps;
+        ((FrameworkElement)_root.FindName("LiveLampsLabel")).Visibility = lamps;
         ((TextBlock)_root.FindName("LiveControl")).Text = _preview.State switch
         {
             KeyboardState.Live => "This app",
