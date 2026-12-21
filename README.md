@@ -18,7 +18,9 @@
 
 It comes with an optional app, [Legion Lighting Profiles](#-per-game-lighting-profiles), for your own layout in each game:
 
-![The profile editor in the dark theme: a drawn keyboard showing a rainbow wave, with the profiles on the left and the profile's settings on the right](docs/images/editor.png)
+![The profile editor in the dark theme: a drawn keyboard showing a rainbow wave, with the profiles on the left and the profile's layers on the right](docs/images/editor.png)
+
+More screenshots, including effects, selecting keys and Settings, are in the [Gallery](docs/GALLERY.md).
 
 ### What It Does
 
@@ -80,7 +82,7 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 
 **Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
 
-![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange](docs/images/game-layout.png)
+![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange, and each colour listed as a layer on the right](docs/images/game-layout.png)
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to colour keys, the light bar, vents and logo in layers on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
@@ -227,7 +229,9 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
-│   ├── images/                         (Screenshots for the README)
+│   ├── images/                         (Screenshots for the README and the gallery)
+│   │   └── gallery/                    (Screenshots only shown in the gallery)
+│   ├── GALLERY.md                      (Screenshots of every part of the app)
 │   ├── releases/                       (Introductions for the release notes)
 │   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
@@ -243,6 +247,7 @@ LegionDynamicLighting/
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
 ├── tests/                              (Unit tests for src/core, run with make)
 ├── tools/                              (package-companion.sh: builds the app into dist/; scripts its build uses)
+│   └── screenshots/                    (Retakes the screenshots, with made-up profiles)
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
 ├── LICENSE
@@ -382,6 +387,21 @@ dotnet test src/companion/Tests/Tests.csproj
 tools/package-companion.sh
 ```
 
+### Screenshots
+
+The screenshots in `docs/images/` come from the built app and the made-up profiles in `tools/screenshots/profiles/`,
+with the keyboard preview off, so they need no keyboard and leave its lighting alone. The
+[Gallery](docs/GALLERY.md)'s own are in `docs/images/gallery/`. After a change to the editor, build the app, then
+retake them on Windows with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\screenshots\take.ps1
+```
+
+It copies the app to `dist\screenshots`, opens the editor there and steps through it with UI Automation, without
+moving the mouse or pressing keys. Each picture is copied from the screen, so leave it alone until the script ends.
+The ones in the repository were taken at 150% display scale.
+
 ## 📚 File Reference
 
 | File | Purpose | Platform |
@@ -407,6 +427,7 @@ tools/package-companion.sh
 | `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | Windows, WSL |
 | `tools/merge-resources.py` | Merges WinUI's resource files for the app | Windows, WSL |
 | `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
+| `tools/screenshots/take.ps1` | Retakes the screenshots in `docs/images/` | Windows |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
@@ -419,6 +440,8 @@ tools/package-companion.sh
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
 | `docs/releases/` | Introductions for the release notes, one file per version | All |
+| `docs/GALLERY.md` | Screenshots of every part of the app, for showing it off | All |
+| `docs/images/` | Screenshots used in this file and the gallery | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
