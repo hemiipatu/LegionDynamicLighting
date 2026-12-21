@@ -290,6 +290,25 @@ public sealed class ProfileDocument
     /// <summary>Deletes a layer: its keys show the base colour again, and the effects over them.</summary>
     public void DeleteLayer(NamedKeyGroup group) => Groups.Remove(group);
 
+    /// <summary>
+    /// Takes keys out of a layer, as layers do: they show the base colour again, and a layer left with
+    /// no keys goes. A locked layer keeps its keys. Returns how many were taken out.
+    /// </summary>
+    public int TakeFromLayer(NamedKeyGroup group, IEnumerable<string> keys)
+    {
+        if (group.Locked)
+            return 0;
+        var taken = 0;
+        foreach (var key in keys)
+        {
+            var name = Canonical(key) ?? key;
+            taken += group.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+        }
+        if (group.Keys.Count == 0)
+            Groups.Remove(group);
+        return taken;
+    }
+
     /// <summary>Renames a group, with a number after the name if another group has it.</summary>
     public void RenameGroup(NamedKeyGroup group, string name)
     {

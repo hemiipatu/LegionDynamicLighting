@@ -567,6 +567,8 @@ internal sealed partial class EditorWindow
         keyboard.Edited += Commit;
         keyboard.Picked += OpenLayerOf;
         keyboard.ResetWanted += ResetLamps;
+        keyboard.CtrlClicked = CtrlClickInLayer;
+        keyboard.MenuWanted += ShowKeyMenu;
         keyboard.View = d => d.WithoutHidden();
         keyboard.SelectMode = true; // a click selects; colours and effects are then chosen for the selection
         keyboard.HotChanged += _ => ShowStatus();

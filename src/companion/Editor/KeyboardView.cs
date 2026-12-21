@@ -93,6 +93,12 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Raised when Alt+click or Enter picks a key or zone, to open what colours it.</summary>
     public event Action<LampView>? Picked;
 
+    /// <summary>Ctrl+click on a key or zone, before the selection changes; returns true when the click was used for something else.</summary>
+    public Func<LampView, bool>? CtrlClicked { get; set; }
+
+    /// <summary>Raised by a right-click on a key or zone in select mode, with where it was on the keyboard, for its menu.</summary>
+    public event Action<LampView, UIElement, Point>? MenuWanted;
+
     /// <summary>Delete on a key, or on the selection it is in: they are to go back to the base colour.</summary>
     public event Action<IReadOnlyList<LampView>>? ResetWanted;
 
@@ -419,6 +425,9 @@ internal sealed partial class KeyboardView : UserControl
         return _lamps.Where(l => l.Key is not null && names.Contains(ProfileDocument.Canonical(l.Key) ?? l.Key)).ToArray();
     }
 
+    /// <summary>Every key and zone that can be lit.</summary>
+    public IEnumerable<LampView> Lamps => _lamps.Where(l => l.CanLight).ToArray();
+
     /// <summary>The light bar, vents and logo.</summary>
     public IEnumerable<LampView> ZoneLamps => _lamps.Where(l => l.Zone is not null && l.CanLight).ToArray();
 
@@ -474,7 +483,16 @@ internal sealed partial class KeyboardView : UserControl
         var point = e.GetCurrentPoint(_canvas);
         var right = point.Properties.IsRightButtonPressed;
         if (right && SelectMode)
-            return; // only painting has a use for it
+        {
+            // Selecting has no use for a right-drag; a right-click opens the key's menu.
+            if (Hit(point.Position) is { } clicked)
+            {
+                e.Handled = true;
+                FocusOn(clicked, FocusState.Pointer);
+                MenuWanted?.Invoke(clicked, _canvas, point.Position);
+            }
+            return;
+        }
         if (!right && !point.Properties.IsLeftButtonPressed)
             return;
         e.Handled = true;
@@ -488,6 +506,8 @@ internal sealed partial class KeyboardView : UserControl
             return;
         }
         var add = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
+        if (!right && add && hit is not null && CtrlClicked?.Invoke(hit) == true)
+            return;
         _from = _last = point.Position;
         _touched.Clear();
         _changed.Clear();
@@ -638,7 +658,16 @@ internal sealed partial class KeyboardView : UserControl
         if (next is not null)
             FocusOn(next, FocusState.Keyboard);
         else if (e.Key == VirtualKey.Space && _document is not null && IsDown(VirtualKey.Control))
-            Toggle(lamp);
+        {
+            if (CtrlClicked?.Invoke(lamp) != true)
+                Toggle(lamp);
+        }
+        else if (e.Key == VirtualKey.Application || e.Key == VirtualKey.F10 && IsDown(VirtualKey.Shift))
+        {
+            if (_document is null || !SelectMode)
+                return;
+            MenuWanted?.Invoke(lamp, _canvas, lamp.TransformToVisual(_canvas).TransformPoint(new Point(lamp.ActualWidth / 2, lamp.ActualHeight / 2)));
+        }
         else if (e.Key == VirtualKey.Space)
             Act(lamp);
         else if (e.Key == VirtualKey.Enter && _document is not null)

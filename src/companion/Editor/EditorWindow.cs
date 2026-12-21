@@ -171,7 +171,7 @@ internal sealed partial class EditorWindow : Window
                       <StackPanel MinWidth="150" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                           <TextBlock x:Name="SelectedCount" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
-                          <Button x:Name="ClearSelection" Style="{ThemeResource SubtleButtonStyle}" Padding="6" Margin="0,-4" ToolTipService.ToolTip="Clear selection (Esc)" AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="ClearSelection"><FontIcon Glyph="&#xE711;" FontSize="10"/></Button>
+                          <Button x:Name="ClearSelection" Style="{ThemeResource SubtleButtonStyle}" Padding="6" Margin="0,-4" ToolTipService.ToolTip="Clear selection (Esc or Ctrl+D)" AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="ClearSelection"><FontIcon Glyph="&#xE711;" FontSize="10"/></Button>
                         </StackPanel>
                         <TextBlock x:Name="SelectedLayer" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
                       </StackPanel>
@@ -449,6 +449,7 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.Down, VirtualKeyModifiers.Menu, () => MoveOpenLayer(-1), onProfile: true);
         Shortcut(VirtualKey.L, VirtualKeyModifiers.Control, ToggleOpenLock, onProfile: true);
         Shortcut(VirtualKey.F2, VirtualKeyModifiers.None, RenameOpenLayer, onProfile: true);
+        Shortcut(VirtualKey.D, VirtualKeyModifiers.Control, Deselect, onProfile: true);
         FreshMenu(NewMenu, menu => Part<Button>("New").Flyout = menu);
         _profiles.KeyDown += (_, e) =>
         {
@@ -1291,7 +1292,10 @@ internal sealed partial class EditorWindow : Window
         // Wave and the like replace the colours beneath, so colouring would seem to do nothing.
         var covered = doc.Effects.Any(e => EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind));
         _status.Text = _keyboard.Hot is { } hot ? hot.SpokenName
-            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(at.IsSelected ? "deselects" : "selects")} it, Enter opens its layer, Delete takes it back to the base colour."
+            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(at.IsSelected ? "deselects" : "selects")} it, Enter opens its layer, Delete takes it back to the base colour, the Menu key adds it to a layer."
+            : _page == Page.Group && _pageIndex < doc.Groups.Count ? $"Ctrl+click a key to add it to {doc.Groups[_pageIndex].Name} or take it out. Right-click a key for its layers."
+            : _page == Page.Effect && _pageIndex < doc.Effects.Count ? $"Ctrl+click a key or zone to add it to {KindName(doc.Effects[_pageIndex])} or take it out. Right-click one for its layers."
+            : _page == Page.Base ? "Ctrl+click a key to take it out of its layer, so it shows the base colour."
             : selected.Count > 0 ? $"{CountLamps(selected)} selected. Choose a colour for {(selected.Count == 1 ? "it" : "them")} or add an effect. Esc clears."
             : covered ? "This profile's effects cover some or all of its colours."
             : "";
