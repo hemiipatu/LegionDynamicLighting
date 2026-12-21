@@ -135,6 +135,7 @@ namespace LegionLightingProfiles.Editor
                 return;
             _inFront = inFront;
             Settle();
+            Send(); // behind another window, the keyboard goes back to the usual rules, such as the game in front
             Update();
         }
 
@@ -154,7 +155,7 @@ namespace LegionLightingProfiles.Editor
         {
             _pending = false;
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            _lighting.Show(_on ? _profile : null);
+            _lighting.Show(_on && _inFront ? _profile : null);
             // Wait at least twice as long as the keyboard took, so a drag never sends faster than it can show.
             var took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             _gap.Interval = TimeSpan.FromMilliseconds(Math.Clamp(took * 2, 30, 250));
@@ -178,8 +179,8 @@ namespace LegionLightingProfiles.Editor
             var state = !_on ? KeyboardState.Off
                 : !LightingController.BackgroundControlSupported ? KeyboardState.WindowsTooOld
                 : !_lighting.IsFound ? _settled ? KeyboardState.NotFound : KeyboardState.Connecting
-                : _lighting.HasControl ? KeyboardState.Live
                 : !_inFront ? KeyboardState.Paused
+                : _lighting.HasControl ? KeyboardState.Live
                 : _settled ? KeyboardState.NotGiven
                 : State is KeyboardState.Live or KeyboardState.Paused ? State : KeyboardState.Connecting;
             if (state == State)
