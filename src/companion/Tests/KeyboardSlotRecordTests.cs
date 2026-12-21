@@ -32,13 +32,27 @@ public class KeyboardSlotRecordTests
     }
 
     [Fact]
-    public void AnimatedEffectsHaveNoPicture()
+    public void EffectsWithNoMatchHereHaveNoPicture()
     {
-        var wave = new SpectrumEffect(4, 2, 0, 1, 1, [], [0x43]);
-        var record = KeyboardSlotRecord.From(3, "Backup", [wave], iso: false, ukLayout: false, restored: true);
+        var record = KeyboardSlotRecord.From(3, "Backup", [SpectrumEffect.AuroraSync()], iso: false, ukLayout: false, restored: true);
         Assert.True(record.Restored);
         Assert.Null(record.Colours);
         Assert.Null(record.ToDocument());
+    }
+
+    [Fact]
+    public void MovingEffectsAreDrawnOverTheKeysTheyCover()
+    {
+        var doc = KeyboardSlotRecord.From(3, "Waves",
+            [SpectrumEffect.Static(White, [0x6D]), new(5, 3, 0, 3, 2, [Red, White], [0x43, 0x1F5, 0x1F6]), new(4, 2, 0, 0, 1, [], [0x65])], iso: false, ukLayout: false).ToDocument()!;
+        Assert.Equal(White, doc.ColourOf("A"));
+        var (wave, all) = (doc.Effects[0], doc.Effects[1]);
+        Assert.Equal(("wave", 2, "left"), (wave.Type, wave.Speed, wave.Direction));
+        Assert.Equal(["#FF0000", "#FFFFFF"], wave.Colours!);
+        Assert.Equal(["W"], wave.Keys!);
+        Assert.Equal(["lightBar"], wave.Zones!);
+        Assert.Equal("breathing", all.Type);
+        Assert.Null(all.Keys);
     }
 
     [Fact]
