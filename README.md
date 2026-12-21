@@ -223,6 +223,8 @@ Only the Legion 7 16IAX7 has been tested. If you have another Legion with a per-
 
 It saves `data\keyboard-report.txt` in the app folder (`--out` saves it elsewhere): the laptop model, the keyboard controller's USB product ID and version, and the code of every light. It holds no serial numbers or names. The command only reads: it changes no light, stored profile or setting, and works without the driver or administrator rights. If the keyboard is another kind, the report says so.
 
+Paste the report into a [keyboard report issue](https://github.com/hemiipatu/LegionDynamicLighting/issues/new?template=keyboard_report.yml).
+
 Each report in `tests/keyboards/` is run through the driver's lamp code and the app's key and light bar, vent and logo detection by the tests. To add one, save it there, run `make -C tests keyboards` to write its `.lamps` file, check that, and run both sets of tests. The `made-up-` ones stand in for other layouts until real reports arrive.
 
 ### Importing from Lenovo Legion Toolkit
@@ -448,6 +450,7 @@ tools/package-companion.sh
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for suggestions and build problems | All |
+| `.github/ISSUE_TEMPLATE/keyboard_report.yml` | Form for sharing a keyboard report from another laptop | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
