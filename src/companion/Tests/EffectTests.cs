@@ -50,6 +50,20 @@ public class EffectTests
         return new EffectEngine(profile, new Row(), Positions);
     }
 
+    [Theory]
+    [InlineData("ripple")]
+    [InlineData("reactive")]
+    public void EffectsThatWaitForAKeyRepeatTheSameFrameUntilOneIsPressed(string type)
+    {
+        // The app sends a frame only when it differs from the last, so these must be equal colour for colour.
+        var engine = Engine($$"""[ { "type": "{{type}}", "colours": ["#FF0000"] } ]""");
+        Assert.True(engine.IsAnimated);
+        Assert.Equal(engine.Frame(1), engine.Frame(2));
+        engine.Press('E', 3);
+        Assert.NotEqual(engine.Frame(2), engine.Frame(3.1));
+        Assert.Equal(engine.Frame(1), engine.Frame(60)); // faded back to the colours beneath
+    }
+
     [Fact]
     public void SolidCoversOnlyItsKeysAndZones()
     {
