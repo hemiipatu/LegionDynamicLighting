@@ -20,6 +20,27 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
 
     public string BackupFolder => KeyboardMemory.BackupFolder;
 
+    public (bool Installed, int? Slot) WindowsSlot() =>
+        DriverSettings.FindInstance() is { } instance ? (true, DriverSettings.WindowsSlot(instance)) : (false, null);
+
+    public async Task<string?> UseWindowsSlot(int? slot)
+    {
+        if (slot is { } n)
+        {
+            try
+            {
+                await Run(() => KeyboardMemory.SaveForWindows(n));
+            }
+            catch (Exception e) when (e is SpectrumException or IOException)
+            {
+                return e.Message;
+            }
+        }
+        return await DriverSettings.SetWindowsSlotElevated(slot);
+    }
+
+    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(Program.AppFolder);
+
     public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
 
     private Task<T> Run<T>(Func<T> work)

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace LegionLightingProfiles;
 
-/// <summary>The app in the foreground, for logging who Windows gives lighting control to.</summary>
+/// <summary>The app in the foreground: it chooses the profile, and is logged when Windows gives or takes lighting control.</summary>
 internal static class Foreground
 {
     public static string ProcessName()

@@ -70,6 +70,9 @@ internal sealed partial class LampView : UserControl
         }
     }
 
+    /// <summary>The selection outline, for fading it in.</summary>
+    public UIElement SelectionOutline => _outline;
+
     public bool IsSelected
     {
         get => _outline.Visibility == Visibility.Visible;
@@ -159,6 +162,14 @@ internal sealed partial class LampView : UserControl
         _legendBox.Width = _parts[0].W * unit;
         _legendBox.Height = _parts[0].H * unit;
         _legend.FontSize = Math.Max(8, unit * (Zone is not null ? 0.2 : _legend.Text.Length > 3 ? 0.19 : 0.26));
+        // A long name on a small keyboard would run into the next key: it is made smaller to fit.
+        if (_legend.Text.Length > 0)
+        {
+            _legend.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var room = _legendBox.Width - Math.Max(4, unit * 0.16);
+            if (_legend.DesiredSize.Width > room && room > 0)
+                _legend.FontSize = Math.Max(6, _legend.FontSize * room / _legend.DesiredSize.Width);
+        }
         FocusVisualMargin = new Thickness(-1);
         CornerRadius = new CornerRadius(unit * 0.1);
     }

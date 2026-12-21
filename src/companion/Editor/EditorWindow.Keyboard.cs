@@ -9,15 +9,24 @@ internal sealed partial class EditorWindow
 {
     private bool _savingToKeyboard;
 
-    private async void SaveToKeyboard()
+    /// <summary>Save to keyboard for the open profile, from its side panel or the tray.</summary>
+    private void SaveToKeyboard() => SaveToKeyboard(_current, null);
+
+    /// <summary>Saves a profile into one of the keyboard's own; asks which profile when entry is null, and which slot when slot is.</summary>
+    private async void SaveToKeyboard(Entry? entry, int? slot)
     {
-        if (_asking || _savingToKeyboard || _current is not { Document: { } doc } entry)
+        if (_asking || _savingToKeyboard)
             return;
-        LightingProfile profile;
+        var choices = Entries.Where(e => e.Document is not null).ToList();
+        if (choices.Count == 0)
+        {
+            await Ask("No profile to save", "Make a profile first, then save it to the keyboard.", "OK");
+            return;
+        }
+        int? saved = null;
         _savingToKeyboard = true;
         try
         {
-            profile = doc.ToLightingProfile(entry.File);
             var current = await _options.Memory.CurrentSlot();
             _savingToKeyboard = false;
             if (current is not { } now)
@@ -25,19 +34,24 @@ internal sealed partial class EditorWindow
                 await AskUnreachable();
                 return;
             }
-            var about = $"Stores {profile.Name} in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use."
-                + (profile.Effects.Count > 0 ? " Only fixed colours can be stored, so the effects are left out." : "");
-            if (await AskSlot("Save to keyboard", about, "Save to keyboard", now, now) is not { } slot)
+            var about = entry is null
+                ? "Stores a profile in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use. Only fixed colours can be stored, so effects are left out."
+                : $"Stores {entry.Name} in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use."
+                    + (entry.Document!.Effects.Count > 0 ? " Only fixed colours can be stored, so the effects are left out." : "");
+            if (await AskSlot(slot is { } s ? $"Save to keyboard profile {s}" : "Save to keyboard", about, "Save to keyboard", now, slot ?? now, slot is null,
+                entry is null ? choices : null, _current is { Document: not null } open ? open : choices[0]) is not { } chosen)
                 return;
+            entry = chosen.Entry!; // there is always one when saving
+            var profile = entry.Document!.ToLightingProfile(entry.File);
 
             _savingToKeyboard = true;
-            Announce($"Saving to keyboard profile {slot}…");
-            var layout = _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
-            var saved = await _options.Memory.Save(profile, slot, layout);
+            Announce($"Saving {profile.Name} to keyboard profile {chosen.Slot}…");
+            var result = await _options.Memory.Save(profile, chosen.Slot, DrawnLayout);
             _savingToKeyboard = false;
-            Announce($"Saved {profile.Name} to keyboard profile {slot}. What it held before is in {Path.GetFileName(saved.Backup)}.");
-            if (saved.Unmatched.Count > 0)
-                await Ask($"Saved to keyboard profile {slot}", $"This keyboard does not have these keys, so they were left out: {string.Join(", ", saved.Unmatched)}.", "OK");
+            saved = chosen.Slot;
+            Announce($"Saved {profile.Name} to keyboard profile {chosen.Slot}. What it held before is in {Path.GetFileName(result.Backup)}.");
+            if (result.Unmatched.Count > 0)
+                await Ask($"Saved to keyboard profile {chosen.Slot}", $"This keyboard does not have these keys, so they were left out: {string.Join(", ", result.Unmatched)}.", "OK");
         }
         catch (Exception e) when (e is ProfileException or SpectrumException or IOException or UnauthorizedAccessException)
         {
@@ -50,6 +64,8 @@ internal sealed partial class EditorWindow
         {
             _savingToKeyboard = false;
         }
+        if (saved is { } slotWritten && _memoryPage?.Visibility == Visibility.Visible)
+            _ = ShowMemory(slotWritten);
     }
 
     private async void RestoreKeyboard()
@@ -73,7 +89,7 @@ internal sealed partial class EditorWindow
                 return;
             }
             if (await AskSlot("Restore keyboard profile", $"Puts back what keyboard profile {backup.Slot} held on {backup.Saved.ToLocalTime():d MMMM yyyy} at {backup.Saved.ToLocalTime():HH:mm}.",
-                "Restore", now, backup.Slot) is not { } slot)
+                "Restore", now, backup.Slot, chooseSlot: true, null, null) is not { Slot: var slot })
                 return;
 
             _savingToKeyboard = true;
@@ -81,6 +97,8 @@ internal sealed partial class EditorWindow
             var previous = await _options.Memory.Restore(backup, slot);
             _savingToKeyboard = false;
             Announce($"Restored keyboard profile {slot}. What it held before is in {Path.GetFileName(previous)}.");
+            if (_memoryPage?.Visibility == Visibility.Visible)
+                _ = ShowMemory();
         }
         catch (Exception e) when (e is ProfileException or SpectrumException or IOException or UnauthorizedAccessException)
         {
@@ -98,7 +116,7 @@ internal sealed partial class EditorWindow
     /// <exception cref="ProfileException">It is not a backup of a keyboard profile.</exception>
     private static KeyboardBackup ReadBackup(string path)
     {
-        KeyboardBackup? backup = null;
+        KeyboardBackup? backup;
         try
         {
             backup = KeyboardBackup.FromJson(File.ReadAllText(path));
@@ -117,24 +135,40 @@ internal sealed partial class EditorWindow
     private Task AskUnreachable() =>
         Ask("The keyboard cannot be reached", "Close Lenovo Vantage and Lenovo Legion Toolkit, which may be using it, then try again.", "OK");
 
-    /// <summary>Asks which of the keyboard's profiles to replace; null if cancelled.</summary>
-    private async Task<int?> AskSlot(string title, string about, string button, int current, int suggested)
+    /// <summary>
+    /// Asks which of the keyboard's profiles to replace, unless chooseSlot is false, and which of
+    /// the profiles to save when there is a list of them; null if cancelled.
+    /// </summary>
+    private async Task<(int Slot, Entry? Entry)?> AskSlot(string title, string about, string button, int current, int suggested, bool chooseSlot, List<Entry>? profiles, Entry? profile)
     {
         var content = Load<StackPanel>("""
             <StackPanel Spacing="16">
               <TextBlock x:Name="What" TextWrapping="Wrap"/>
+              <ComboBox x:Name="Profile" Header="Profile to save" HorizontalAlignment="Stretch" Visibility="Collapsed" AutomationProperties.AutomationId="ProfileToSave"/>
               <RadioButtons x:Name="Slots" MaxColumns="3" AutomationProperties.AutomationId="KeyboardSlots"/>
-              <TextBlock Text="This replaces what Lenovo Vantage or Lenovo Legion Toolkit stored there. A copy is kept first, which you can put back from Settings or the tray menu." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+              <TextBlock x:Name="Replaces" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
             </StackPanel>
             """);
         ((TextBlock)content.FindName("What")).Text = about;
+        ((TextBlock)content.FindName("Replaces")).Text = (chooseSlot ? "This replaces" : $"This replaces what keyboard profile {suggested} holds, which may be") +
+            " what Lenovo Vantage or Lenovo Legion Toolkit stored there. A copy is kept first, which you can put back from Keyboard memory or the tray menu.";
+        var choose = (ComboBox)content.FindName("Profile");
+        if (profiles is not null)
+        {
+            choose.Visibility = Visibility.Visible;
+            foreach (var p in profiles)
+                choose.Items.Add(p.Name);
+            choose.SelectedIndex = Math.Max(0, profile is null ? 0 : profiles.IndexOf(profile));
+        }
         var slots = (RadioButtons)content.FindName("Slots");
         slots.Header = "Keyboard profile to replace";
         foreach (var n in Enumerable.Range(SpectrumProtocol.FirstSlot, SpectrumProtocol.LastSlot))
             slots.Items.Add(new RadioButton { Content = n == current ? $"{n} (in use)" : $"{n}" });
         slots.SelectedIndex = suggested - SpectrumProtocol.FirstSlot;
-        return await Ask(title, content, button) == ContentDialogResult.Primary && slots.SelectedIndex >= 0
-            ? slots.SelectedIndex + SpectrumProtocol.FirstSlot
-            : null;
+        slots.Visibility = chooseSlot ? Visibility.Visible : Visibility.Collapsed;
+        if (await Ask(title, content, button) != ContentDialogResult.Primary || slots.SelectedIndex < 0)
+            return null;
+        var picked = profiles is not null && choose.SelectedIndex >= 0 ? profiles[choose.SelectedIndex] : profile;
+        return (slots.SelectedIndex + SpectrumProtocol.FirstSlot, picked);
     }
 }

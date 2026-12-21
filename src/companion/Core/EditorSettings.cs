@@ -29,6 +29,23 @@ public sealed record EditorSettings
     /// <summary>The Windows layout the keys are drawn and named for; Auto is the one Windows uses now.</summary>
     public WindowsKeyboardLayout Layout { get; init; }
 
+    /// <summary>Asks GitHub once a day whether there is a newer version.</summary>
+    public bool CheckForUpdates { get; init; } = true;
+
+    /// <summary>Whether test versions count as updates; null is yes for a test version of the app, no otherwise.</summary>
+    public bool? IncludePrereleases { get; init; }
+
+    /// <summary>Backs up the profiles and settings each day they change.</summary>
+    public bool BackUpAutomatically { get; init; } = true;
+
+    /// <summary>How many backups to keep; the oldest go.</summary>
+    public int CopiesToKeep { get; init; } = Backups.DefaultCopies;
+
+    /// <summary>Where backups go; null for the "backups" folder beside the profiles.</summary>
+    public string? BackupFolder { get; init; }
+
+    public bool Prereleases(Version current) => IncludePrereleases ?? UpdateCheck.PrereleasesByDefault(current);
+
     /// <summary>Reads the saved choices. Without a file, or with one that cannot be read, they are the defaults.</summary>
     public static EditorSettings Load(string folder)
     {

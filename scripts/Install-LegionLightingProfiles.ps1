@@ -13,8 +13,9 @@
       3. Downloads Microsoft's Windows SDK build tools package from nuget.org into a temporary
          folder, checks its SHA-256, and takes makepri.exe, makeappx.exe and signtool.exe from it.
          Nothing is installed; the temporary folder is deleted at the end.
-      4. Indexes the logo sizes in Package\Assets (resources.pri, so the taskbar, Start and
-         Settings show the app icon), packs Package\AppxManifest.xml into a sparse package and signs it with the
+      4. Indexes the logo sizes in Package\Assets, with the editor's WinUI resources in winui.pri
+         (resources.pri, so the taskbar, Start and Settings show the app icon and the editor finds
+         its text and styles), packs Package\AppxManifest.xml into a sparse package and signs it with the
          "CN=LegionDynamicLighting Local" certificate that the driver installer made.
       5. Copies the logos in Package\Assets to Assets in this folder, where Windows looks for them.
       6. Registers the package for your user account, with this folder as its external location.
@@ -50,6 +51,7 @@ $AppFolder    = $PSScriptRoot
 $ExePath      = Join-Path $AppFolder 'LegionLightingProfiles.exe'
 $LayoutPath   = Join-Path $AppFolder 'Package'
 $ManifestPath = Join-Path $LayoutPath 'AppxManifest.xml'
+$WinUIPri     = Join-Path $AppFolder 'winui.pri'
 
 # Microsoft.Windows.SDK.BuildTools from nuget.org, pinned by version and SHA-256.
 $ToolsVersion = '10.0.28000.3231'
@@ -80,7 +82,7 @@ function Invoke-Checks {
         $failed++
     }
 
-    $missing = @($ExePath, $ManifestPath) | Where-Object { -not (Test-Path -LiteralPath $_) }
+    $missing = @($ExePath, $ManifestPath, $WinUIPri) | Where-Object { -not (Test-Path -LiteralPath $_) }
     if ($missing) {
         foreach ($file in $missing) { Write-Fail "Missing from this folder: $($file.Substring($AppFolder.Length).TrimStart('\'))" }
         $failed++
@@ -189,12 +191,15 @@ function Install-App {
         Copy-Item -LiteralPath (Join-Path $LayoutPath 'Assets') -Destination $assets -Recurse
         Write-Pass "Copied to $assets"
 
-        Write-Step 'Indexing the logos'
+        Write-Step "Indexing the logos and the editor's resources"
         # Windows picks the taskbar, Start and Settings icons from the logo sizes in Assets
-        # through resources.pri; without it, only the one plain logo is used. Built in a copy,
-        # so this folder is left as it is.
+        # through resources.pri; without it, only the one plain logo is used. With package
+        # identity, the editor's WinUI resources (its text, such as colour names, and styles) are
+        # read from the same file, so winui.pri is merged in: without it the editor cannot start.
+        # Built in a copy, so this folder is left as it is.
         $layout = Join-Path $temp 'layout'
         Copy-Item -LiteralPath $LayoutPath -Destination $layout -Recurse
+        Copy-Item -LiteralPath $WinUIPri -Destination (Join-Path $layout 'winui.pri')
         $priConfig = Join-Path $temp 'priconfig.xml'
         Invoke-Tool (Join-Path $tools 'makepri.exe') @('createconfig', '/cf', $priConfig, '/dq', 'en-GB', '/pv', '10.0.0', '/o')
         # One resources.pri for this one package: drop the split into per-scale files, which is for bundles.
@@ -202,6 +207,8 @@ function Install-App {
         foreach ($node in @($config.SelectNodes('//packaging'))) { [void]$node.ParentNode.RemoveChild($node) }
         $config.Save($priConfig)
         Invoke-Tool (Join-Path $tools 'makepri.exe') @('new', '/pr', $layout, '/cf', $priConfig, '/mn', (Join-Path $layout 'AppxManifest.xml'), '/of', (Join-Path $layout 'resources.pri'), '/o')
+        # Now part of resources.pri; the package itself does not need it.
+        Remove-Item -LiteralPath (Join-Path $layout 'winui.pri')
         # Windows reads the logos from this folder, so the index that picks their sizes goes here too.
         Copy-Item -LiteralPath (Join-Path $layout 'resources.pri') -Destination (Join-Path $AppFolder 'resources.pri') -Force
         Write-Pass 'Built resources.pri'

@@ -8,6 +8,12 @@ public sealed class NamedKeyGroup(string name, Rgb colour)
     public string Name { get; set; } = name;
     public Rgb Colour { get; set; } = colour;
 
+    /// <summary>Its colour and keys stay as they are until it is unlocked. Saved in the file.</summary>
+    public bool Locked { get; set; }
+
+    /// <summary>Left out of what the editor shows while it is open. Not saved.</summary>
+    public bool Hidden { get; set; }
+
     /// <summary>Canonical key names, in the order they were added.</summary>
     public List<string> Keys { get; } = [];
 
@@ -33,7 +39,7 @@ public sealed class ProfileDocument
     public Dictionary<LightingZone, Rgb> Zones { get; } = [];
 
     /// <summary>Colours of single keys, by canonical key name. Keys not here show the base colour.</summary>
-    public Dictionary<string, Rgb> KeyColours { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Rgb> KeyColours { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Named key groups, in the order they are listed and saved.</summary>
     public List<NamedKeyGroup> Groups { get; } = [];
@@ -154,7 +160,7 @@ public sealed class ProfileDocument
         foreach (var key in keys)
         {
             var name = Canonical(key) ?? key;
-            if (group.Contains(name))
+            if (group.Contains(name) || Groups.Any(g => g != group && g.Locked && g.Contains(name)))
                 continue;
             foreach (var other in Groups.Where(g => g != group))
                 other.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
@@ -177,9 +183,112 @@ public sealed class ProfileDocument
     /// <summary>Deletes a group; its keys keep its colour.</summary>
     public void DeleteGroup(NamedKeyGroup group)
     {
-        RemoveFromGroup(group, group.Keys.ToList());
+        RemoveFromGroup(group, [.. group.Keys]);
         Groups.Remove(group);
     }
+
+    /// <summary>
+    /// Colours keys as layers do. Keys that are exactly one layer recolour it. Other keys
+    /// become a new layer on top, named for the colour, and leave the layers they were in;
+    /// with the base colour they only leave them. Layers this leaves with no keys go.
+    /// Nothing changes when every key already shows the colour.
+    /// </summary>
+    /// <param name="nameOf">The name of a colour, such as "Red", for naming new layers.</param>
+    /// <returns>The layer the keys are in afterwards, or null when they are in none, or in several.</returns>
+    public NamedKeyGroup? ColourKeys(IEnumerable<string> keys, Rgb colour, Func<Rgb, string> nameOf)
+    {
+        // Keys in a locked layer stay as they are.
+        var names = keys.Select(k => Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).Where(k => GroupOf(k) is not { Locked: true }).ToList();
+        if (names.Count == 0)
+            return null;
+        var exact = Groups.FirstOrDefault(g => g.Keys.Count == names.Count && names.All(g.Contains));
+        if (exact is not null)
+        {
+            Recolour(exact, colour, nameOf);
+            return exact;
+        }
+        if (names.All(n => ColourOf(n) == colour))
+            return names.Select(GroupOf).Distinct().ToList() is [var shared] ? shared : null;
+
+        var had = Groups.Where(g => g.Keys.Count > 0).ToList();
+        NamedKeyGroup? layer = null;
+        if (colour == Base)
+        {
+            foreach (var name in names)
+            {
+                foreach (var group in Groups)
+                    group.Keys.RemoveAll(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+                KeyColours.Remove(name);
+            }
+        }
+        else
+        {
+            layer = new NamedKeyGroup(UniqueGroupName(nameOf(colour)), colour);
+            Groups.Add(layer);
+            AddToGroup(layer, names);
+        }
+        Groups.RemoveAll(g => g.Keys.Count == 0 && had.Contains(g));
+        return layer;
+    }
+
+    /// <summary>Changes a layer's colour. A layer still named for its old colour is named for the new one.</summary>
+    public void Recolour(NamedKeyGroup group, Rgb colour, Func<Rgb, string> nameOf)
+    {
+        if (group.Colour == colour)
+            return;
+        var named = IsNamedFor(group.Name, nameOf(group.Colour));
+        group.Colour = colour;
+        if (named)
+            RenameGroup(group, nameOf(colour));
+    }
+
+    /// <summary>"Red" or "Red 2" for red.</summary>
+    private static bool IsNamedFor(string name, string colourName) =>
+        string.Equals(name, colourName, StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith(colourName + " ", StringComparison.OrdinalIgnoreCase) && int.TryParse(name[(colourName.Length + 1)..], out _);
+
+    /// <summary>
+    /// Puts keys painted on their own into layers, one per colour and named for it, under
+    /// the named layers. The lighting stays the same.
+    /// </summary>
+    public void GroupLooseKeys(Func<Rgb, string> nameOf)
+    {
+        var layers = new List<NamedKeyGroup>();
+        foreach (var colour in KeyColours.GroupBy(kv => kv.Value))
+        {
+            var layer = new NamedKeyGroup(UniqueName(Groups.Concat(layers).Select(g => g.Name), nameOf(colour.Key)), colour.Key);
+            layer.Keys.AddRange(colour.Select(kv => kv.Key));
+            layers.Add(layer);
+        }
+        KeyColours.Clear();
+        Groups.InsertRange(0, layers);
+    }
+
+    /// <summary>Moves a layer or effect up (towards the end, drawn later) or down the list. False if it is already at that end.</summary>
+    public static bool Move<T>(List<T> list, int index, int by)
+    {
+        var to = index + by;
+        if (index < 0 || index >= list.Count || to < 0 || to >= list.Count)
+            return false;
+        var moved = list[index];
+        list.RemoveAt(index);
+        list.Insert(to, moved);
+        return true;
+    }
+
+    /// <summary>The profile as the editor shows it: this one, or a copy without its hidden layers and effects.</summary>
+    public ProfileDocument WithoutHidden()
+    {
+        if (!Groups.Any(g => g.Hidden) && !Effects.Any(e => e.Hidden))
+            return this;
+        var shown = Clone();
+        shown.Groups.RemoveAll(g => g.Hidden);
+        shown.Effects.RemoveAll(e => e.Hidden);
+        return shown;
+    }
+
+    /// <summary>Deletes a layer: its keys show the base colour again, and the effects over them.</summary>
+    public void DeleteLayer(NamedKeyGroup group) => Groups.Remove(group);
 
     /// <summary>Renames a group, with a number after the name if another group has it.</summary>
     public void RenameGroup(NamedKeyGroup group, string name)
@@ -216,12 +325,11 @@ public sealed class ProfileDocument
     }
 
     /// <summary>The colours used on keys, most used first.</summary>
-    public IReadOnlyList<Rgb> UsedColours() => KeyColours.Values.Concat(Zones.Values)
+    public IReadOnlyList<Rgb> UsedColours() => [.. KeyColours.Values.Concat(Zones.Values)
         .Concat(Groups.SelectMany(g => g.Keys.Select(_ => g.Colour)))
         .GroupBy(c => c)
         .OrderByDescending(g => g.Count())
-        .Select(g => g.Key)
-        .ToList();
+        .Select(g => g.Key)];
 
     /// <summary>A separate copy: changing one leaves the other as it was.</summary>
     public ProfileDocument Clone()
@@ -233,7 +341,7 @@ public sealed class ProfileDocument
             copy.KeyColours[key] = colour;
         foreach (var group in Groups)
         {
-            var same = new NamedKeyGroup(group.Name, group.Colour);
+            var same = new NamedKeyGroup(group.Name, group.Colour) { Locked = group.Locked, Hidden = group.Hidden };
             same.Keys.AddRange(group.Keys);
             copy.Groups.Add(same);
         }
@@ -247,7 +355,7 @@ public sealed class ProfileDocument
         var doc = new ProfileDocument
         {
             Name = string.IsNullOrWhiteSpace(file.Name) ? fallbackName : file.Name.Trim(),
-            Games = (file.Games ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).ToList(),
+            Games = [.. (file.Games ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim())],
             Priority = file.Priority,
             Brightness = file.Brightness,
             Base = Rgb.TryParse(file.Base, out var b) ? b : Rgb.Black,
@@ -267,7 +375,7 @@ public sealed class ProfileDocument
                 doc.Kept.Add(group);
                 continue;
             }
-            var named = string.IsNullOrWhiteSpace(group.Name) ? null : new NamedKeyGroup(group.Name.Trim(), colour);
+            var named = string.IsNullOrWhiteSpace(group.Name) ? null : new NamedKeyGroup(group.Name.Trim(), colour) { Locked = group.Locked == true };
             if (named is not null)
                 doc.Groups.Add(named);
             var other = new List<string>();
@@ -320,7 +428,8 @@ public sealed class ProfileDocument
             {
                 Name = named.Name,
                 Colour = named.Colour.ToProfileText(),
-                Keys = named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(),
+                Locked = named.Locked ? true : null,
+                Keys = [.. named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase)],
             });
         }
         foreach (var colourGroup in KeyColours
@@ -328,7 +437,7 @@ public sealed class ProfileDocument
             .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
             .GroupBy(kv => kv.Value))
         {
-            groups.Add(new ProfileKeyGroup { Colour = colourGroup.Key.ToProfileText(), Keys = colourGroup.Select(kv => kv.Key).ToList() });
+            groups.Add(new ProfileKeyGroup { Colour = colourGroup.Key.ToProfileText(), Keys = [.. colourGroup.Select(kv => kv.Key)] });
         }
 
         var file = new ProfileFile
@@ -339,7 +448,7 @@ public sealed class ProfileDocument
             Brightness = Brightness,
             Base = Base.ToProfileText(),
             Keys = groups.Count == 0 ? null : groups,
-            Effects = Effects.Count == 0 ? null : Effects.Select(e => e.Clone()).ToList(),
+            Effects = Effects.Count == 0 ? null : [.. Effects.Select(e => e.Clone())],
         };
 
         // One accent when the three zones match (it also works on keyboards whose
@@ -384,7 +493,7 @@ public sealed class ProfileDocument
     /// <summary>A file name for a new profile: the name in lower case with dashes, not yet used in the folder.</summary>
     public static string NewFileName(string folder, string name)
     {
-        var stem = new string(name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray());
+        var stem = new string([.. name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')]);
         stem = string.Join('-', stem.Split('-', StringSplitOptions.RemoveEmptyEntries));
         if (stem.Length == 0)
             stem = "profile";

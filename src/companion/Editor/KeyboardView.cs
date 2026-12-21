@@ -50,6 +50,7 @@ internal sealed partial class KeyboardView : UserControl
     private string _path = "";
     private (ILampLayout Layout, (float X, float Y)[] Positions)? _engineLamps;
     private float _unit = 1;
+    private bool _picture;
     private Point _origin;
 
     private enum Gesture { None, Paint, Reset, Select }
@@ -74,14 +75,26 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>When on, clicking, dragging and Space select instead of painting.</summary>
     public bool SelectMode { get; set; }
 
+    /// <summary>What is drawn of a profile, such as it without the layers hidden while editing.</summary>
+    public Func<ProfileDocument, ProfileDocument> View { get; set; } = d => d;
+
     /// <summary>Raised when the selected keys or zones change.</summary>
     public event Action? SelectionChanged;
+
+    /// <summary>Raised when a drag across the keys ends, so work put off during it can be done.</summary>
+    public event Action? GestureEnded;
+
+    /// <summary>While a drag across the keys is selecting or painting them.</summary>
+    public bool InGesture => _gesture != Gesture.None;
 
     /// <summary>Raised when a click, drag or key press has changed the profile, with what it did, for example "Paint W".</summary>
     public event Action<string>? Edited;
 
-    /// <summary>Raised when Alt+click or Enter picks up a colour.</summary>
-    public event Action<Rgb>? ColourPicked;
+    /// <summary>Raised when Alt+click or Enter picks a key or zone, to open what colours it.</summary>
+    public event Action<LampView>? Picked;
+
+    /// <summary>Delete on a key, or on the selection it is in: they are to go back to the base colour.</summary>
+    public event Action<IReadOnlyList<LampView>>? ResetWanted;
 
     /// <summary>Raised with the key or zone under the mouse, or null.</summary>
     public event Action<LampView?>? HotChanged;
@@ -130,11 +143,11 @@ internal sealed partial class KeyboardView : UserControl
             lamp.IsTabStop = _lamps.Count == 1;
             lamp.InvokeRequested += Act;
             lamp.SelectRequested += l => Select(new[] { l });
-            lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : Selection.Where(o => o != l).ToArray());
+            lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : [.. Selection.Where(o => o != l)]);
         }
         _canvas.Children.Add(_box);
-        // The engine's order: the keys, then the zones as DrawnKeyboard lists them.
-        _lit = [.. _lamps.Where(l => l.Key is not null), .. _keyboard.Zones.Select(z => _lamps.First(l => l.Zone == z))];
+        // The engine's order: the keys (Fn too), then the zones as DrawnKeyboard lists them.
+        _lit = [.. _lamps.Where(l => l.Zone is null), .. _keyboard.Zones.Select(z => _lamps.First(l => l.Zone == z))];
         _colours = new Rgb[_lit.Count];
 
         _glowBitmap = new WriteableBitmap((int)(_keyboard.Extent.W * GlowPerKey), (int)(_keyboard.Extent.H * GlowPerKey));
@@ -175,15 +188,27 @@ internal sealed partial class KeyboardView : UserControl
     {
         _gesture = Gesture.None;
         _path = path;
-        _document = document;
+        _document = document is null ? null : View(document);
         Refresh();
-        Select(Array.Empty<LampView>());
+        Select([]);
+    }
+
+    /// <summary>Makes it a picture only: no clicks, no focus, and one name for screen readers.</summary>
+    public void ShowOnly()
+    {
+        _picture = true;
+        IsHitTestVisible = false;
+        foreach (var lamp in _lamps)
+        {
+            lamp.IsTabStop = false;
+            AutomationProperties.SetAccessibilityView(lamp, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        }
     }
 
     /// <summary>Draws the same profile again after it changed; after an undo it is another document.</summary>
     public void Refresh(ProfileDocument? document)
     {
-        _document = document;
+        _document = document is null ? null : View(document);
         Refresh();
     }
 
@@ -215,14 +240,17 @@ internal sealed partial class KeyboardView : UserControl
         Animate(_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled);
     }
 
-    /// <summary>As wide as there is room for, and only as tall as the drawing needs.</summary>
+    /// <summary>
+    /// Only as large as the drawing needs: as wide as there is room for, unless the height limits it,
+    /// when the box is no wider than the keyboard rather than leaving empty space either side.
+    /// </summary>
     protected override Size MeasureOverride(Size available)
     {
         var extent = _keyboard.Extent;
         var unit = Math.Min((available.Width - 2 * Edge) / extent.W, (available.Height - 2 * Edge) / extent.H);
         if (double.IsInfinity(unit))
             unit = 40;
-        var size = new Size(double.IsInfinity(available.Width) ? extent.W * unit + 2 * Edge : available.Width, Math.Max(1, extent.H * unit + 2 * Edge));
+        var size = new Size(Math.Min(available.Width, extent.W * unit + 2 * Edge), Math.Max(1, extent.H * unit + 2 * Edge));
         base.MeasureOverride(size);
         return size;
     }
@@ -230,7 +258,7 @@ internal sealed partial class KeyboardView : UserControl
     private string Describe(LampView lamp)
     {
         if (!lamp.CanLight)
-            return "cannot be lit";
+            return "lit in the base colour, as it cannot have a colour of its own";
         if (_document is not { } doc)
             return "";
         if (lamp.Zone is { } zone)
@@ -294,7 +322,8 @@ internal sealed partial class KeyboardView : UserControl
         else
         {
             for (var i = 0; i < _lit.Count; i++)
-                _colours[i] = _document is null ? Rgb.Black : _lit[i].Zone is { } z ? _document.ColourOf(z.Zone) : _document.ColourOf(_lit[i].Key!);
+                _colours[i] = _document is null ? Rgb.Black : _lit[i].Zone is { } z ? _document.ColourOf(z.Zone)
+                    : _lit[i].Key is { } key ? _document.ColourOf(key) : _document.Base;
         }
         var brightness = _document?.Brightness ?? 1;
         for (var i = 0; i < _lit.Count; i++)
@@ -370,10 +399,13 @@ internal sealed partial class KeyboardView : UserControl
     public void Select(IReadOnlyCollection<LampView> lamps)
     {
         var changed = false;
+        var added = 0;
         foreach (var lamp in _lamps)
         {
             var selected = lamp.CanLight && lamps.Contains(lamp);
             changed |= selected != lamp.IsSelected;
+            if (selected && !lamp.IsSelected && !_picture)
+                Motion.FadeIn(lamp.SelectionOutline, TimeSpan.FromMilliseconds(Math.Min(added++ * 8, 150))); // a few milliseconds apart along a drag
             lamp.IsSelected = selected;
         }
         if (changed)
@@ -386,6 +418,9 @@ internal sealed partial class KeyboardView : UserControl
         var names = keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         return _lamps.Where(l => l.Key is not null && names.Contains(ProfileDocument.Canonical(l.Key) ?? l.Key)).ToArray();
     }
+
+    /// <summary>The light bar, vents and logo.</summary>
+    public IEnumerable<LampView> ZoneLamps => _lamps.Where(l => l.Zone is not null && l.CanLight).ToArray();
 
     public LampView? Find(string keyOrZone) =>
         _lamps.FirstOrDefault(l => string.Equals(l.Key ?? l.Title, keyOrZone, StringComparison.OrdinalIgnoreCase));
@@ -426,11 +461,9 @@ internal sealed partial class KeyboardView : UserControl
     {
         if (lamp == _hot)
             return;
-        if (_hot is not null)
-            _hot.IsHot = false;
+        _hot?.IsHot = false;
         _hot = lamp;
-        if (lamp is not null)
-            lamp.IsHot = true;
+        lamp?.IsHot = true;
         HotChanged?.Invoke(lamp);
     }
 
@@ -440,6 +473,8 @@ internal sealed partial class KeyboardView : UserControl
             return;
         var point = e.GetCurrentPoint(_canvas);
         var right = point.Properties.IsRightButtonPressed;
+        if (right && SelectMode)
+            return; // only painting has a use for it
         if (!right && !point.Properties.IsLeftButtonPressed)
             return;
         e.Handled = true;
@@ -449,7 +484,7 @@ internal sealed partial class KeyboardView : UserControl
         if (!right && e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu))
         {
             if (hit is not null)
-                ColourPicked?.Invoke(ColourOf(hit));
+                Picked?.Invoke(hit);
             return;
         }
         var add = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control);
@@ -470,7 +505,7 @@ internal sealed partial class KeyboardView : UserControl
         {
             _gesture = right ? Gesture.Reset : Gesture.Paint;
             if (hit is null && !right)
-                Select(Array.Empty<LampView>()); // a click on the empty deck
+                Select([]); // a click on the empty deck
             else
                 Paint(hit);
         }
@@ -530,6 +565,8 @@ internal sealed partial class KeyboardView : UserControl
         _box.Visibility = Visibility.Collapsed;
         if (gesture is Gesture.Paint or Gesture.Reset && _changed.Count > 0)
             Edited?.Invoke(StepName(gesture));
+        if (gesture != Gesture.None)
+            GestureEnded?.Invoke();
     }
 
     private string StepName(Gesture gesture)
@@ -605,9 +642,9 @@ internal sealed partial class KeyboardView : UserControl
         else if (e.Key == VirtualKey.Space)
             Act(lamp);
         else if (e.Key == VirtualKey.Enter && _document is not null)
-            ColourPicked?.Invoke(ColourOf(lamp));
+            Picked?.Invoke(lamp);
         else if (e.Key == VirtualKey.Delete)
-            PaintNow(Gesture.Reset, lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
+            ResetWanted?.Invoke(lamp.IsSelected ? [.. Selection] : new[] { lamp });
         else if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down))
             return;
         e.Handled = true;
@@ -638,7 +675,7 @@ internal sealed partial class KeyboardView : UserControl
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Escape)
-            Select(Array.Empty<LampView>());
+            Select([]);
         else if (e.Key == VirtualKey.A && IsDown(VirtualKey.Control))
             SelectAllKeys();
         else
@@ -666,6 +703,6 @@ internal sealed partial class KeyboardView : UserControl
 
         public bool CanSelectMultiple => true;
         public bool IsSelectionRequired => false;
-        public IRawElementProviderSimple[] GetSelection() => View.Selection.Select(l => ProviderFromPeer(CreatePeerForElement(l))).ToArray();
+        public IRawElementProviderSimple[] GetSelection() => [.. View.Selection.Select(l => ProviderFromPeer(CreatePeerForElement(l)))];
     }
 }

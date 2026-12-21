@@ -56,11 +56,11 @@ public static class EffectEditing
     public static List<EffectCoverage> Coverages(this ProfileDocument doc, ProfileEffect effect, IReadOnlyList<string> selectedKeys, IReadOnlyList<LightingZone> selectedZones)
     {
         var choices = new List<EffectCoverage> { new("Whole keyboard", [], []) };
-        choices.AddRange(doc.Groups.Where(g => g.Keys.Count > 0).Select(g => new EffectCoverage($"Group: {g.Name}", [.. g.Keys], [])));
-        choices.Add(new("Light bar, vents and logo", [], LightingZones.All.Select(LightingZones.FieldName).ToList()));
+        choices.AddRange(doc.Groups.Where(g => g.Keys.Count > 0).Select(g => new EffectCoverage($"Layer: {g.Name}", [.. g.Keys], [])));
+        choices.Add(new("Light bar, vents and logo", [], [.. LightingZones.All.Select(LightingZones.FieldName)]));
         if (selectedKeys.Count + selectedZones.Count > 0)
         {
-            var selection = new EffectCoverage($"Selected: {Count(selectedKeys.Count, selectedZones.Count)}", selectedKeys, selectedZones.Select(LightingZones.FieldName).ToList());
+            var selection = new EffectCoverage($"Selected: {Count(selectedKeys.Count, selectedZones.Count)}", selectedKeys, [.. selectedZones.Select(LightingZones.FieldName)]);
             choices.Insert(1, selection);
         }
         if (!choices.Any(c => c.Matches(effect)))

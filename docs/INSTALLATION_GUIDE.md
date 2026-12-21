@@ -97,7 +97,7 @@ Any lighting profile works; you do not need to set one up.
 
 ### Step 5 (optional): Per-game layouts with Legion Lighting Profiles
 
-Legion Lighting Profiles shows your own per-key layout while a game runs. It needs Windows 11 build 23466 or later and the driver from steps 1 to 3.
+Legion Lighting Profiles shows your own per-key layout while a game is in focus, and the idle layout the rest of the time. It needs Windows 11 build 23466 or later and the driver from steps 1 to 3.
 
 1. **Export LLT layouts first** if you want to reuse them: with `--force-disable-spectrumkb` LLT hides its Spectrum keyboard page, so export each layout (Keyboard page, Export) before adding the argument, or remove it for a moment.
 2. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same release, extract it, and move the `LegionLightingProfiles` folder inside it to where it can stay, for example `E:\Apps\LegionLightingProfiles`.
@@ -109,7 +109,7 @@ Legion Lighting Profiles shows your own per-key layout while a game runs. It nee
 4. **Start** Legion Lighting Profiles from the Start menu, then pick it in **Settings > Personalization > Dynamic Lighting > Background light control**.
 5. **Add profiles:** double-click the tray icon to make or import one in the editor, or write JSON files in the `profiles` folder (see the README's [Per-Game Lighting Profiles](../README.md#-per-game-lighting-profiles)).
 
-If the tray menu says **Not installed**, the app was started without its package identity: run the install script again from the folder the app is in. If it says **Pick this app under Dynamic Lighting**, Windows has not handed it the keyboard yet (step 4).
+If the tray menu says **Not installed**, the app was started without its package identity: run the install script again from the folder the app is in. If it cannot find the keyboard, it says why in a notification and in its menu: the driver is not installed, not running (with Device Manager's problem code) or not listed by Dynamic Lighting. Click either for the steps to fix it. If it says **Pick this app under Dynamic Lighting**, Windows has not handed it the keyboard yet (step 4).
 
 To remove it: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionLightingProfiles.ps1`. Uninstalling the driver also removes the certificate the app's package is signed with, so after reinstalling the driver, run `Install-LegionLightingProfiles.ps1` again.
 

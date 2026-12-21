@@ -78,16 +78,17 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 
 ## 🎮 Per-Game Lighting Profiles
 
-**Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game runs, and goes back to an idle layout (or to Windows' own effect) when it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
+**Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
 
 ![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange](docs/images/game-layout.png)
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
-- **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to paint keys, the light bar, vents and logo on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
+- **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to colour keys, the light bar, vents and logo in layers on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
 - **One JSON file per game** in the `profiles` folder next to the app, picked up as soon as you save it.
 - **Comes with examples:** an idle layout, which the app writes to `profiles` the first time it runs (only if there is no such folder, so updating never replaces your own), and styles to start from under **New profile** > **Example**: Breathing, Rain, Rainbow cycle, Rainbow wave, Ripple, Starlight and Sunset.
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
 - **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
+- **Says when the keyboard is missing:** if the driver is not installed or not running, a notification and the tray menu say so, and link to the steps to fix it.
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
 
 ### Install
@@ -105,20 +106,23 @@ Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the
 
 ### Editing Profiles
 
-Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the side panel on the right shows the profile, or whatever you select on the keyboard.
+Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on the left, the keyboard in the middle, and the profile's layers and settings on the right. The settings of the layer you open are under the keyboard.
 
-- **New profile** (Ctrl+N): a blank one with every light off, a copy of the open one, an example, or **Import from Lenovo Legion Toolkit...**. It is only written to `profiles` when you save it, in a file named after it.
-- **Paint keys:** pick a colour from the palette or **In this profile**, or open the paint colour to choose any, then click or drag across keys. Right-click or drag resets keys to the **Base colour**; Alt+click picks up a key's colour, as does **Paint with this colour** for a selected key. The light bar, vents and logo are drawn where they are on the laptop and painted the same way.
-- **Off:** the slashed swatch at the end of the palette turns keys and zones off.
-- **Select keys:** switch **Paint** to **Select**, or hold Ctrl in either mode. With keys selected, picking a colour paints them all, and the side panel groups them or gives them an effect. **Select all keys** (Ctrl+A) and **Clear selection** (Esc) are above the keyboard.
-- **Key groups:** select keys and choose **New group** (Ctrl+G) to name them, for example WASD as "Movement". A key is in one group at most, and painting it on its own takes it out. The light bar, vents and logo are never in a group.
-- **Effects:** **Add effect** adds a gradient, wave, ripple or other effect over the colours, for the whole keyboard, the selected keys, a group, or the light bar, vents and logo. Later effects draw over earlier ones.
+- **New profile** (+ beside **Profiles**, or Ctrl+N): a blank one with every light off, a copy of the open one, an example, or **Import from Lenovo Legion Toolkit...**. It is only written to `profiles` when you save it, in a file named after it.
+- **Select keys:** click or drag across them; hold Ctrl to add keys or take one out. **Quick select** picks every key (Ctrl+A), the light bar, vents and logo, the keys in no layer, or a layer's keys. Esc, or the × beside the selection, clears it; Esc works anywhere in the window while keys are selected.
+- **Colour them:** with keys selected, the bar under the keyboard has a palette, any colour, and **Off**. The light bar, vents and logo are drawn where they are on the laptop and coloured the same way.
+- **Layers:** every coloured key is in a layer, listed on the right with effects above colours and the **Base colour** for every other key at the bottom. Choosing a colour for exactly one layer's keys recolours it; for any other keys it makes a new layer, named for the colour, which you can rename. A layer left with no keys goes. Delete takes keys back to the base colour, and Alt+click or Enter opens a key's layer.
+- **Brightness:** **Windows** uses the brightness set in Windows' Dynamic Lighting settings; **This profile** sets its own level.
+- **Moving, locking and hiding layers:** each layer's ⋯ menu (or a right-click on it) moves it up or down (Alt+Up, Alt+Down), renames it (F2), locks it (Ctrl+L), hides it while you edit, or deletes it. A locked layer's colour, keys and settings stay as they are, and colouring its keys leaves them alone; the lock is saved in the profile. Hiding only lasts while the editor is open and is not saved. The base colour can't be locked.
+- **Effects:** **Add** above the layers, or **Add effect** with keys selected, adds a gradient, wave, ripple or other effect, for the selected keys or the whole keyboard. Its settings open under the keyboard: what it covers, its colours, direction, speed and size. Upper effects draw over lower ones.
 - **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one.
-- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Revert** goes back to the saved profile.
-- **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status at the top says whether it does, and turns that off; closing the editor goes back to the usual rules.
+- **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Discard** goes back to the saved profile, and Undo brings your changes back.
+- **On the keyboard:** the keyboard shows the profile being edited instead of the usual one. The status beside the profile's name says whether it does (Live on keyboard, Preview off, Paused by Windows or Keyboard not found); its panel turns **Show edits on the keyboard** off, says why the keyboard is not found with a **How to fix this** button, and opens Dynamic Lighting settings. Closing the editor goes back to the usual rules.
+- **When it shows:** under the profile's name, "Shows while game.exe is in focus" with **Change**, which takes you to its games.
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
-- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space paints or selects, Ctrl+Space always selects, Enter picks up a colour and Delete resets. Screen readers hear each key's name, colour and group, and Windows contrast themes are followed.
-- **Settings** (Ctrl+,): light or dark theme, UK or US keyboard, the profiles folder, and putting back a [keyboard backup](#saving-to-the-keyboard). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
+- **Backups:** each day the profiles or settings change, the tray app saves a copy of them all as a `.zip` in `backups` beside the profiles folder, or a folder you choose in **Settings** (if that folder can't be used, backups go beside the profiles and Settings says so). The editor also backs up before deleting a profile and before a restore. The newest 30 are kept (1 to 365 in Settings). **Restore...** lists them and backs up what you have first, so a restore can be undone; **Also restore settings** brings back the theme, layout, update and backup settings too. **Export...** and **Import...** move everything to another PC as one `.zip`.
+- **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed. Small animations show what changed (keys selected, a layer added or moved, a locked key refusing, the keyboard's status); none loops, and with **Animation effects** off in Windows' accessibility settings they all happen at once.
+- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; **Keyboard profile for Windows**, which sets one of the keyboard's own profiles aside so it does not show through while Windows lights the keyboard (see `AuroraProfile` under [Configuration](#️-configuration)); the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version and links to the guide, issues, the log file and the licences. Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
 
 ### Profiles
 
@@ -128,7 +132,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 {
   "name": "Call of Duty: Warzone",
   "games": ["cod.exe"],          // one or more executables; no games = the idle layout
-  "priority": 0,                 // optional: higher wins when two games run at once
+  "priority": 0,                 // optional: higher wins when two profiles list the same game
   "brightness": 1.0,             // optional: 0 to 1
   "base": "#280C00",             // every lamp not listed below
   "accent": "#FF3C00",           // optional: light bar, vents and logo
@@ -142,13 +146,13 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 }
 ```
 
-- **Choosing a profile:** while several listed games run, the higher `priority` wins, then the game started most recently. With none running, the profile without `games` is shown; if there is none, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
+- **Choosing a profile:** a game's profile shows while that game's window is in focus. When you switch to another window, such as the desktop, a browser or a second game without a profile, the profile without `games` is shown. If several profiles list the same game, the higher `priority` wins, then the first by file name. With no idle layout, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
 - **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
 - **Effects:** an optional `effects` list, drawn over the colours in order. Each has a `type`, and where it applies `colours`, `speed` (1 is normal, 0.1 to 5), `direction` (`right`, `left`, `up`, `down` or an angle in degrees) and `size` (0.05 to 2). `keys` and `zones` (`lightBar`, `vents`, `logo`) say what it covers; with neither it covers the whole keyboard. For example `{ "type": "wave", "colours": ["#FF0000", "#0000FF"], "size": 0.3 }`.
 
   | Type | What it does | Size |
   | :--- | :--- | :--- |
-  | `solid` | One fixed colour | |
+  | `solid` | One fixed colour (the editor makes a colour layer instead) | |
   | `gradient` | A fixed blend of the colours across the keys | |
   | `wave` | Bands of the colours (or a rainbow, with none) moving across | Band width |
   | `breathing` | Fades in and out, through each colour | |
@@ -160,7 +164,8 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
   Ripple, Reactive, Starlight and Rain draw over the colours beneath them; the others replace them. Animated effects are sent about 30 times a second (15 on battery) only while a profile with one is showing, and pause while the PC is locked.
 - **Key presses:** Ripple and Reactive need to know when a key goes down, so while a profile using them is showing, the app watches key presses with a Windows keyboard hook. It only notes which key went down to light it; nothing typed is stored, logged or sent anywhere, and the hook is removed when no such effect is showing.
-- **Group names:** a group's optional `name` is how the editor shows it under **Groups**; the lighting ignores it. Groups without a name are the editor's keys grouped by colour.
+- **Locked layers:** `"locked": true` on a group or effect keeps it from being changed in the editor; the lighting ignores it.
+- **Layer names:** a group's optional `name` is the name of its layer in the editor; the lighting ignores it. The editor gives groups without a name the name of their colour when it opens them, and saves those names.
 - **Colours** are `#RRGGBB`, `r,g,b` or `off` (the lamp is off), anywhere a colour goes.
 - **Light bar, vents and logo:** `accent` covers all three, and `lightBar`, `vents` and `logo` set one each. The app finds them from where Windows says each lamp is: the lamps with no key round the keys (on the Legion 7 16IAX7, 8 vent lamps along the back and down the sides towards the back, 10 light bar lamps down the sides towards the front and along the front, and the logo). The log lists the lamps it found for each. A zone the keyboard does not have is listed under **Show problems**.
 - **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
@@ -169,11 +174,12 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
 ### Saving to the keyboard
 
-The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours in one of them.
+The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours in one of them, as does the editor's **Keyboard memory** page.
 
 - **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard. The keyboard stays on it even if you save to another, so save to that one to see the layout there.
 - **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
-- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Settings** > **Restore a backup...** in the editor, writes a backup back.
+- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Restore from a backup...** on the editor's **Keyboard memory** page, writes a backup back.
+- **Keyboard memory page:** **Keyboard memory**, below the profiles in the editor, shows the six keyboard profiles, which one is in use, and a picture of what this app last saved or restored in each (noted in `keyboard-memory.json` next to the app). It has **Save a profile to the keyboard...**, a **Save a profile here...** link on each, and **Restore from a backup...**. What Lenovo Vantage or Lenovo Legion Toolkit stored is shown as not known.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
 
 From a command line:
@@ -218,7 +224,7 @@ Spectrum keyboard controller (ITE, VID 048D)
 LegionDynamicLighting/
 ├── .github/
 │   ├── ISSUE_TEMPLATE/                 (Issue forms and chooser settings)
-│   ├── workflows/                      (CI, CodeQL and releases)
+│   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
 │   ├── images/                         (Screenshots for the README)
@@ -281,7 +287,7 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 | Value | Default | Purpose |
 |-------|---------|---------|
-| `AuroraProfile` | the profile the keyboard is showing | Lighting profile to use for Aurora mode (Lenovo's software numbers them 1 to 6) |
+| `AuroraProfile` | the profile the keyboard is showing | Lighting profile to use for Aurora mode (Lenovo's software numbers them 1 to 6). The keyboard keeps running that profile's own lighting underneath, which shows through dimly, so a profile made for it works best, holding only Lenovo's Aurora sync effect over every light: **Settings > Keyboard profile for Windows** in Legion Lighting Profiles stores one and sets this value. If the keyboard's own profile key is pressed meanwhile, the driver switches it straight back to this profile and notes the one chosen. When Windows hands the lighting back, the driver switches the keyboard back to the profile it was showing before, or the one chosen meanwhile. |
 | `KeyboardWidthUm` | `330000` (330 mm) | Width of the lit area, used to place lamps |
 | `KeyboardHeightUm` | `115000` (115 mm) | Depth of the lit area, front to back |
 
@@ -306,9 +312,11 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
-- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
-- Neither the driver nor the app connects to the internet. Only the app's install script does, once, to download Microsoft's build tools from nuget.org.
-- The driver only reads its optional registry settings. The app keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
+- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. **Keyboard profile for Windows** also sets the driver's `AuroraProfile` registry value, through a Windows prompt for administrator rights. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
+- The driver has no network access and only reads its optional registry settings.
+- The tray app's only network use is the update check: once a day, if **Check for updates automatically** is on, it reads the project's public list of releases from GitHub (`api.github.com`), sending only its name and version as the User-Agent GitHub requires. It never downloads or installs anything; a newer version is offered as a link to its release page.
+- The app's install script downloads Microsoft's build tools from nuget.org, once.
+- The app keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
 To report a vulnerability privately, see the [Security Policy](SECURITY.md).
@@ -316,8 +324,10 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 ### Automated Checks
 
 - CI builds the driver on a Windows runner, checks the INF and the install scripts, and runs the core unit tests on Linux, on pushes and pull requests.
-- CodeQL scans the code and GitHub Actions workflows on pushes, pull requests, and weekly.
-- Dependabot keeps the GitHub Actions up to date weekly.
+- CodeQL scans the driver, the app and the GitHub Actions workflows on pushes, pull requests, and weekly.
+- Dependabot checks weekly for updates to the GitHub Actions and the app's NuGet packages.
+- New bug reports are labelled by the part they are about, and asked for any missing version or laptop model.
+- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not.
 
 ## 🧪 What Still Needs Testing
 
@@ -340,6 +350,7 @@ Legion Lighting Profiles, on the same laptop:
 - **Not checked yet:**
   - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
   - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
+  - The notification when the keyboard is not found. The check behind it was tried on Windows against a working driver, a missing one and a left-over device.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
 
@@ -399,9 +410,12 @@ tools/package-companion.sh
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
-| `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
+| `.github/workflows/issue_triage.yml` | Labels new bug reports and asks for missing details | All |
+| `.github/workflows/source_health.yml` | Weekly check that nuget.org still has the build tools the app's installer downloads | All |
+| `.github/dependabot.yml` | Weekly GitHub Actions and NuGet updates | All |
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
-| `.github/ISSUE_TEMPLATE/issue.yml` | Form for reporting issues and suggestions | All |
+| `.github/ISSUE_TEMPLATE/bug_report.yml` | Form for reporting bugs | All |
+| `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for suggestions and build problems | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
 | `docs/releases/` | Introductions for the release notes, one file per version | All |

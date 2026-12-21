@@ -41,10 +41,12 @@ internal sealed class DrawnKeyboard
         var centres = new List<(float X, float Y)>();
         var byKey = new Dictionary<ushort, List<int>>();
         var zones = new Dictionary<int, LightingZone>();
-        foreach (var cap in Layout.Keys.Where(k => k.Key is not null))
+        // Every key, Fn too: Windows gives Fn no key code, but the keyboard lights it like the rest,
+        // in the base colour and any effect over the whole keyboard.
+        foreach (var cap in Layout.Keys)
         {
             var b = cap.Bounds;
-            if (KeyNames.TryResolve(cap.Key!, out var target) && target.VirtualKeyChoices.Count > 0)
+            if (cap.Key is not null && KeyNames.TryResolve(cap.Key, out var target) && target.VirtualKeyChoices.Count > 0)
             {
                 foreach (var vk in target.VirtualKeyChoices[0])
                 {

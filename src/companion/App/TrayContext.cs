@@ -11,11 +11,20 @@ internal sealed class TrayContext : ApplicationContext
     private const string StartupTaskId = "LegionLightingProfiles";
 
     private readonly NotifyIcon _icon;
+    private readonly EventWaitHandle _openRequest = new(false, EventResetMode.AutoReset, Program.OpenEditorEvent);
+    private readonly RegisteredWaitHandle _openRequestWait;
     private readonly ToolStripMenuItem _status = new() { Enabled = false };
     private readonly ToolStripMenuItem _device = new() { Enabled = false };
     private readonly ToolStripMenuItem _pause = new("Pause") { CheckOnClick = true };
     private readonly ToolStripMenuItem _problems = new("Show problems...");
     private readonly ToolStripMenuItem _startup = new("Start with Windows");
+    private readonly ToolStripMenuItem _update = new() { Visible = false };
+    private static readonly Version AppVersion = typeof(TrayContext).Assembly.GetName().Version ?? new Version(0, 0);
+    private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(2), UpdateCheckRetry = TimeSpan.FromHours(1), UpdateCheckLook = TimeSpan.FromMinutes(10);
+    private DateTime _nextUpdateCheck, _nextBackup;
+    private bool _backingUp;
+    private bool _checkingUpdate;
+    private Action? _balloonClick; // what clicking the last notification does
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
@@ -30,8 +39,18 @@ internal sealed class TrayContext : ApplicationContext
     private string _folderSignature = "";
     private readonly EditorHost _editor;
     private readonly TrayKeyboard _editorKeyboard;
+    private readonly EditorTray _editorTray;
     private readonly SynchronizationContext _ui;
     private LightingProfile? _preview;
+
+    // Why the keyboard is not found, checked from a short while after starting and then now and again.
+    private static readonly TimeSpan FirstDriverCheck = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DriverCheckInterval = TimeSpan.FromSeconds(30);
+    private readonly DateTime _started = DateTime.UtcNow;
+    private DateTime _nextDriverCheck;
+    private bool _checkingDriver;
+    private DriverNotice? _driverNotice;
+    private string? _shownNotice;
 
     public TrayContext()
     {
@@ -49,6 +68,7 @@ internal sealed class TrayContext : ApplicationContext
             new ToolStripMenuItem("Save to keyboard...", null, (_, _) => OpenEditor(EditorTask.SaveToKeyboard)),
             new ToolStripMenuItem("Restore keyboard profile...", null, (_, _) => OpenEditor(EditorTask.RestoreKeyboard)),
             _problems,
+            _update,
             _startup,
             new ToolStripSeparator(),
             new ToolStripMenuItem("Exit", null, (_, _) => Exit()),
@@ -57,6 +77,7 @@ internal sealed class TrayContext : ApplicationContext
         _problems.Click += (_, _) => ShowProblems();
         _startup.Click += async (_, _) => await ToggleStartupAsync();
         menu.Opening += async (_, _) => await RefreshStartupAsync();
+        menu.Opening += (_, _) => ShowUpdate(UpdateState.Load(Program.AppFolder)); // the editor may have checked
 
         using var iconStream = typeof(TrayContext).Assembly.GetManifestResourceStream("app.ico");
         _icon = new NotifyIcon
@@ -66,14 +87,26 @@ internal sealed class TrayContext : ApplicationContext
             Visible = true,
         };
         _icon.DoubleClick += (_, _) => OpenEditor();
+        _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
+        _update.Click += (_, _) => OpenUrl(UpdateState.Load(Program.AppFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
+        _nextUpdateCheck = _started + FirstUpdateCheck;
+        _nextBackup = _started + TimeSpan.FromMinutes(1);
+        ShowUpdate(UpdateState.Load(Program.AppFolder));
+        _device.Click += (_, _) => OpenDriverHelp();
+        _nextDriverCheck = _started + FirstDriverCheck;
 
         // The menu above created the WinForms synchronisation context; device events use it.
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _lighting = new LightingController(_ui);
         _lighting.Changed += UpdateMenu;
         _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
-        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write);
+        _editorTray = new EditorTray(_ui, _hasIdentity, StartupTaskId, () => _pause.Checked, on => _pause.Checked = on, Log.LogPath);
+        _pause.CheckedChanged += (_, _) => _editorTray.PauseChanged();
+        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write) { Tray = _editorTray };
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
+        // Started again while running (from Start, or by clicking one of its notifications in the
+        // notification centre, which Windows does by starting it): the editor opens here instead.
+        _openRequestWait = ThreadPool.RegisterWaitForSingleObject(_openRequest, (_, _) => _ui.Post(_ => OpenEditor(), null), null, Timeout.Infinite, executeOnlyOnce: false);
 
         try
         {
@@ -110,6 +143,8 @@ internal sealed class TrayContext : ApplicationContext
 
     private void Tick()
     {
+        CheckForUpdate();
+        BackUpDaily();
         // The folder watcher can miss changes (for example files written from WSL),
         // so also compare the profile files' names, sizes and times every tick.
         var signature = FolderSignature();
@@ -132,13 +167,8 @@ internal sealed class TrayContext : ApplicationContext
         }
         else if (!_pause.Checked)
         {
-            var running = new List<string>();
-            foreach (var p in Process.GetProcesses())
-            {
-                using (p)
-                    running.Add(p.ProcessName);
-            }
-            next = _selector.Select(_profiles, running);
+            // Only the game in focus: switching to another window shows the idle layout.
+            next = _selector.Select(_profiles, Foreground.ProcessName());
         }
 
         if (_first || !ReferenceEquals(next, _active))
@@ -149,7 +179,152 @@ internal sealed class TrayContext : ApplicationContext
                 Log.Write(next is null ? "No profile" : $"Profile: {next.Name}");
             _lighting.Show(next);
         }
+        CheckDriver();
         UpdateMenu();
+    }
+
+    /// <summary>
+    /// While Dynamic Lighting lists no keyboard, asks Windows about the driver now and again, and
+    /// says once in a notification what is wrong. Nothing is checked while the keyboard is there.
+    /// </summary>
+    private void CheckDriver()
+    {
+        if (_lighting.DeviceCount > 0 || !_hasIdentity || !LightingController.BackgroundControlSupported)
+        {
+            if (_driverNotice is not null)
+                Log.Write("Keyboard found");
+            _driverNotice = null;
+            _shownNotice = null;
+            _nextDriverCheck = DateTime.UtcNow + FirstDriverCheck;
+            return;
+        }
+        if (_checkingDriver || DateTime.UtcNow < _nextDriverCheck)
+            return;
+        _checkingDriver = true;
+        _nextDriverCheck = DateTime.UtcNow + DriverCheckInterval;
+        _ = Task.Run(DriverCheck.CheckAsync).ContinueWith(t => _ui.Post(_ =>
+        {
+            _checkingDriver = false;
+            if (t.Result is not { } status || _lighting.DeviceCount > 0)
+                return;
+            _driverNotice = DriverNotice.For(status);
+            if (_driverNotice.Message != _shownNotice)
+            {
+                _shownNotice = _driverNotice.Message;
+                Log.Write($"Keyboard not found: driver {status.State}" + (status.ProblemCode == 0 ? "" : $", code {status.ProblemCode}"));
+                _balloonClick = OpenDriverHelp;
+                _icon.ShowBalloonTip(10000, "Keyboard not found", _driverNotice.Message, ToolTipIcon.Warning);
+            }
+            UpdateMenu();
+        }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Once a day, if turned on in the editor's settings, asks GitHub whether there is a newer
+    /// version, and says so once per version. It never downloads or installs anything.
+    /// </summary>
+    private void CheckForUpdate()
+    {
+        if (_checkingUpdate || DateTime.UtcNow < _nextUpdateCheck)
+            return;
+        _nextUpdateCheck = DateTime.UtcNow + UpdateCheckLook;
+        var settings = EditorSettings.Load(Program.AppFolder);
+        var state = UpdateState.Load(Program.AppFolder);
+        if (!settings.CheckForUpdates || !UpdateCheck.IsDue(state.LastChecked, DateTimeOffset.Now))
+            return;
+        _checkingUpdate = true;
+        var prereleases = settings.Prereleases(AppVersion);
+        Task.Run(() => UpdateCheck.CheckAsync(AppVersion, prereleases)).ContinueWith(t => _ui.Post(_ =>
+        {
+            _checkingUpdate = false;
+            if (t.Exception is { } e)
+            {
+                Log.Write($"Could not check for updates: {e.InnerException?.Message ?? e.Message}");
+                _nextUpdateCheck = DateTime.UtcNow + UpdateCheckRetry;
+                return;
+            }
+            var latest = UpdateState.Load(Program.AppFolder); // the editor may have checked meanwhile
+            latest.Found(t.Result, DateTimeOffset.Now);
+            var tell = t.Result is { } release && latest.Notified != release.Tag;
+            if (tell)
+                latest.Notified = t.Result!.Tag;
+            try
+            {
+                latest.Save(Program.AppFolder);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Write($"Could not note the update check: {ex.Message}");
+            }
+            Log.Write(t.Result is { } found ? $"Update available: {found.Tag}" : "Checked for updates: up to date");
+            ShowUpdate(latest);
+            if (tell)
+            {
+                var url = t.Result!.Url;
+                _balloonClick = () => OpenUrl(url);
+                _icon.ShowBalloonTip(10000, "Update available", $"Legion Lighting Profiles {UpdateCheck.Show(t.Result.Version)} is out; you have {UpdateCheck.Show(AppVersion)}. Click to see what's new and get it.", ToolTipIcon.Info);
+            }
+        }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>Every ten minutes, makes the day's backup if it is turned on and the profiles or settings changed.</summary>
+    private void BackUpDaily()
+    {
+        if (_backingUp || DateTime.UtcNow < _nextBackup)
+            return;
+        _nextBackup = DateTime.UtcNow + UpdateCheckLook;
+        var settings = EditorSettings.Load(Program.AppFolder);
+        if (!settings.BackUpAutomatically)
+            return;
+        _backingUp = true;
+        Task.Run(() =>
+        {
+            var (folder, fellBack) = Backups.Folder(Program.ProfilesFolder, settings.BackupFolder);
+            if (fellBack)
+                Log.Write($"Backup folder {settings.BackupFolder} cannot be used; backing up to {folder}");
+            return Backups.Daily(Program.ProfilesFolder, Program.AppFolder, folder, settings.CopiesToKeep, UpdateCheck.Show(AppVersion));
+        }).ContinueWith(t => _ui.Post(_ =>
+        {
+            _backingUp = false;
+            if (t.Exception is { } e)
+                Log.Write($"Could not back up the profiles: {e.InnerException?.Message ?? e.Message}");
+            else if (t.Result is { } path)
+                Log.Write($"Backed up the profiles to {path}");
+        }, null), TaskScheduler.Default);
+    }
+
+    private void ShowUpdate(UpdateState state)
+    {
+        var newer = state.NewerThan(AppVersion);
+        _update.Visible = newer is not null;
+        if (newer is not null)
+            _update.Text = $"Update available: {UpdateCheck.Show(newer.Version)}...";
+    }
+
+    private static void OpenUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Could not open {url}: {e.Message}");
+        }
+    }
+
+    private void OpenDriverHelp()
+    {
+        if (_driverNotice is not { } notice)
+            return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(notice.HelpTarget) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Could not open {notice.HelpTarget}: {e.Message}");
+        }
     }
 
     private static string FolderSignature()
@@ -177,12 +352,15 @@ internal sealed class TrayContext : ApplicationContext
         foreach (var p in problems)
             Log.Write("  " + p);
         if (problems.Count > 0)
-            _icon.ShowBalloonTip(5000, "Legion Lighting Profiles", $"{problems.Count} problem(s) in the profiles. Open the menu, Show problems.", ToolTipIcon.Warning);
+        {
+            _balloonClick = ShowProblems;
+            _icon.ShowBalloonTip(5000, "Legion Lighting Profiles", $"{problems.Count} problem(s) in the profiles. Click to see them, or open the menu, Show problems.", ToolTipIcon.Warning);
+        }
     }
 
     private void UpdateMenu()
     {
-        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl);
+        _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl, _lighting.LampCount);
         _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
             : _pause.Checked ? "Paused"
             : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"
@@ -192,15 +370,18 @@ internal sealed class TrayContext : ApplicationContext
 
         _device.Text = !_hasIdentity ? "Not installed: run Install-LegionLightingProfiles.ps1"
             : !LightingController.BackgroundControlSupported ? "Needs Windows 11 build 23466 or later"
-            : _lighting.DeviceCount == 0 ? "Keyboard not found (is the driver installed?)"
+            : _lighting.DeviceCount == 0 ? _driverNotice?.Menu ?? "Looking for the keyboard..."
             : _lighting.WaitingForControl ? "Waiting for Windows to hand over the keyboard (see the log)"
             : "Keyboard connected";
+
+        // Clickable only when it leads to help.
+        _device.Enabled = _driverNotice is not null && _lighting.DeviceCount == 0 && _hasIdentity && LightingController.BackgroundControlSupported;
 
         var problemCount = _loadProblems.Count + _lighting.Unmatched.Count();
         _problems.Enabled = problemCount > 0;
         _problems.Text = problemCount > 0 ? $"Show problems ({problemCount})..." : "Show problems...";
 
-        var tip = $"Legion Lighting Profiles - {_status.Text}";
+        var tip = _device.Enabled ? "Legion Lighting Profiles - Keyboard not found" : $"Legion Lighting Profiles - {_status.Text}";
         _icon.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
@@ -326,6 +507,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
+            _openRequestWait.Unregister(null);
+            _openRequest.Dispose();
             _timer.Dispose();
             _editor.Dispose();
             _watcher?.Dispose();

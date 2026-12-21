@@ -22,6 +22,9 @@ namespace LegionLightingProfiles.Editor
         /// <summary>Whether Windows lets the app light it now.</summary>
         bool HasControl { get; }
 
+        /// <summary>How many lamps the keyboard has, or 0 if not known.</summary>
+        int LampCount => 0;
+
         /// <summary>Raised on any thread when either changes.</summary>
         event Action? Changed;
 
@@ -43,6 +46,7 @@ namespace LegionLightingProfiles.Editor
 
         public bool IsFound => _lighting.DeviceCount > 0;
         public bool HasControl => _lighting.HasControl;
+        public int LampCount => _lighting.LampCount;
         public event Action? Changed;
         public void Show(LightingProfile? profile) => _lighting.Show(profile);
         public void Dispose() => _lighting.Dispose();
@@ -77,6 +81,9 @@ namespace LegionLightingProfiles.Editor
         private bool _on = true, _inFront, _settled, _pending, _disposed;
 
         public KeyboardState State { get; private set; } = KeyboardState.Connecting;
+
+        /// <summary>How many lamps the keyboard has, or 0 if not known.</summary>
+        public int LampCount => _lighting.LampCount;
 
         public event Action? StateChanged;
 

@@ -35,6 +35,9 @@ internal sealed record Options(string ProfilesFolder, string? Report = null, Edi
 
     public required IEditorKeyboardMemory Memory { get; init; }
 
+    /// <summary>The tray app's settings; null when the editor runs on its own.</summary>
+    public IEditorTray? Tray { get; init; }
+
     public void Write(string line)
     {
         Log?.Invoke(line);

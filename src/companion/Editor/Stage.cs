@@ -69,6 +69,21 @@ internal static class Stage
 
     public static Color ToColor(Rgb c) => Color.FromArgb(255, c.R, c.G, c.B);
 
-    /// <summary>A colour's name for text and screen readers, for example "Red" or "Off".</summary>
-    public static string NameOf(Rgb c) => c.IsOff ? "Off" : Microsoft.UI.ColorHelper.ToDisplayName(ToColor(c));
+    /// <summary>
+    /// A colour's name for text and screen readers, for example "Red" or "Off". WinUI looks the
+    /// names up in its resources; if they cannot be found, the colour's code is used instead.
+    /// </summary>
+    public static string NameOf(Rgb c)
+    {
+        if (c.IsOff)
+            return "Off";
+        try
+        {
+            return Microsoft.UI.ColorHelper.ToDisplayName(ToColor(c));
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        }
+    }
 }

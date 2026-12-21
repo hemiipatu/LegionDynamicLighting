@@ -9,6 +9,9 @@ public static class EffectKinds
 {
     public static readonly EffectKind[] All = Enum.GetValues<EffectKind>();
 
+    /// <summary>The effects offered for a new layer. Solid is a colour layer instead, and still loads from older profiles.</summary>
+    public static readonly EffectKind[] ToAdd = [.. All.Where(k => k != EffectKind.Solid)];
+
     /// <summary>The name used in profile files.</summary>
     public static string FileName(EffectKind kind) => kind switch
     {
@@ -77,8 +80,16 @@ public sealed class ProfileEffect
     /// <summary>lightBar, vents and logo.</summary>
     [JsonPropertyName("zones")] public List<string>? Zones { get; set; }
 
+    /// <summary>Kept from being changed in the editor until it is unlocked. The lighting ignores it.</summary>
+    [JsonPropertyName("locked")] public bool? Locked { get; set; }
+
+    /// <summary>Left out of what the editor shows while it is open; not saved, and the lighting ignores it.</summary>
+    [JsonIgnore] public bool Hidden { get; set; }
+
     public ProfileEffect Clone() => new()
     {
+        Locked = Locked,
+        Hidden = Hidden,
         Type = Type,
         Colours = Colours is null ? null : [.. Colours],
         Speed = Speed,
@@ -194,7 +205,7 @@ public sealed class EffectEngine
         _base = FramePlanner.Plan(profile, layout, unmatched);
         _pos = [.. positions];
         _height = _pos.Length == 0 ? 0 : _pos.Max(p => p.Y);
-        _lastPress = Enumerable.Repeat(double.NegativeInfinity, layout.LampCount).ToArray();
+        _lastPress = [.. Enumerable.Repeat(double.NegativeInfinity, layout.LampCount)];
         foreach (var effect in profile.Effects)
         {
             if (effect.CoversNothing)
@@ -202,7 +213,7 @@ public sealed class EffectEngine
             int[] lamps;
             if (effect.CoversEverything)
             {
-                lamps = Enumerable.Range(0, layout.LampCount).ToArray();
+                lamps = [.. Enumerable.Range(0, layout.LampCount)];
             }
             else
             {

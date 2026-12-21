@@ -4,7 +4,7 @@ namespace LegionLightingProfiles;
 internal static class Log
 {
     private static readonly object Gate = new();
-    private static readonly string LogPath = Path.Combine(Program.AppFolder, "LegionLightingProfiles.log");
+    public static readonly string LogPath = Path.Combine(Program.AppFolder, "LegionLightingProfiles.log");
 
     static Log()
     {

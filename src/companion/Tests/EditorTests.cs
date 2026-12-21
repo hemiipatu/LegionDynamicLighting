@@ -335,12 +335,11 @@ public class ZoneAndOffTests
 
     /// <summary>The real lamps of a Legion 7 16IAX7, from Fixtures.</summary>
     private static List<LampSpot> Legion7Lamps() =>
-        File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "legion7-16iax7-lamps.txt"))
+        [.. File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Fixtures", "legion7-16iax7-lamps.txt"))
             .Where(l => !l.StartsWith('#'))
             .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             .Select(f => new LampSpot(int.Parse(f[0]), double.Parse(f[1], System.Globalization.CultureInfo.InvariantCulture) / 1000,
-                double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) / 1000, f[4] != "-"))
-            .ToList();
+                double.Parse(f[2], System.Globalization.CultureInfo.InvariantCulture) / 1000, f[4] != "-"))];
 
     private sealed class Layout(int lamps, int[] accent, Dictionary<int, LightingZone> zones) : ILampLayout
     {
@@ -359,7 +358,7 @@ public class ZoneAndOffTests
     public void ClassifiesTheLegion7Lamps()
     {
         var zones = LightingZones.Classify(Legion7Lamps());
-        int[] Of(LightingZone z) => zones.Where(kv => kv.Value == z).Select(kv => kv.Key).Order().ToArray();
+        int[] Of(LightingZone z) => [.. zones.Where(kv => kv.Value == z).Select(kv => kv.Key).Order()];
         Assert.Equal([0, 1, 2, 3, 4, 25, 44, 63], Of(LightingZone.Vents));
         Assert.Equal([80, 98, 109, 113, 114, 115, 116, 117, 118, 119], Of(LightingZone.LightBar));
         Assert.Equal([120], Of(LightingZone.Logo));
@@ -460,5 +459,217 @@ public class ZoneAndOffTests
         Assert.Null(f.LightBar);
         Assert.Null(f.Vents);
         Assert.Equal("#FF0000", f.Logo);
+    }
+}
+
+public class LayerTests
+{
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 255, 0), Blue = new(0, 0, 255);
+
+    private static string NameOf(Rgb c) => c == Red ? "Red" : c == Green ? "Green" : c == Blue ? "Blue" : c.ToString();
+
+    [Fact]
+    public void ColouringNewKeysMakesALayerNamedForTheColour()
+    {
+        var doc = new ProfileDocument();
+        var layer = doc.ColourKeys(["W", "A", "S", "D"], Red, NameOf);
+        Assert.NotNull(layer);
+        Assert.Equal("Red", layer.Name);
+        Assert.Equal(["W", "A", "S", "D"], layer.Keys);
+        Assert.Empty(doc.KeyColours);
+
+        var second = doc.ColourKeys(["Q", "E"], Red, NameOf);
+        Assert.Equal("Red 2", second!.Name);
+    }
+
+    [Fact]
+    public void ColouringExactlyALayersKeysRecoloursIt()
+    {
+        var doc = new ProfileDocument();
+        var movement = doc.CreateGroup("Movement", ["W", "A", "S", "D"]);
+        Assert.Same(movement, doc.ColourKeys(["d", "s", "a", "w"], Blue, NameOf));
+        Assert.Single(doc.Groups);
+        Assert.Equal(Blue, movement.Colour);
+        Assert.Equal("Movement", movement.Name);
+    }
+
+    [Fact]
+    public void ALayerNamedForItsColourIsRenamedWithIt()
+    {
+        var doc = new ProfileDocument();
+        var layer = doc.ColourKeys(["W", "A"], Red, NameOf)!;
+        doc.ColourKeys(["W", "A"], Green, NameOf);
+        Assert.Equal("Green", layer.Name);
+        doc.RenameGroup(layer, "Movement");
+        doc.ColourKeys(["W", "A"], Blue, NameOf);
+        Assert.Equal("Movement", layer.Name);
+    }
+
+    [Fact]
+    public void SomeOfALayersKeysMakeANewLayerOnTop()
+    {
+        var doc = new ProfileDocument();
+        var movement = doc.CreateGroup("Movement", ["W", "A", "S", "D"]);
+        movement.Colour = Red;
+        var top = doc.ColourKeys(["W"], Blue, NameOf);
+        Assert.Equal(["A", "S", "D"], movement.Keys);
+        Assert.Equal(["W"], top!.Keys);
+        Assert.Same(top, doc.Groups[^1]);
+        Assert.Equal(Blue, doc.ColourOf("W"));
+    }
+
+    [Fact]
+    public void LayersLeftWithNoKeysGo()
+    {
+        var doc = new ProfileDocument();
+        doc.CreateGroup("One", ["W"]).Colour = Red;
+        doc.CreateGroup("Two", ["A"]).Colour = Green;
+        var both = doc.ColourKeys(["W", "A"], Blue, NameOf);
+        Assert.Same(both, Assert.Single(doc.Groups));
+    }
+
+    [Fact]
+    public void TheBaseColourTakesKeysOutOfTheirLayers()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var movement = doc.CreateGroup("Movement", ["W", "A"]);
+        movement.Colour = Red;
+        Assert.Null(doc.ColourKeys(["W"], Green, NameOf));
+        Assert.Equal(["A"], movement.Keys);
+        Assert.Equal(Green, doc.ColourOf("W"));
+        Assert.Single(doc.Groups);
+    }
+
+    [Fact]
+    public void KeysAlreadyThatColourAreLeftAlone()
+    {
+        var doc = new ProfileDocument();
+        var movement = doc.CreateGroup("Movement", ["W", "A", "S"]);
+        movement.Colour = Red;
+        var before = doc.ToJson();
+        Assert.Same(movement, doc.ColourKeys(["W", "A"], Red, NameOf));
+        Assert.Equal(before, doc.ToJson());
+        Assert.Null(doc.ColourKeys([], Red, NameOf));
+    }
+
+    [Fact]
+    public void LooseKeysBecomeLayersUnderTheNamedOnes()
+    {
+        var doc = new ProfileDocument();
+        doc.CreateGroup("Movement", ["W", "A"]).Colour = Red;
+        doc.Paint("Q", Blue);
+        doc.Paint("E", Blue);
+        doc.Paint("R", Red);
+        var lighting = KeyboardLayout.Uk.Keys.Select(k => k.Key).OfType<string>().Select(k => doc.ColourOf(k)).ToList();
+
+        doc.GroupLooseKeys(NameOf);
+        Assert.Empty(doc.KeyColours);
+        Assert.Equal(["Blue", "Red", "Movement"], doc.Groups.Select(g => g.Name));
+        Assert.Equal(["Q", "E"], doc.Groups[0].Keys);
+        Assert.Equal(lighting, KeyboardLayout.Uk.Keys.Select(k => k.Key).OfType<string>().Select(k => doc.ColourOf(k)));
+    }
+
+    [Fact]
+    public void DeletingALayerShowsTheBaseColourAgain()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var layer = doc.ColourKeys(["W", "A"], Red, NameOf)!;
+        doc.DeleteLayer(layer);
+        Assert.Empty(doc.Groups);
+        Assert.Empty(doc.KeyColours);
+        Assert.Equal(Green, doc.ColourOf("W"));
+    }
+
+    [Fact]
+    public void SolidIsNotOfferedForNewLayers()
+    {
+        Assert.DoesNotContain(EffectKind.Solid, EffectKinds.ToAdd);
+        Assert.Equal(EffectKinds.All.Length - 1, EffectKinds.ToAdd.Length);
+    }
+}
+
+public class LockAndHideTests
+{
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 255, 0), Blue = new(0, 0, 255);
+
+    private static string NameOf(Rgb c) => c == Red ? "Red" : c == Green ? "Green" : c == Blue ? "Blue" : c.ToString();
+
+    private static ProfileDocument Parse(string json) => ProfileDocument.Parse(json, "x.json");
+
+    [Fact]
+    public void LocksAreSavedAndOlderFilesHaveNone()
+    {
+        var doc = Parse("""{ "keys": [ { "name": "Mods", "colour": "#FF0000", "keys": ["Shift"], "locked": true }, { "name": "Move", "colour": "#00FF00", "keys": ["W"] } ], "effects": [ { "type": "wave", "locked": true }, { "type": "rain" } ] }""");
+        Assert.True(doc.Groups[0].Locked);
+        Assert.False(doc.Groups[1].Locked);
+        Assert.True(doc.Effects[0].Locked);
+        Assert.Null(doc.Effects[1].Locked);
+
+        var again = Parse(doc.ToJson());
+        Assert.True(again.Groups[0].Locked);
+        Assert.False(again.Groups[1].Locked);
+        Assert.True(again.Effects[0].Locked);
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(doc.ToJson(), "\"locked\": true") - 1);
+    }
+
+    [Fact]
+    public void ColouringLeavesLockedKeysAsTheyAre()
+    {
+        var doc = new ProfileDocument();
+        var mods = doc.CreateGroup("Mods", ["Shift", "Ctrl"]);
+        mods.Colour = Red;
+        mods.Locked = true;
+        var layer = doc.ColourKeys(["Shift", "W"], Blue, NameOf);
+        Assert.Equal(["W"], layer!.Keys);
+        Assert.Equal(["LeftShift", "LeftCtrl"], mods.Keys);
+        Assert.Equal(Red, doc.ColourOf("Shift"));
+
+        Assert.Null(doc.ColourKeys(["Shift", "Ctrl"], Green, NameOf));
+        Assert.Equal(Red, mods.Colour);
+        Assert.Null(doc.ColourKeys(["Ctrl"], doc.Base, NameOf));
+        Assert.Contains("LeftCtrl", mods.Keys);
+    }
+
+    [Fact]
+    public void ANewLayerCannotTakeLockedKeys()
+    {
+        var doc = new ProfileDocument();
+        var mods = doc.CreateGroup("Mods", ["Shift"]);
+        mods.Locked = true;
+        var other = doc.CreateGroup("Other", ["Shift", "W"]);
+        Assert.Equal(["W"], other.Keys);
+        Assert.Equal(["LeftShift"], mods.Keys);
+    }
+
+    [Fact]
+    public void HiddenLayersAreLeftOutOfWhatIsShownButNotSaved()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var move = doc.ColourKeys(["W"], Red, NameOf)!;
+        doc.Effects.Add(new ProfileEffect { Type = "wave" });
+        Assert.Same(doc, doc.WithoutHidden());
+
+        move.Hidden = true;
+        doc.Effects[0].Hidden = true;
+        var before = doc.ToJson();
+        var shown = doc.WithoutHidden();
+        Assert.NotSame(doc, shown);
+        Assert.Equal(Green, shown.ColourOf("W"));
+        Assert.Empty(shown.Effects);
+        Assert.Equal(Red, doc.ColourOf("W"));
+        Assert.DoesNotContain("hidden", before, StringComparison.OrdinalIgnoreCase);
+        Assert.True(doc.Clone().Groups[0].Hidden);
+        Assert.True(doc.Clone().Effects[0].Hidden);
+    }
+
+    [Fact]
+    public void MovingStopsAtTheEnds()
+    {
+        var list = new List<string> { "a", "b", "c" };
+        Assert.True(ProfileDocument.Move(list, 0, 1));
+        Assert.Equal(["b", "a", "c"], list);
+        Assert.False(ProfileDocument.Move(list, 2, 1));
+        Assert.False(ProfileDocument.Move(list, 0, -1));
+        Assert.Equal(["b", "a", "c"], list);
     }
 }

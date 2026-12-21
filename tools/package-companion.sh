@@ -25,6 +25,12 @@ grep -q "Version=\"$version.0\"" "$out/Package/AppxManifest.xml" || { echo "Coul
 # A sparse package's logos are read from the app's own folder (its external location),
 # not from the package, so they go next to the exe as well.
 cp -r "$app/Package/Assets" "$out/Assets"
+# WinUI's resources, merged by MergeResources in WinUI.targets. The single exe carries them for
+# running unpackaged; with package identity they are read from the resources.pri that
+# Install-LegionLightingProfiles.ps1 builds beside the exe, which merges this file in.
+winui_pri="$(find "$app/App/obj/Release" -name resources.pri -newer "$app/App/App.csproj" | head -n 1)"
+[[ -s "$winui_pri" ]] || { echo "WinUI's merged resources.pri was not found under App/obj" >&2; exit 1; }
+cp "$winui_pri" "$out/winui.pri"
 cp "$root/LICENSE" "$root/LICENSE-EXCEPTION.md" "$root/THIRD_PARTY_NOTICES.md" "$out/"
 for licence in WindowsAppSDK/license.txt WebView2/LICENSE.txt DotNet/LICENSE.TXT WindowsDesktop/LICENSE; do
     [[ -s "$out/licences/$licence" ]] || { echo "Missing licences/$licence" >&2; exit 1; }

@@ -16,6 +16,22 @@ public interface IEditorKeyboardMemory
     /// <exception cref="IOException">The backup could not be written, so nothing was stored.</exception>
     Task<SavedToKeyboard> Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout);
 
+    /// <summary>What this app last wrote into each keyboard profile.</summary>
+    KeyboardSlotRecords Records();
+
+    /// <summary>
+    /// Whether the driver is installed, and the keyboard profile it runs underneath while Windows
+    /// lights the keyboard: null for the one the keyboard is showing.
+    /// </summary>
+    (bool Installed, int? Slot) WindowsSlot();
+
+    /// <summary>
+    /// Sets a keyboard profile up for Windows lighting (after backing it up) and has the driver use it
+    /// while Windows lights the keyboard, so nothing shows through; null goes back to the one showing.
+    /// Returns null when done, "" if the person said no to running as administrator, else why not.
+    /// </summary>
+    Task<string?> UseWindowsSlot(int? slot);
+
     /// <summary>Where the backups go.</summary>
     string BackupFolder { get; }
 

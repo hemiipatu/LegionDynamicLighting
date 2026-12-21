@@ -93,6 +93,15 @@ public class KeyboardMemoryTests
     }
 
     [Fact]
+    public void AuroraSyncCoversEveryLightWithNoColours()
+    {
+        var packet = SpectrumProtocol.SetEffectsRequest(6, [SpectrumEffect.AuroraSync()]);
+        // Profile 6, then effect 1: Aurora sync (13), no speed, clockwise, direction or colour mode,
+        // no colours, and the one code for every light.
+        Assert.Equal([6, 1, 1, 1, 6, 1, 13, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 0, 1, 0x65, 0x00], packet[4..25]);
+    }
+
+    [Fact]
     public void RefusesLayoutsThatDoNotFit()
     {
         var effects = Enumerable.Range(0, 60).Select(i => SpectrumEffect.Static(new Rgb((byte)i, 0, 0), [(ushort)(i + 1), (ushort)(i + 100)])).ToList();
