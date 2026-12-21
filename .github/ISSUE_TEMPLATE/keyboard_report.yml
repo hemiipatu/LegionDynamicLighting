@@ -10,16 +10,18 @@ body:
         Thank you for helping with another laptop! So far only the Legion 7 16IAX7 has been tested.
 
         1. Download the app and extract it; there is nothing to install. It is in the latest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases), or before the first release, the `LegionLightingProfiles-x64` artifact of the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess).
-        2. In that folder, open PowerShell and run `.\LegionLightingProfiles.exe keyboard-report`.
-        3. Open `data\keyboard-report.txt` in the same folder and paste all of it below.
+        2. Start `LegionLightingProfiles.exe`, double-click its icon in the notification area to open the editor, and open **Settings**.
+        3. At the end of the page, choose **Report...**, then **Copy**, and paste it below.
 
-        The command only reads from the keyboard: it changes no light, stored profile or setting. The report holds your laptop model, the keyboard controller's USB ID and version, and the code of every light. It has no serial numbers or names. This issue is public, so please check the text before you post it.
+        Or run `.\LegionLightingProfiles.exe keyboard-report` in PowerShell in that folder, and paste all of `data\keyboard-report.txt`.
+
+        Making the report only reads from the keyboard: it changes no light, stored profile or setting. The report holds your laptop model, the keyboard controller's USB ID and version, and the code of every light. It has no serial numbers or names. This issue is public, so please check the text before you post it.
 
   - type: textarea
     id: report
     attributes:
       label: Keyboard Report
-      description: Everything in keyboard-report.txt. A report that says no keyboard answered is useful too.
+      description: The whole report. One that says no keyboard answered is useful too.
       render: text
     validations:
       required: true

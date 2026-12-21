@@ -32,6 +32,9 @@ public interface IEditorKeyboardMemory
     /// </summary>
     Task<string?> UseWindowsSlot(int? slot);
 
+    /// <summary>What the keyboard says about its lights, for testing other laptops. Only reads.</summary>
+    Task<KeyboardReport> Report();
+
     /// <summary>Where the backups go.</summary>
     string BackupFolder { get; }
 
