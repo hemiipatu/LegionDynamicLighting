@@ -282,8 +282,13 @@ internal sealed partial class EditorWindow
                 return;
             }
             box.IsEnabled = false;
+            // Kept first: setting it restarts the keyboard, and the tray app then compares the two.
+            var before = _settings;
+            Remember(_settings with { WindowsProfile = chosen });
             var failed = await _options.Memory.UseWindowsSlot(chosen);
             box.IsEnabled = true;
+            if (failed is not null)
+                Remember(before);
             if (failed is null)
             {
                 shown = chosen;
@@ -500,6 +505,20 @@ internal sealed partial class EditorWindow
         };
         button.Click += (_, _) => click();
         return button;
+    }
+
+    /// <summary>Keeps a setting changed outside the page's own rows; a file that cannot be written only loses it.</summary>
+    private void Remember(EditorSettings settings)
+    {
+        _settings = settings;
+        try
+        {
+            settings.Save(Options.AppFolder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The driver keeps its own copy; only setting it again after a reinstall needs this one.
+        }
     }
 
     // ---- Using them ----

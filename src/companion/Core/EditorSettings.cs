@@ -44,6 +44,12 @@ public sealed record EditorSettings
     /// <summary>Where backups go; null for the "backups" folder beside the profiles.</summary>
     public string? BackupFolder { get; init; }
 
+    /// <summary>
+    /// The keyboard profile chosen for Windows lighting, or null for none. The driver keeps it in its device's
+    /// registry key, which reinstalling or updating the driver clears, so the app offers to set it again.
+    /// </summary>
+    public int? WindowsProfile { get; init; }
+
     public bool Prereleases(Version current) => IncludePrereleases ?? UpdateCheck.PrereleasesByDefault(current);
 
     /// <summary>Reads the saved choices. Without a file, or with one that cannot be read, they are the defaults.</summary>

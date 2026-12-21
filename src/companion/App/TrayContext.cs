@@ -50,6 +50,7 @@ internal sealed class TrayContext : ApplicationContext
     private DateTime _nextDriverCheck;
     private bool _checkingDriver;
     private DriverNotice? _driverNotice;
+    private bool _hadKeyboard;
     private string? _shownNotice;
 
     public TrayContext()
@@ -189,6 +190,12 @@ internal sealed class TrayContext : ApplicationContext
     /// </summary>
     private void CheckDriver()
     {
+        if (_lighting.DeviceCount > 0 != _hadKeyboard)
+        {
+            _hadKeyboard = !_hadKeyboard;
+            if (_hadKeyboard)
+                CheckWindowsProfile();
+        }
         if (_lighting.DeviceCount > 0 || !_hasIdentity || !LightingController.BackgroundControlSupported)
         {
             if (_driverNotice is not null)
@@ -217,6 +224,59 @@ internal sealed class TrayContext : ApplicationContext
             }
             UpdateMenu();
         }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Reinstalling or updating the driver makes its device again, without the keyboard profile chosen
+    /// for Windows lighting, so the keyboard's own lighting shows through again. Each time the keyboard
+    /// appears, the profile kept in the settings is compared with the driver's, and a notification offers
+    /// to set it again. A profile set before the app kept one is taken up from the driver.
+    /// </summary>
+    private void CheckWindowsProfile()
+    {
+        _ = Task.Run(() => DriverSettings.FindInstance() is { } instance ? (true, DriverSettings.WindowsSlot(instance)) : (false, (int?)null))
+            .ContinueWith(t => _ui.Post(_ =>
+            {
+                var (installed, slot) = t.Result;
+                var settings = EditorSettings.Load(Program.AppFolder);
+                if (!installed)
+                    return;
+                if (slot is { } now && settings.WindowsProfile is null)
+                {
+                    try
+                    {
+                        (settings with { WindowsProfile = now }).Save(Program.AppFolder);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        Log.Write($"Could not note keyboard profile {now} for Windows lighting: {e.Message}");
+                    }
+                    return;
+                }
+                if (slot is not null || settings.WindowsProfile is not { } wanted || wanted is < SpectrumProtocol.FirstSlot or > SpectrumProtocol.LastSlot)
+                    return;
+                Log.Write($"The driver no longer uses keyboard profile {wanted} for Windows lighting; offering to set it again");
+                _balloonClick = () => SetWindowsProfileAgain(wanted);
+                _icon.ShowBalloonTip(15000, "Keyboard profile for Windows was cleared",
+                    $"Reinstalling or updating the driver cleared it, so the keyboard's own lighting can show through again. Click to use keyboard profile {wanted} again; Windows asks first.",
+                    ToolTipIcon.Warning);
+            }, null), TaskScheduler.Default);
+    }
+
+    private async void SetWindowsProfileAgain(int slot)
+    {
+        var failed = await DriverSettings.SetWindowsSlotElevated(slot);
+        if (failed is null)
+        {
+            _balloonClick = null;
+            _icon.ShowBalloonTip(5000, "Keyboard profile for Windows", $"Windows lighting runs over keyboard profile {slot} again.", ToolTipIcon.Info);
+        }
+        else if (failed.Length > 0) // "" when they said no to running as administrator
+        {
+            Log.Write($"Could not set keyboard profile {slot} for Windows lighting again: {failed}");
+            _balloonClick = () => SetWindowsProfileAgain(slot);
+            _icon.ShowBalloonTip(10000, "Could not set the keyboard profile for Windows", $"{failed} Click to try again, or choose it in the editor's Settings.", ToolTipIcon.Warning);
+        }
     }
 
     /// <summary>
