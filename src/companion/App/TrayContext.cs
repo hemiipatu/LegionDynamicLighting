@@ -55,7 +55,8 @@ internal sealed class TrayContext : ApplicationContext
     private DriverNotice? _driverNotice;
     private bool _hadKeyboard;
 
-    // Other programs lighting the keyboard, looked for while it is there.
+    // Other programs lighting the keyboard, looked for while it is there: when another window comes to the front, and now and again for ones without a window.
+    private static readonly TimeSpan ClashCheckInterval = TimeSpan.FromSeconds(10);
     private DateTime _nextClashCheck;
     private bool _checkingClash;
     private readonly HashSet<string> _toldClashes = []; // each is notified once a run
@@ -153,6 +154,8 @@ internal sealed class TrayContext : ApplicationContext
         {
             _settle.Stop();
             FollowForeground();
+            _nextClashCheck = default;
+            CheckClash();
         };
         _foreground = new ForegroundWatcher(() =>
         {
@@ -277,7 +280,7 @@ internal sealed class TrayContext : ApplicationContext
         if (_checkingClash || DateTime.UtcNow < _nextClashCheck)
             return;
         _checkingClash = true;
-        _nextClashCheck = DateTime.UtcNow + DriverCheckInterval;
+        _nextClashCheck = DateTime.UtcNow + ClashCheckInterval;
         _ = Task.Run(ClashCheck.Find).ContinueWith(t => _ui.Post(_ =>
         {
             _checkingClash = false;

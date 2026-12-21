@@ -201,7 +201,7 @@ The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and
   The app says after saving what was left out or changed.
 - **Backups:** before writing, the app saves what the keyboard profile held in `data\keyboard-backups\` in the app folder, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Restore from a backup...** on the editor's **Keyboard memory** page, writes a backup back.
 - **Keyboard memory page:** **Keyboard memory**, below the profiles in the editor, shows the six keyboard profiles, which one is in use, and a picture of what this app last saved or restored in each (noted in `data\keyboard-memory.json` in the app folder). It has **Save a profile to the keyboard...**, a **Save a profile here...** link on each, and **Restore from a backup...**. What Lenovo Vantage or Lenovo Legion Toolkit stored is shown as not known.
-- **While the app runs** its live colours still win; the stored layout shows when it stops.
+- **While the app runs** its live colours still win; the stored layout shows when it stops. It also shows during sleep: on laptops with Modern Standby, Windows hands the keyboard back when the screen turns off, and takes it again on waking.
 
 From a command line:
 
