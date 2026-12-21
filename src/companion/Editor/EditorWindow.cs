@@ -1031,7 +1031,7 @@ internal sealed partial class EditorWindow : Window
         {
             KeyboardState.Live => (Good, "Live on keyboard", "Your edits show on the keyboard as you make them."),
             KeyboardState.Off => (Quiet, "Preview off", "The keyboard shows the profile in use, not your edits."),
-            KeyboardState.Paused => (Caution, "Paused by Windows", "Another window is in front, so Windows has taken back the keyboard. It lights again when you return."),
+            KeyboardState.Paused => (Caution, "Paused", "Another window is in front, so the keyboard shows what it usually would, such as the profile for the game in front. Your edits show again when you return."),
             KeyboardState.NotFound => (Bad, "Keyboard not found", notice?.Explanation ?? "Check that the LegionDynamicLighting driver is installed."),
             KeyboardState.NotGiven => (Caution, "Not given the keyboard", "Windows has not let this app light the keyboard. In Dynamic Lighting settings, turn on Dynamic Lighting and let apps in the foreground control it."),
             KeyboardState.WindowsTooOld => (Bad, "Keyboard not available", "Lighting the keyboard needs Windows 11 build 23466 or later."),
