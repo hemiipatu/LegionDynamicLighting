@@ -66,7 +66,7 @@ For the full steps and what each one changes, see the [Installation Guide](docs/
    ```
    It lists what it will change and asks you to type `YES`.
 
-4. **Hand the keyboard over:** close Lenovo Vantage, and start Lenovo Legion Toolkit with `--force-disable-spectrumkb` so it leaves the keyboard alone.
+4. **Hand the keyboard over:** close Lenovo Vantage, and add `--force-disable-spectrumkb` in Lenovo Legion Toolkit's Arguments window and restart it, so it leaves the keyboard alone.
 
 5. **Open Settings > Personalization > Dynamic Lighting.** The keyboard appears as **Legion Spectrum Keyboard (LampArray)**.
 
@@ -83,6 +83,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 - **Imports Lenovo Legion Toolkit layouts:** export a Spectrum profile from LLT's Keyboard page and import it with **New profile** in the editor, the tray menu (or `LegionLightingProfiles.exe import-llt`).
 - **Saves layouts to the keyboard:** stores a profile in one of the keyboard's own six profiles, so it shows when the app is not running (see [Saving to the keyboard](#saving-to-the-keyboard)).
 - **Says when the keyboard is missing:** if the driver is not installed or not running, a notification and the tray menu say so, and link to the steps to fix it.
+- **Says when another program may take the keyboard:** while Lenovo Vantage, Legion Zone or Lenovo Legion Toolkit (without `--force-disable-spectrumkb` in its Arguments window) is running, the tray menu names it, and a notification says so once. Nothing is closed or changed.
 - **Needs:** the driver installed, and Windows 11 build 23466 or later (background lighting control).
 
 ### Install
@@ -123,7 +124,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Brightness:** **Windows** uses the brightness set in Windows' Dynamic Lighting settings; **This profile** sets its own level.
 - **Moving, locking and hiding layers:** each layer's ⋯ menu (or a right-click on it) moves it up or down (Alt+Up, Alt+Down), renames it (F2), locks it (Ctrl+L), hides it while you edit, or deletes it. A locked layer's colour, keys and settings stay as they are, and colouring its keys leaves them alone; the lock is saved in the profile. Hiding only lasts while the editor is open and is not saved. The base colour can't be locked.
 - **Effects:** **Add** above the layers, or **Add effect** with keys selected, adds a gradient, wave, ripple or other effect, for the selected keys or the whole keyboard. Its settings open under the keyboard: what it covers, its colours, direction, speed and size. Upper effects draw over lower ones.
-- **Games:** **Add game** lists the programs running now; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one; if you have one, saving a new profile with no games asks for its game first, as only one idle layout is used.
+- **Games:** **Add game** lists the programs running now and the games Windows has recognised on this PC; you can also type or browse for an `.exe`. A profile with no games is the idle layout. If you have none, a game's profile offers to create one; if you have one, saving a new profile with no games asks for its game first, as only one idle layout is used.
 - **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y) cover every change, and a whole drag is one step. **Discard** goes back to the saved profile, and Undo brings your changes back.
 - **On the keyboard:** while the editor is in front, the keyboard shows the profile being edited instead of the usual one; with another window in front, such as a game, it shows what it usually would. The status beside the profile's name says whether it does (Live on keyboard, Preview off, Paused or Keyboard not found); its panel turns **Show edits on the keyboard** off, says why the keyboard is not found with a **How to fix this** button, and opens Dynamic Lighting settings. Closing the editor goes back to the usual rules.
 - **When it shows:** under the profile's name, "Shows while game.exe is in focus" with **Change**, which takes you to its games.
@@ -354,6 +355,7 @@ Legion Lighting Profiles, on the same laptop:
 - **Not checked yet:**
   - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
   - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
+  - The notification and menu line when another program may take the keyboard. The check behind it was tried on Windows against a stand-in named like Lenovo Legion Toolkit.
   - The notification when the keyboard is not found. The check behind it was tried on Windows against a working driver, a missing one and a left-over device.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
