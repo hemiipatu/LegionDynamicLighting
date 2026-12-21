@@ -196,6 +196,8 @@ internal sealed partial class EditorWindow
             Link("Open the log file", "OpenLog", () => Attempt("open the log file", () => OpenPath(withLog.LogFile)));
         Link("Licences", "Licences", () => Attempt("open the licences", () => OpenPath(Path.Combine(AppFiles.AppFolder, "licences"))));
         group.Children.Add(about);
+        Row(group, "\uE765", "Report your keyboard", "Helps other Legion models get tested.",
+            Button("Report\u2026", "ReportKeyboard", () => ReportKeyboard((InfoBar)page.FindName("Problem"))));
 
         ((Button)page.FindName("Back")).Click += (_, _) => CloseSettings(focus: true);
         page.KeyDown += (_, e) =>
@@ -236,6 +238,90 @@ internal sealed partial class EditorWindow
                 problem.Message = $"{e.Message} {then}".Trim();
                 problem.IsOpen = true;
             }
+        }
+    }
+
+    private const string ReportFormUrl = "https://github.com/hemiipatu/LegionDynamicLighting/issues/new?template=keyboard_report.yml";
+
+    /// <summary>Shows what the keyboard says about its lights, to copy into the form on GitHub. The app sends nothing itself.</summary>
+    private async void ReportKeyboard(InfoBar problem)
+    {
+        problem.IsOpen = false;
+        if (_asking || _savingToKeyboard)
+            return;
+        var report = await _options.Memory.Report();
+        var text = report.ToText();
+        var content = Load<StackPanel>("""
+            <StackPanel Spacing="14">
+              <TextBlock Text="This is what your keyboard says about its lights. Only one Legion has been tested so far, so a report from another helps that model work." TextWrapping="Wrap"/>
+              <InfoBar x:Name="NotFound" Severity="Warning" IsClosable="False" Message="A report is still useful: it shows what this laptop has instead."/>
+              <Grid ColumnSpacing="20" RowSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <TextBlock Text="Laptop" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="Laptop" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock Grid.Row="1" Text="Lights" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="Lights" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"/>
+                <TextBlock x:Name="UnknownLabel" Grid.Row="2" Text="Not recognised" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="Unknown" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"/>
+              </Grid>
+              <TextBox x:Name="Text" IsReadOnly="True" IsTabStop="False" AcceptsReturn="True" TextWrapping="Wrap" IsSpellCheckEnabled="False" Height="160" FontFamily="Consolas" FontSize="12"
+                       Padding="11,5,20,6" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="The report" AutomationProperties.AutomationId="ReportText"/>
+              <TextBlock Text="It has no serial numbers or names, and the app sends nothing. The form opens in your browser, for you to paste the report and post it with a GitHub account." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+            """);
+        ((TextBlock)content.FindName("Laptop")).Text = report.Laptop;
+        ((TextBlock)content.FindName("Lights")).Text = report.KeyMap is { } map ? $"{map.LampCodes().Count}: {report.Kinds()}" : "Not known";
+        var unknown = (TextBlock)content.FindName("Unknown");
+        unknown.Text = report.UnknownCodes().Count == 0 ? "None" : report.Unknown();
+        var unknownLabel = (TextBlock)content.FindName("UnknownLabel");
+        unknown.Visibility = unknownLabel.Visibility = report.KeyMap is null ? Visibility.Collapsed : Visibility.Visible;
+        var box = (TextBox)content.FindName("Text");
+        box.Text = text;
+        var notFound = (InfoBar)content.FindName("NotFound");
+        notFound.Title = report.Problem ?? "";
+        notFound.IsOpen = report.Problem is not null;
+        notFound.Visibility = notFound.IsOpen ? Visibility.Visible : Visibility.Collapsed; // or the panel spaces it when closed
+
+        bool Copy()
+        {
+            try
+            {
+                var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                package.SetText(text);
+                Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+                Windows.ApplicationModel.DataTransfer.Clipboard.Flush(); // so it outlives the app
+                return true;
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                return false; // another program has the clipboard open
+            }
+        }
+        const string failed = "Could not copy. Select the text instead.";
+        var answer = await Ask("Report your keyboard", content, "Copy and open form", "Copy", close: "Close", prepare: dialog =>
+        {
+            dialog.Opened += (_, _) => box.IsTabStop = true; // not before, or the focus starts in it rather than on the main button
+            dialog.PrimaryButtonClick += (_, e) =>
+            {
+                e.Cancel = !Copy();
+                if (e.Cancel)
+                    dialog.Title = failed;
+            };
+            dialog.SecondaryButtonClick += (_, e) =>
+            {
+                e.Cancel = true; // stays open, to say it worked
+                if (Copy())
+                    dialog.SecondaryButtonText = "Copied";
+                else
+                    dialog.Title = failed;
+            };
+        });
+        if (answer == ContentDialogResult.Primary && !await Launcher.LaunchUriAsync(new Uri(ReportFormUrl)))
+        {
+            problem.Title = "Could not open the form";
+            problem.Message = $"The report is copied. Paste it at {ReportFormUrl}";
+            problem.IsOpen = true;
         }
     }
 

@@ -37,17 +37,22 @@ public sealed record KeyboardReport(string Laptop, IReadOnlyList<LightingCollect
     }
 
     /// <summary>The lights by kind, and any codes the app does not know.</summary>
-    public string Summary()
+    public string Summary() => KeyMap is null ? Problem ?? "No key map" : $"{KeyMap.LampCodes().Count} lights: {Kinds()}. Unknown codes: {Unknown()}";
+
+    /// <summary>How many lights there are of each kind; empty without a key map.</summary>
+    public string Kinds()
     {
         if (KeyMap is null)
-            return Problem ?? "No key map";
+            return "";
         var codes = KeyMap.LampCodes();
         var parts = new List<string> { $"{codes.Count(c => c < SpectrumProtocol.FirstZoneCode)} keys" };
         foreach (var zone in LightingZones.All)
             parts.Add($"{LightingZones.DisplayName(zone).ToLowerInvariant()} {codes.Count(c => LightingZones.ForSpectrumCode(c) == zone)}");
-        var unknown = UnknownCodes();
-        return $"{codes.Count} lights: {string.Join(", ", parts)}. Unknown codes: {(unknown.Count == 0 ? "none" : Codes(unknown))}";
+        return string.Join(", ", parts);
     }
+
+    /// <summary>The codes in <see cref="UnknownCodes"/>, or "none".</summary>
+    public string Unknown() => UnknownCodes() is { Count: > 0 } unknown ? Codes(unknown) : "none";
 
     /// <summary>Codes that are neither a key the app knows nor part of a zone.</summary>
     public IReadOnlyList<ushort> UnknownCodes() => KeyMap is null ? [] :

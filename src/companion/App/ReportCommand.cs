@@ -4,8 +4,9 @@ using Microsoft.Win32;
 namespace LegionLightingProfiles;
 
 /// <summary>
-/// <c>keyboard-report [--out report.txt]</c>: saves what the keyboard says about its lights, for testing other
-/// laptop models. It works without the driver and only reads: no light, stored profile or setting changes.
+/// <c>keyboard-report [--out report.txt]</c>, and <b>Report your keyboard</b> in the editor's Settings: gives what
+/// the keyboard says about its lights, for testing other laptop models. It works without the driver and only reads:
+/// no light, stored profile or setting changes.
 /// </summary>
 internal static class ReportCommand
 {
@@ -47,7 +48,8 @@ internal static class ReportCommand
         }
     }
 
-    private static KeyboardReport Read()
+    /// <summary>Asks the keyboard. One that cannot be read still makes a report, which says why.</summary>
+    public static KeyboardReport Read()
     {
         var replies = new List<string>();
         SpectrumKeyMap? map = null;

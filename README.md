@@ -131,7 +131,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
 - **Backups:** each day the profiles or settings change, the tray app saves a copy of them all as a `.zip` in `backups` beside the profiles folder, or a folder you choose in **Settings** (if that folder can't be used, backups go beside the profiles and Settings says so). The editor also backs up before deleting a profile and before a restore. The newest 30 are kept (1 to 365 in Settings). **Restore...** lists them and backs up what you have first, so a restore can be undone; **Also restore settings** brings back the theme, layout, update and backup settings too. **Export...** and **Import...** move everything to another PC as one `.zip`.
 - **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed. Small animations show what changed (keys selected, a layer added or moved, a locked key refusing, the keyboard's status); none loops, and with **Animation effects** off in Windows' accessibility settings they all happen at once.
-- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version and links to the guide, issues, the log file and the licences. Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
+- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version, links to the guide, issues, the log file and the licences, and **Report your keyboard** (see [Reporting your keyboard](#reporting-your-keyboard)). Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
 
 ### Profiles
 
@@ -215,15 +215,17 @@ Without `--slot`, the keyboard profile showing now is used. `--layout us` or `--
 
 ### Reporting your keyboard
 
-Only the Legion 7 16IAX7 has been tested. If you have another Legion with a per-key RGB keyboard, a report of its lights lets that model be tested without having one:
+Only the Legion 7 16IAX7 has been tested. If you have another Legion with a per-key RGB keyboard, a report of its lights lets that model be tested without having one. In the editor, open **Settings**, choose **Report...** beside **Report your keyboard**, at the end of the page, then **Copy and open form**. It shows the whole report first, and sends nothing itself: you paste it into a [keyboard report issue](https://github.com/hemiipatu/LegionDynamicLighting/issues/new?template=keyboard_report.yml) and post it.
+
+Or from a command line:
 
 ```powershell
 .\LegionLightingProfiles.exe keyboard-report
 ```
 
-It saves `data\keyboard-report.txt` in the app folder (`--out` saves it elsewhere): the laptop model, the keyboard controller's USB product ID and version, and the code of every light. It holds no serial numbers or names. The command only reads: it changes no light, stored profile or setting, and works without the driver or administrator rights. If the keyboard is another kind, the report says so.
+It saves `data\keyboard-report.txt` in the app folder (`--out` saves it elsewhere).
 
-Paste the report into a [keyboard report issue](https://github.com/hemiipatu/LegionDynamicLighting/issues/new?template=keyboard_report.yml).
+A report holds the laptop model, the keyboard controller's USB product ID and version, and the code of every light. It holds no serial numbers or names. Making one only reads: it changes no light, stored profile or setting, and works without the driver or administrator rights. If the keyboard is another kind, the report says so.
 
 Each report in `tests/keyboards/` is run through the driver's lamp code and the app's key and light bar, vent and logo detection by the tests. To add one, save it there, run `make -C tests keyboards` to write its `.lamps` file, check that, and run both sets of tests. The `made-up-` ones stand in for other layouts until real reports arrive.
 

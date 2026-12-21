@@ -43,6 +43,8 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
 
     public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
 
+    public Task<KeyboardReport> Report() => Run(ReportCommand.Read);
+
     private Task<T> Run<T>(Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);

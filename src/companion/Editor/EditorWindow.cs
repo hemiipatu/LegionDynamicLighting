@@ -1114,14 +1114,14 @@ internal sealed partial class EditorWindow : Window
     private Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null, bool loses = false) =>
         Ask(title, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, primary, secondary, loses);
 
-    private async Task<ContentDialogResult> Ask(string title, UIElement content, string primary, string? secondary = null, bool loses = false)
+    private async Task<ContentDialogResult> Ask(string title, UIElement content, string primary, string? secondary = null, bool loses = false, string? close = null, Action<ContentDialog>? prepare = null)
     {
         if (_asking)
             return ContentDialogResult.None;
         _asking = true;
         try
         {
-            return await new ContentDialog
+            var dialog = new ContentDialog
             {
                 XamlRoot = _root.XamlRoot,
                 RequestedTheme = _root.ActualTheme,
@@ -1129,9 +1129,11 @@ internal sealed partial class EditorWindow : Window
                 Content = content,
                 PrimaryButtonText = primary,
                 SecondaryButtonText = secondary ?? "",
-                CloseButtonText = primary == "OK" ? "" : "Cancel",
+                CloseButtonText = close ?? (primary == "OK" ? "" : "Cancel"),
                 DefaultButton = loses ? ContentDialogButton.Close : ContentDialogButton.Primary,
-            }.ShowAsync();
+            };
+            prepare?.Invoke(dialog);
+            return await dialog.ShowAsync();
         }
         finally
         {
