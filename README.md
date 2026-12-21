@@ -108,6 +108,8 @@ Everything stays in the app folder, so it can live on any drive:
 | `backups\` | Automatic and manual backups of the profiles and settings (another folder can be chosen in **Settings > Backups**) |
 | `data\` | The rest the app writes: `settings.json` (the editor's and tray app's choices), `update-check.json`, `keyboard-memory.json`, `keyboard-backups\` and `LegionLightingProfiles.log` |
 
+To run, the app also unpacks itself (about 190 MB) into `%TEMP%\.net\LegionLightingProfiles`. When it starts, it deletes the copies other versions left there.
+
 Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
 
 ### Editing Profiles
@@ -153,7 +155,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 ```
 
 - **Choosing a profile:** a game's profile shows while that game's window is in focus. When you switch to another window, such as the desktop, a browser or a second game without a profile, the profile without `games` is shown. If several profiles list the same game, the higher `priority` wins, then the first by file name. With no idle layout, the app lets go of the keyboard and Windows shows its own effect. The app comes with an idle layout, all in one purple; delete it to have Windows' own effect instead.
-- **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears within a second. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
+- **Idle layout and switching speed:** with an idle layout the app keeps hold of the keyboard between games, so a game's layout appears as soon as its window is in front. Without one, Windows takes the keyboard back between games and, when the next game starts, hands it to the app again only when the foreground window changes, which can take 30 seconds while the game loads.
 - **Effects:** an optional `effects` list, drawn over the colours in order. Each has a `type`, and where it applies `colours`, `speed` (1 is normal, 0.1 to 5), `direction` (`right`, `left`, `up`, `down` or an angle in degrees) and `size` (0.05 to 2). `keys` and `zones` (`lightBar`, `vents`, `logo`) say what it covers; with neither it covers the whole keyboard. For example `{ "type": "wave", "colours": ["#FF0000", "#0000FF"], "size": 0.3 }`.
 
   | Type | What it does | Size |
@@ -168,7 +170,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
   | `starlight` | Random keys twinkle | How many |
   | `rain` | Drops fall down the columns | Trail length |
 
-  Ripple, Reactive, Starlight and Rain draw over the colours beneath them; the others replace them. Animated effects are sent about 30 times a second (15 on battery) only while a profile with one is showing, and pause while the PC is locked.
+  Ripple, Reactive, Starlight and Rain draw over the colours beneath them; the others replace them. Animated effects are sent about 30 times a second (15 on battery) only while a profile with one is showing and only when a colour changes, and pause while the PC is locked or its display is off.
 - **Key presses:** Ripple and Reactive need to know when a key goes down, so while a profile using them is showing, the app watches key presses with a Windows keyboard hook. It only notes which key went down to light it; nothing typed is stored, logged or sent anywhere, and the hook is removed when no such effect is showing.
 - **Locked layers:** `"locked": true` on a group or effect keeps it from being changed in the editor; the lighting ignores it.
 - **Layer names:** a group's optional `name` is the name of its layer in the editor; the lighting ignores it. The editor gives groups without a name the name of their colour when it opens them, and saves those names.

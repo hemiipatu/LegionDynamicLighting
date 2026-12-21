@@ -26,6 +26,8 @@ internal sealed class TrayContext : ApplicationContext
     private bool _checkingUpdate;
     private Action? _balloonClick; // what clicking the last notification does
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
+    private readonly System.Windows.Forms.Timer _settle = new() { Interval = 50 }; // focus can pass through other windows on its way
+    private readonly ForegroundWatcher _foreground;
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
     private readonly ProfileSelector _selector = new();
@@ -139,8 +141,27 @@ internal sealed class TrayContext : ApplicationContext
         _lighting.Start();
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
+        _settle.Tick += (_, _) =>
+        {
+            _settle.Stop();
+            FollowForeground();
+        };
+        _foreground = new ForegroundWatcher(() =>
+        {
+            _settle.Stop();
+            _settle.Start();
+        });
         Tick();
+        DeleteOldCopies();
     }
+
+    /// <summary>Clears what earlier builds unpacked into the temporary folder, out of the way of starting.</summary>
+    private static void DeleteOldCopies() => Task.Run(() =>
+    {
+        var deleted = UnpackedCopies.DeleteOld(AppContext.BaseDirectory, AppFiles.AppFolder, DateTime.UtcNow);
+        if (deleted > 0)
+            Log.Write($"Deleted {deleted} unpacked {(deleted == 1 ? "copy" : "copies")} of other versions from the temporary folder");
+    });
 
     private void Tick()
     {
@@ -161,6 +182,14 @@ internal sealed class TrayContext : ApplicationContext
             Reload();
         }
 
+        FollowForeground();
+        CheckDriver();
+        UpdateMenu();
+    }
+
+    /// <summary>Shows the profile for the window in front: at once when that changes, and each tick in case a change was missed.</summary>
+    private void FollowForeground()
+    {
         LightingProfile? next = null;
         if (_preview is not null)
         {
@@ -179,9 +208,8 @@ internal sealed class TrayContext : ApplicationContext
             if (!ReferenceEquals(next, _preview))
                 Log.Write(next is null ? "No profile" : $"Profile: {next.Name}");
             _lighting.Show(next);
+            UpdateMenu();
         }
-        CheckDriver();
-        UpdateMenu();
     }
 
     /// <summary>
@@ -570,6 +598,8 @@ internal sealed class TrayContext : ApplicationContext
             _openRequestWait.Unregister(null);
             _openRequest.Dispose();
             _timer.Dispose();
+            _foreground.Dispose();
+            _settle.Dispose();
             _editor.Dispose();
             _watcher?.Dispose();
             _lighting.Dispose();

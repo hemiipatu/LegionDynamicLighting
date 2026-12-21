@@ -28,6 +28,7 @@ internal sealed class LightingController : IDisposable
         public WindowsLampLayout? Layout { get; set; }
         public string? LastUnmatched { get; set; }
         public EffectEngine? Engine { get; set; }
+        public Rgb[]? Sent { get; set; } // the last frame, so the same one is not sent again
         public TypedEventHandler<LampArray, object>? AvailabilityHandler { get; set; }
     }
 
@@ -38,16 +39,22 @@ internal sealed class LightingController : IDisposable
     private LightingProfile? _profile;
     private int _generation;
 
-    // Animated effects: frames on a timer, only while something animates and the session is unlocked.
+    // Animated effects: frames on a timer, only while something animates, the session is unlocked and the display is on.
     private readonly System.Windows.Forms.Timer _frames = new();
     private KeyHook? _keyHook;
-    private bool _locked;
+    private bool _locked, _displayOff;
+    private readonly DisplayWatcher _display;
 
     public LightingController(SynchronizationContext ui)
     {
         _ui = ui;
         _frames.Tick += (_, _) => SendFrames();
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+        _display = new DisplayWatcher(on => _ui.Post(_ =>
+        {
+            _displayOff = !on;
+            UpdateAnimation();
+        }, null));
     }
 
     // The same clock as the editor's drawing, so effects move together on screen and on the keyboard.
@@ -64,7 +71,7 @@ internal sealed class LightingController : IDisposable
     private void UpdateAnimation()
     {
         var engines = _devices.Values.Select(d => d.Engine).OfType<EffectEngine>().ToList();
-        var animate = !_locked && engines.Any(e => e.IsAnimated);
+        var animate = !_locked && !_displayOff && engines.Any(e => e.IsAnimated);
         if (animate)
         {
             // About 30 frames a second, 15 on battery; the driver sends the keyboard at most one per update interval.
@@ -103,7 +110,12 @@ internal sealed class LightingController : IDisposable
                 continue;
             try
             {
-                Send(lamps, device.Engine.Frame(now));
+                // Ripple and Reactive, for example, change nothing until a key is pressed.
+                var frame = device.Engine.Frame(now);
+                if (frame.AsSpan().SequenceEqual(device.Sent))
+                    continue;
+                Send(lamps, frame);
+                device.Sent = frame;
             }
             catch (Exception e)
             {
@@ -245,6 +257,7 @@ internal sealed class LightingController : IDisposable
         device.Layout = null;
         device.LastUnmatched = null;
         device.Engine = null;
+        device.Sent = null;
         if (lamps is null)
             return;
         try
@@ -283,6 +296,7 @@ internal sealed class LightingController : IDisposable
             var frame = engine.Frame(Now);
             device.Lamps.BrightnessLevel = profile.Brightness ?? 1.0;
             Send(device.Lamps, frame);
+            device.Sent = frame;
 
             device.LastUnmatched = unmatched.Count == 0 ? null : $"{profile.Name}: {string.Join(", ", unmatched)}";
             var waiting = BackgroundControlSupported && !device.Lamps.IsAvailable
@@ -328,6 +342,7 @@ internal sealed class LightingController : IDisposable
             _watcher.Stop();
         _watcher = null;
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _display.Dispose();
         _frames.Dispose();
         _keyHook?.Dispose();
         _keyHook = null;
