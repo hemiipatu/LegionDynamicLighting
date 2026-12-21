@@ -64,6 +64,8 @@ typedef struct _DEVICE_CONTEXT {
     sp_geometry Geometry;
     ULONG ConfiguredProfile;
     UCHAR AuroraProfile;
+    UCHAR ShownProfile;    /* the profile to go back to when Aurora ends, if RestoreProfile */
+    BOOLEAN RestoreProfile;
     BOOLEAN AuroraRunning;
     BOOLEAN FrameDirty;
     ULONGLONG LastSendMs;

@@ -181,6 +181,12 @@ BOOL KeyboardAurora(_Inout_ PKEYBOARD Keyboard, _In_ BOOL Start, _In_ UCHAR Prof
     return SetFeature(Keyboard);
 }
 
+BOOL KeyboardShowProfile(_Inout_ PKEYBOARD Keyboard, _In_ UCHAR Profile)
+{
+    sp_req_get_effects(Keyboard->Packet, Profile);
+    return Transact(Keyboard);
+}
+
 BOOL KeyboardSendFrame(_Inout_ PKEYBOARD Keyboard, _In_ const la_array *Lamps)
 {
     sp_req_bitmap(Keyboard->Packet, Lamps);

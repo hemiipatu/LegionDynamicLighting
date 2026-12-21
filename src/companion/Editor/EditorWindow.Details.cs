@@ -42,6 +42,8 @@ internal sealed partial class EditorWindow
 
     // ---- Showing ----
 
+    private (object? Profile, Page Page, int Index) _openedPage;
+
     private void ShowDetails()
     {
         var doc = _current?.Document;
@@ -80,6 +82,12 @@ internal sealed partial class EditorWindow
                 }
             }
             _inspectorBox.Visibility = _inspector.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // A layer's settings come in as the selection bar does, but only when another layer is
+            // opened: not each time a setting is changed and they are built again.
+            var opened = _inspector.Children.Count > 0 ? (_current, _page, _pageIndex) : default;
+            if (_inspector.Children.Count > 0 && !Equals(opened, _openedPage))
+                Motion.Enter(_inspector.Children);
+            _openedPage = opened;
             Sync();
             if (_focusNext is not null || focused is not null)
                 Refocus(_focusNext ?? focused!, _focusNext is not null);
@@ -163,10 +171,49 @@ internal sealed partial class EditorWindow
         if (_selecting)
             return;
         // An effect stays open, as selecting keys is how to choose what it covers.
+        var was = _page;
         if (_page is Page.Group or Page.Base)
             _page = Page.Selection;
-        ShowDetails();
         ShowStatus();
+        if (_page != was)
+        {
+            ShowDetails();
+            return;
+        }
+        // The panels can be rebuilt for each key a drag passes over (an open effect lists the selected
+        // keys it could cover), which made dragging lag. During a drag they wait until it ends; otherwise
+        // they catch up once the selection stops changing, as when holding Shift and an arrow key.
+        if (_keyboard.InGesture)
+        {
+            _detailsLater?.Stop();
+            _detailsStale = true;
+            return;
+        }
+        if (_detailsLater is null)
+        {
+            _detailsLater = DispatcherQueue.CreateTimer();
+            _detailsLater.IsRepeating = false;
+            _detailsLater.Interval = TimeSpan.FromMilliseconds(120);
+            _detailsLater.Tick += (_, _) =>
+            {
+                _detailsStale = false;
+                ShowDetails();
+            };
+        }
+        _detailsLater.Stop();
+        _detailsLater.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _detailsLater;
+    private bool _detailsStale;
+
+    /// <summary>After a drag: the panels it put off.</summary>
+    private void AfterGesture()
+    {
+        if (!_detailsStale)
+            return;
+        _detailsStale = false;
+        ShowDetails();
     }
 
     // ---- Changing ----
@@ -329,18 +376,20 @@ internal sealed partial class EditorWindow
         {
             if (doc.Effects.Count > 0)
                 SubHeading("Effects");
+            var effectRows = new List<Grid>();
+            var groupRows = new List<Grid>();
             for (var i = doc.Effects.Count - 1; i >= 0; i--)
             {
                 var n = i;
                 Row($"Effect{n}", () => (KindName(Doc.Effects[n]), Doc.Covers(Doc.Effects[n]), ColoursOf(Doc.Effects[n]).ToArray()), () => OpenPage(Page.Effect, n, "EffectType"), () => _page == Page.Effect && _pageIndex == n,
-                    () => (Doc.Effects[n].Locked == true, Doc.Effects[n].Hidden), () => LayerMenu(Layer.Effect, n), IsNew(doc.Effects[n]));
+                    () => (Doc.Effects[n].Locked == true, Doc.Effects[n].Hidden), () => LayerMenu(Layer.Effect, n), IsNew(doc.Effects[n]), effectRows, rows => MoveLayer(Layer.Effect, n, -rows));
             }
             SubHeading("Colours");
             for (var i = doc.Groups.Count - 1; i >= 0; i--)
             {
                 var n = i;
                 Row($"Group{n}", () => (Doc.Groups[n].Name, KeyList(Doc.Groups[n].Keys), new[] { Doc.Groups[n].Colour }), () => OpenPage(Page.Group, n, "GroupName"), () => _page == Page.Group && _pageIndex == n,
-                    () => (Doc.Groups[n].Locked, Doc.Groups[n].Hidden), () => LayerMenu(Layer.Colour, n), IsNew(doc.Groups[n]));
+                    () => (Doc.Groups[n].Locked, Doc.Groups[n].Hidden), () => LayerMenu(Layer.Colour, n), IsNew(doc.Groups[n]), groupRows, rows => MoveLayer(Layer.Colour, n, -rows));
             }
             if (LightingZones.All.Any(z => doc.ColourOf(z) != doc.Base))
             {
@@ -683,12 +732,12 @@ internal sealed partial class EditorWindow
                 Into.Children.Add(combo);
                 return;
             }
-            var row = new Grid { ColumnSpacing = 2 };
+            var row = new Grid { ColumnSpacing = 2, Margin = new Thickness(0, 1, 0, 0) }; // level with the boxes beside it
             for (var i = 0; i < angles.Count; i++)
             {
                 var a = angles[i];
                 row.ColumnDefinitions.Add(new ColumnDefinition());
-                var button = Named(new ToggleButton { Content = new FontIcon { Glyph = a.Glyph, FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0, 7, 0, 7) }, $"EffectDirection{a.Name}", $"Direction: {a.Name.ToLower(CultureInfo.CurrentCulture)}");
+                var button = Named(new ToggleButton { Content = new FontIcon { Glyph = a.Glyph, FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 32, Padding = new Thickness(0) }, $"EffectDirection{a.Name}", $"Direction: {a.Name.ToLower(CultureInfo.CurrentCulture)}");
                 ToolTipService.SetToolTip(button, a.Name);
                 Grid.SetColumn(button, i);
                 button.Click += (_, _) => Change("Change the effect's direction", d => d.Effects[n].Direction = a.Text);
@@ -709,7 +758,7 @@ internal sealed partial class EditorWindow
             {
                 var at = i;
                 var chip = Named(Load<Button>("""<Button Padding="0" Width="32" Height="32"/>"""), $"EffectColour{at}");
-                chip.Flyout = ColourFlyout("Change the effect's colours", () => ParseColour(Doc.Effects[n].Colours![at]), (d, c) => d.Effects[n].Colours![at] = c.ToProfileText(), FlyoutPlacementMode.Top,
+                chip.Flyout = ColourFlyout("Change the effect's colours", () => ParseColour(Doc.Effects[n].Colours![at]), (d, c) => d.Effects[n].Colours![at] = c.ToProfileText(),
                     count == 1 && EffectEditing.NeedsColour(kind) ? null : () => Change("Remove a colour from the effect", d =>
                     {
                         d.Effects[n].Colours!.RemoveAt(at);
@@ -808,7 +857,7 @@ internal sealed partial class EditorWindow
     /// <summary>The Add menu: a colour for the selected keys, or an effect for them or the whole keyboard.</summary>
     private Flyout AddMenu(bool withColour)
     {
-        var flyout = new Flyout { Placement = withColour ? FlyoutPlacementMode.BottomEdgeAlignedRight : FlyoutPlacementMode.TopEdgeAlignedRight };
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
         var content = Load<StackPanel>("""
             <StackPanel Width="400" Spacing="8">
               <TextBlock x:Name="For" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -820,6 +869,8 @@ internal sealed partial class EditorWindow
               </Button>
               <TextBlock Text="Effects" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0"/>
               <Grid x:Name="Tiles" ColumnSpacing="4" RowSpacing="4"/>
+              <!-- What the effect under the pointer does: here rather than in a tooltip, which covered its picture. -->
+              <TextBlock x:Name="TileAbout" TextWrapping="Wrap" MinHeight="40" Text="Point at an effect to see it play."/>
               <TextBlock Text="Ripple and Reactive light up as you type. The app sees that a key was pressed, and never keeps what you type." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
             </StackPanel>
             """);
@@ -844,10 +895,22 @@ internal sealed partial class EditorWindow
                 tiles.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var tile = Named(Load<Button>("""<Button Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="6"/>"""), $"Add{kind}", $"Add {EffectKinds.DisplayName(kind)}");
             var stack = new StackPanel { Spacing = 6 };
-            stack.Children.Add(Preview(kind));
+            var preview = new EffectPreview(kind, ChosenLayout, 84, 34);
+            stack.Children.Add(preview);
+            var about = (TextBlock)content.FindName("TileAbout");
+            void Point(bool on)
+            {
+                preview.Play(on);
+                about.Text = on ? $"{EffectKinds.DisplayName(kind)}: {About(kind)}" : "Point at an effect to see it play.";
+            }
+            tile.PointerEntered += (_, _) => Point(true);
+            tile.PointerExited += (_, _) => Point(false);
+            tile.GotFocus += (_, _) => Point(true);
+            tile.LostFocus += (_, _) => Point(false);
+            flyout.Closed += (_, _) => preview.Play(false);
             stack.Children.Add(new TextBlock { Text = EffectKinds.DisplayName(kind), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 12 });
             tile.Content = stack;
-            ToolTipService.SetToolTip(tile, About(kind));
+            AutomationProperties.SetHelpText(tile, About(kind));
             tile.Click += (_, _) =>
             {
                 flyout.Hide();
@@ -870,60 +933,10 @@ internal sealed partial class EditorWindow
         return flyout;
     }
 
-    /// <summary>A small picture of an effect, so the tiles can be told apart before one is added.</summary>
-    private static Grid Preview(EffectKind kind)
-    {
-        static Windows.UI.Color C(string hex) => Editor.Stage.ToColor(Rgb.TryParse(hex, out var c) ? c : Rgb.Black);
-        static void Add(IList<GradientStop> to, (string Hex, double At)[] stops)
-        {
-            foreach (var (hex, at) in stops)
-                to.Add(new GradientStop { Color = C(hex), Offset = at });
-        }
-        static LinearGradientBrush Linear(double x, double y, params (string, double)[] stops)
-        {
-            var brush = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(0, 0), EndPoint = new Windows.Foundation.Point(x, y) };
-            Add(brush.GradientStops, stops);
-            return brush;
-        }
-        static RadialGradientBrush Radial(params (string, double)[] stops)
-        {
-            var brush = new RadialGradientBrush();
-            Add(brush.GradientStops, stops);
-            return brush;
-        }
-        (string, double)[] rainbow = [("#FF3333", 0), ("#FFCC00", 0.25), ("#33DD66", 0.5), ("#3399FF", 0.75), ("#AA33FF", 1)];
-
-        var box = new Grid { Height = 34, CornerRadius = new CornerRadius(4) };
-        box.Background = kind switch
-        {
-            // Radial and linear brushes have no type in common but Brush.
-            EffectKind.Gradient => Linear(1, 0, ("#FF3366", 0), ("#FF9900", 1)),
-            EffectKind.Wave => Linear(1, 0, rainbow),
-            EffectKind.ColourCycle => Linear(1, 1, rainbow),
-            EffectKind.Breathing => Radial(("#FF6633", 0), ("#441100", 1)),
-            EffectKind.Reactive => Radial(("#CCF4FF", 0), ("#1E90FF", 0.35), ("#001530", 1)),
-            EffectKind.Ripple => Radial(("#0A1530", 0.3), ("#3399FF", 0.42), ("#0A1530", 0.54), ("#3399FF", 0.75), ("#0A1530", 0.88)),
-            EffectKind.Rain => Linear(0, 1, ("#55CCFF", 0), ("#55CCFF", 0.3), ("#001020", 0.3), ("#001020", 0.6), ("#55CCFF", 0.6), ("#55CCFF", 0.9), ("#001020", 0.9)),
-            _ => new SolidColorBrush(C("#0A0A20")),
-        };
-        if (kind == EffectKind.Starlight)
-        {
-            foreach (var (column, row, hex) in new[] { (0, 0, "#FFFFFF"), (2, 2, "#88AAFF"), (3, 1, "#FFCC33") })
-            {
-                box.ColumnDefinitions.Add(new ColumnDefinition());
-                var star = new Ellipse { Width = 5, Height = 5, Fill = new SolidColorBrush(C(hex)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = row == 0 ? VerticalAlignment.Top : row == 1 ? VerticalAlignment.Center : VerticalAlignment.Bottom, Margin = new Thickness(0, 7, 0, 7) };
-                Grid.SetColumn(star, column);
-                box.Children.Add(star);
-            }
-            box.ColumnDefinitions.Add(new ColumnDefinition());
-        }
-        return box;
-    }
-
     /// <summary>Gives a button a flyout, and a new one each time it closes, as FreshMenu does for menus.</summary>
     private static void FreshFlyout(Func<Flyout> make, Action<Flyout> give)
     {
-        var flyout = make();
+        var flyout = Down(make());
         flyout.Closed += (_, _) => FreshFlyout(make, give);
         give(flyout);
     }
@@ -1060,7 +1073,11 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>A field's name, above it, for fields made of several controls.</summary>
-    private void Label(string text) => Into.Children.Add(new TextBlock { Text = text });
+    private void Label(string text) =>
+        Into.Children.Add(new TextBlock { Text = text, Margin = new Thickness(0, 0, 0, HeaderGap - ((Into as StackPanel)?.Spacing ?? 0)) });
+
+    /// <summary>The space under a control's header in WinUI, which the editor's own labels match.</summary>
+    private const double HeaderGap = 8;
 
     /// <summary>A small heading with a line after it, between parts of a list.</summary>
     private void SubHeading(string text)
@@ -1178,7 +1195,7 @@ internal sealed partial class EditorWindow
     private void ColourField(string label, string id, string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set)
     {
         var field = Load<StackPanel>("""
-            <StackPanel Spacing="4">
+            <StackPanel Spacing="8">
               <TextBlock x:Name="Label"/>
               <DropDownButton x:Name="Button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -1190,7 +1207,7 @@ internal sealed partial class EditorWindow
             """);
         ((TextBlock)field.FindName("Label")).Text = label;
         var button = Named((DropDownButton)field.FindName("Button"), id);
-        button.Flyout = ColourFlyout(step, get, set, FlyoutPlacementMode.Top);
+        button.Flyout = ColourFlyout(step, get, set);
         _sync.Add(() =>
         {
             var name = Stage(get());
@@ -1202,7 +1219,7 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>The palette and the picker for one colour, with a button to remove it when it may go. Closing them records one step.</summary>
-    private Flyout ColourFlyout(string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set, FlyoutPlacementMode placement, Action? remove = null)
+    private Flyout ColourFlyout(string step, Func<Rgb> get, Action<ProfileDocument, Rgb> set, Action? remove = null)
     {
         var flyout = Load<Flyout>("""
             <Flyout>
@@ -1212,7 +1229,8 @@ internal sealed partial class EditorWindow
               </StackPanel>
             </Flyout>
             """);
-        flyout.Placement = placement;
+        flyout.Placement = FlyoutPlacementMode.Bottom;
+        Down(flyout);
         var content = (StackPanel)flyout.Content;
         var picker = (ColorPicker)content.Children[1];
         var palette = new Palette((GridView)content.Children[0]);
@@ -1259,15 +1277,15 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>A layer in the list, which opens its settings under the keyboard. The open one is marked; a locked or hidden one says so.</summary>
-    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open, Func<bool> current, Func<(bool Locked, bool Hidden)>? state = null, Func<MenuFlyout>? menu = null, bool glow = false)
+    private void Row(string id, Func<(string Name, string Detail, Rgb[] Colours)> get, Action open, Func<bool> current, Func<(bool Locked, bool Hidden)>? state = null, Func<MenuFlyout>? menu = null, bool glow = false, List<Grid>? section = null, Action<int>? moveBy = null)
     {
+        // Pulled left by the row's padding, so its swatch lines up with the headings, as profiles do with theirs.
         var holder = Load<Grid>("""
-            <Grid>
+            <Grid Margin="-20,0,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <Button x:Name="Row" Style="{ThemeResource SubtleButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="8,6">
                 <Grid ColumnSpacing="12">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <Border x:Name="Mark" Width="3" Height="16" CornerRadius="2" Margin="-6,0,-6,0" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
                   <Border x:Name="SwatchBox" Grid.Column="1" Width="24" Height="24" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}"><Grid x:Name="Swatch"/></Border>
                   <StackPanel x:Name="Words" Grid.Column="2">
                     <TextBlock x:Name="Name" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
@@ -1279,6 +1297,8 @@ internal sealed partial class EditorWindow
                   </StackPanel>
                 </Grid>
               </Button>
+              <!-- At the very left, so the drag handle fits between it and the swatch. -->
+              <Border x:Name="Mark" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
             </Grid>
             """);
         var row = Named((Button)holder.FindName("Row"), id);
@@ -1292,7 +1312,7 @@ internal sealed partial class EditorWindow
             {
                 e.Handled = true;
                 Finish();
-                var flyout = menu();
+                var flyout = Down(menu());
                 if (e.TryGetPosition(row, out var at))
                     flyout.ShowAt(row, at);
                 else
@@ -1306,7 +1326,7 @@ internal sealed partial class EditorWindow
             var (locked, hidden) = state?.Invoke() ?? (false, false);
             ((TextBlock)row.FindName("Name")).Text = name;
             ((TextBlock)row.FindName("Detail")).Text = detail;
-            ((FrameworkElement)row.FindName("Mark")).Opacity = on ? 1 : 0;
+            ((FrameworkElement)holder.FindName("Mark")).Opacity = on ? 1 : 0;
             ((FrameworkElement)row.FindName("Locked")).Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
             ((FrameworkElement)row.FindName("Hidden")).Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
             ((FrameworkElement)row.FindName("SwatchBox")).Opacity = hidden ? 0.4 : 1;
@@ -1315,9 +1335,110 @@ internal sealed partial class EditorWindow
             AutomationProperties.SetName(row, $"{name}, {detail}{(locked ? ", locked" : "")}{(hidden ? ", hidden while editing" : "")}{(on ? ", open" : "")}");
             ToolTipService.SetToolTip(row, $"{name}\n{detail}");
         });
+        if (section is not null && moveBy is not null)
+            Grip(holder, row, current, section, moveBy);
         Into.Children.Add(holder);
         if (glow)
             Glow(holder);
+    }
+
+    /// <summary>
+    /// The ⋮⋮ handle in a layer row's left edge, shown while the pointer is over the row and on the open
+    /// layer. Dragging it slides the row within its section, the others making room; letting go moves the
+    /// layer as Alt+Up and Alt+Down do, as one step to undo.
+    /// </summary>
+    private void Grip(Grid holder, Button row, Func<bool> current, List<Grid> section, Action<int> moveBy)
+    {
+        // Six dots in two columns, in the strip left of the swatch: after the open layer's mark, before the swatch.
+        var dots = new Grid { RowSpacing = 2, ColumnSpacing = 2, Margin = new Thickness(7, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        var ink = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        for (var i = 0; i < 3; i++)
+            dots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < 2; i++)
+            dots.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (var i = 0; i < 6; i++)
+        {
+            var dot = new Ellipse { Width = 3, Height = 3, Fill = ink };
+            Grid.SetRow(dot, i / 2);
+            Grid.SetColumn(dot, i % 2);
+            dots.Children.Add(dot);
+        }
+        var grip = new Border
+        {
+            Width = 20,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), // so the whole strip can be grabbed
+            Child = dots,
+            Opacity = 0,
+        };
+        ToolTipService.SetToolTip(grip, "Drag to move (Alt+Up, Alt+Down)");
+        AutomationProperties.SetAccessibilityView(grip, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw); // Alt+Up and Alt+Down do this from the keyboard
+        var list = Into; // the layer list: rows move within it
+        holder.Children.Add(grip);
+        section.Add(holder);
+        bool pointerOver = false, dragging = false;
+        void Show() => grip.Opacity = section.Count > 1 && (pointerOver || dragging || current()) ? 1 : 0;
+        holder.PointerEntered += (_, _) => { pointerOver = true; Show(); };
+        holder.PointerExited += (_, _) => { pointerOver = false; Show(); };
+        _sync.Add(Show);
+
+        double start = 0, step = 0;
+        int from = 0, rows = 0;
+        grip.PointerPressed += (_, e) =>
+        {
+            if (section.Count < 2 || !e.GetCurrentPoint(grip).Properties.IsLeftButtonPressed)
+                return;
+            Finish();
+            dragging = grip.CapturePointer(e.Pointer);
+            if (!dragging)
+                return;
+            e.Handled = true;
+            from = section.IndexOf(holder);
+            start = e.GetCurrentPoint(list).Position.Y;
+            step = holder.ActualHeight + ((list as StackPanel)?.Spacing ?? 0);
+            rows = 0;
+            Canvas.SetZIndex(holder, 1);
+            Show();
+        };
+        grip.PointerMoved += (_, e) =>
+        {
+            if (!dragging || step <= 0)
+                return;
+            var y = Math.Clamp(e.GetCurrentPoint(list).Position.Y - start, -from * step, (section.Count - 1 - from) * step);
+            Motion.Move(holder).Y = y;
+            rows = (int)Math.Round(y / step);
+            // The rows between where it was and where it would go slide over by one, to show the gap.
+            for (var i = 0; i < section.Count; i++)
+            {
+                if (section[i] == holder)
+                    continue;
+                var shift = rows > 0 && i > from && i <= from + rows ? -step
+                    : rows < 0 && i < from && i >= from + rows ? step
+                    : 0;
+                Motion.SlideTo(section[i], shift);
+            }
+            e.Handled = true;
+        };
+        void Drop(bool keep)
+        {
+            if (!dragging)
+                return;
+            dragging = false;
+            Canvas.SetZIndex(holder, 0);
+            foreach (var other in section)
+                Motion.Move(other).Y = 0;
+            Show();
+            if (keep && rows != 0)
+                moveBy(rows);
+        }
+        grip.PointerReleased += (_, e) =>
+        {
+            Drop(keep: true);
+            grip.ReleasePointerCaptures();
+            e.Handled = true;
+        };
+        grip.PointerCaptureLost += (_, _) => Drop(keep: true);
+        grip.PointerCanceled += (_, _) => Drop(keep: false);
     }
 
     /// <summary>A ⋯ button that opens a menu made when it is clicked, so it always shows the layer as it is now.</summary>
@@ -1332,7 +1453,7 @@ internal sealed partial class EditorWindow
         button.Click += (_, _) =>
         {
             Finish();
-            menu().ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
+            Down(menu()).ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
         };
         return button;
     }
@@ -1358,7 +1479,7 @@ internal sealed partial class EditorWindow
         var button = Named(Load<DropDownButton>("""
             <DropDownButton Content="Add game" HorizontalAlignment="Stretch">
               <DropDownButton.Flyout>
-                <Flyout Placement="LeftEdgeAlignedTop">
+                <Flyout Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False">
                   <StackPanel Width="312" Spacing="12">
                     <TextBlock Text="Running now" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                     <TextBlock Text="Start the game first and it is listed here." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0"/>

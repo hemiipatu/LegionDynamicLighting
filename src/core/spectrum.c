@@ -43,6 +43,12 @@ void sp_req_get_profile(uint8_t *buf)
     request(buf, SP_OP_GET_PROFILE);
 }
 
+void sp_req_get_effects(uint8_t *buf, uint8_t profile)
+{
+    request(buf, SP_OP_GET_EFFECTS);
+    buf[4] = profile;
+}
+
 void sp_req_aurora(uint8_t *buf, bool start, uint8_t profile)
 {
     request(buf, SP_OP_AURORA);

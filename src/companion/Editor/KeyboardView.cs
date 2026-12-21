@@ -81,6 +81,12 @@ internal sealed partial class KeyboardView : UserControl
     /// <summary>Raised when the selected keys or zones change.</summary>
     public event Action? SelectionChanged;
 
+    /// <summary>Raised when a drag across the keys ends, so work put off during it can be done.</summary>
+    public event Action? GestureEnded;
+
+    /// <summary>While a drag across the keys is selecting or painting them.</summary>
+    public bool InGesture => _gesture != Gesture.None;
+
     /// <summary>Raised when a click, drag or key press has changed the profile, with what it did, for example "Paint W".</summary>
     public event Action<string>? Edited;
 
@@ -140,8 +146,8 @@ internal sealed partial class KeyboardView : UserControl
             lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : Selection.Where(o => o != l).ToArray());
         }
         _canvas.Children.Add(_box);
-        // The engine's order: the keys, then the zones as DrawnKeyboard lists them.
-        _lit = [.. _lamps.Where(l => l.Key is not null), .. _keyboard.Zones.Select(z => _lamps.First(l => l.Zone == z))];
+        // The engine's order: the keys (Fn too), then the zones as DrawnKeyboard lists them.
+        _lit = [.. _lamps.Where(l => l.Zone is null), .. _keyboard.Zones.Select(z => _lamps.First(l => l.Zone == z))];
         _colours = new Rgb[_lit.Count];
 
         _glowBitmap = new WriteableBitmap((int)(_keyboard.Extent.W * GlowPerKey), (int)(_keyboard.Extent.H * GlowPerKey));
@@ -234,14 +240,17 @@ internal sealed partial class KeyboardView : UserControl
         Animate(_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled);
     }
 
-    /// <summary>As wide as there is room for, and only as tall as the drawing needs.</summary>
+    /// <summary>
+    /// Only as large as the drawing needs: as wide as there is room for, unless the height limits it,
+    /// when the box is no wider than the keyboard rather than leaving empty space either side.
+    /// </summary>
     protected override Size MeasureOverride(Size available)
     {
         var extent = _keyboard.Extent;
         var unit = Math.Min((available.Width - 2 * Edge) / extent.W, (available.Height - 2 * Edge) / extent.H);
         if (double.IsInfinity(unit))
             unit = 40;
-        var size = new Size(double.IsInfinity(available.Width) ? extent.W * unit + 2 * Edge : available.Width, Math.Max(1, extent.H * unit + 2 * Edge));
+        var size = new Size(Math.Min(available.Width, extent.W * unit + 2 * Edge), Math.Max(1, extent.H * unit + 2 * Edge));
         base.MeasureOverride(size);
         return size;
     }
@@ -249,7 +258,7 @@ internal sealed partial class KeyboardView : UserControl
     private string Describe(LampView lamp)
     {
         if (!lamp.CanLight)
-            return "cannot be lit";
+            return "lit in the base colour, as it cannot have a colour of its own";
         if (_document is not { } doc)
             return "";
         if (lamp.Zone is { } zone)
@@ -313,7 +322,8 @@ internal sealed partial class KeyboardView : UserControl
         else
         {
             for (var i = 0; i < _lit.Count; i++)
-                _colours[i] = _document is null ? Rgb.Black : _lit[i].Zone is { } z ? _document.ColourOf(z.Zone) : _document.ColourOf(_lit[i].Key!);
+                _colours[i] = _document is null ? Rgb.Black : _lit[i].Zone is { } z ? _document.ColourOf(z.Zone)
+                    : _lit[i].Key is { } key ? _document.ColourOf(key) : _document.Base;
         }
         var brightness = _document?.Brightness ?? 1;
         for (var i = 0; i < _lit.Count; i++)
@@ -557,6 +567,8 @@ internal sealed partial class KeyboardView : UserControl
         _box.Visibility = Visibility.Collapsed;
         if (gesture is Gesture.Paint or Gesture.Reset && _changed.Count > 0)
             Edited?.Invoke(StepName(gesture));
+        if (gesture != Gesture.None)
+            GestureEnded?.Invoke();
     }
 
     private string StepName(Gesture gesture)

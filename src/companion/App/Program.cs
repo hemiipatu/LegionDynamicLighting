@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0].Equals(DriverSettings.Command, StringComparison.OrdinalIgnoreCase))
+            return DriverSettings.Run(args[1..]); // run as administrator by the editor's Settings
         if (args.Length > 0 && args[0].Equals("import-llt", StringComparison.OrdinalIgnoreCase))
             return RunCommand(args[1..]);
         if (args.Length > 0 && KeyboardCommand.Names.FirstOrDefault(n => n.Equals(args[0], StringComparison.OrdinalIgnoreCase)) is { } command)

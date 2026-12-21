@@ -321,6 +321,8 @@ static void test_spectrum_requests(void)
     CHECK(buf[1] == SP_OP_AURORA && buf[4] == 1 && buf[5] == 3);
     sp_req_aurora(buf, false, 3);
     CHECK(buf[4] == 2 && buf[5] == 3);
+    sp_req_get_effects(buf, 4);
+    CHECK(buf[0] == SP_REPORT_ID && buf[1] == SP_OP_GET_EFFECTS && buf[4] == 4 && buf[5] == 0);
 }
 
 static void test_spectrum_responses(void)

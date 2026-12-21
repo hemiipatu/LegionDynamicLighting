@@ -20,6 +20,9 @@ internal sealed class Palette
     public Palette(GridView view)
     {
         _view = view;
+        // The list's own entrance only plays when its swatches are first made; whoever shows the list
+        // plays one each time instead (Motion.Enter).
+        view.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
         view.ItemClick += (_, e) =>
         {
             if (e.ClickedItem is FrameworkElement { Tag: Rgb colour })
@@ -41,7 +44,7 @@ internal sealed class Palette
         _view.Items.Clear();
         foreach (var colour in colours)
         {
-            var item = new GridViewItem { Content = Chip(colour, 28), Tag = colour, Margin = new Thickness(0, 0, 4, 4), MinWidth = 0, MinHeight = 0 };
+            var item = new GridViewItem { Content = Chip(colour, 28), Tag = colour, Margin = new Thickness(0, 2, 4, 2), MinWidth = 0, MinHeight = 0 };
             var name = colour.IsOff ? "Off" : $"{Stage.NameOf(colour)} ({colour})";
             AutomationProperties.SetName(item, name);
             ToolTipService.SetToolTip(item, colour.IsOff ? "Off: turns the light off" : name);

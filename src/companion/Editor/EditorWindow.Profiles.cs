@@ -27,9 +27,53 @@ internal sealed partial class EditorWindow
     {
         var menu = new MenuFlyout();
         if (entry.History is not null)
+        {
+            var rename = AddTo(menu, "Rename", () => Rename(entry));
+            rename.Icon = new FontIcon { Glyph = "\uE8AC" };
+            rename.KeyboardAcceleratorTextOverride = "F2";
             AddTo(menu, "Duplicate", () => Duplicate(entry)).Icon = new FontIcon { Glyph = "\uE8C8" };
+        }
         AddTo(menu, "Delete", () => Delete(entry)).Icon = new FontIcon { Glyph = "\uE74D" };
         return menu;
+    }
+
+    /// <summary>Opens a profile, then lets its name be typed over in the header.</summary>
+    private void Rename(Entry entry)
+    {
+        CloseSettings();
+        if (_current != entry)
+            _profiles.SelectedItem = entry.Item;
+        // After the menu has closed and given focus back to the list, or that would end the rename at once.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, BeginRename);
+    }
+
+    /// <summary>Turns the name at the top into a box to type a new one: Enter or clicking away keeps it, Esc does not.</summary>
+    private void BeginRename()
+    {
+        if (_current?.Document is null || InPage || _nameEdit.Visibility == Visibility.Visible)
+            return;
+        Finish();
+        _nameEdit.Text = _current.Name;
+        _profileName.Visibility = Visibility.Collapsed;
+        _nameEdit.Visibility = Visibility.Visible;
+        _nameEdit.Focus(FocusState.Programmatic);
+        _nameEdit.SelectAll();
+    }
+
+    private void EndRename(bool keep)
+    {
+        if (_nameEdit.Visibility != Visibility.Visible)
+            return;
+        var text = _nameEdit.Text.Trim();
+        _nameEdit.Visibility = Visibility.Collapsed;
+        _profileName.Visibility = Visibility.Visible;
+        if (keep && text.Length > 0 && _current?.Document is { } doc && text != doc.Name)
+        {
+            Change("Rename the profile", d => d.Name = text);
+            Announce($"Renamed to {text}.");
+        }
+        if (_current?.Item is { } item)
+            item.Focus(FocusState.Programmatic);
     }
 
     private static MenuFlyoutItem AddTo(MenuFlyout menu, string text, Action action)
@@ -43,16 +87,27 @@ internal sealed partial class EditorWindow
     /// <summary>Gives something a menu, and a new one each time it closes: WinUI ignores the first mouse click in a menu opened again.</summary>
     private static void FreshMenu(Func<MenuFlyout> make, Action<MenuFlyout> give)
     {
-        var menu = make();
+        var menu = Down(make());
         menu.Closed += (_, _) => FreshMenu(make, give);
         give(menu);
+    }
+
+    /// <summary>
+    /// Lets a menu or flyout open below its button even near the bottom of the window: WinUI keeps
+    /// them inside the window otherwise, so they flip upwards. Windows still flips one that would
+    /// go off the screen.
+    /// </summary>
+    private static T Down<T>(T flyout) where T : FlyoutBase
+    {
+        flyout.ShouldConstrainToRootBounds = false;
+        return flyout;
     }
 
     // ---- New ----
 
     private MenuFlyout NewMenu()
     {
-        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         AddTo(menu, "Blank, with every light off", NewBlank);
         var copy = AddTo(menu, "Copy", () => Duplicate(_current!));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -134,8 +189,7 @@ internal sealed partial class EditorWindow
         try
         {
             // The same names for the punctuation keys as the drawing of the keyboard uses.
-            var layout = _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
-            doc = ProfileDocument.FromFile(LltConverter.Convert(File.ReadAllText(path), name, Array.Empty<string>(), layout, warnings), name);
+            doc = ProfileDocument.FromFile(LltConverter.Convert(File.ReadAllText(path), name, Array.Empty<string>(), DrawnLayout, warnings), name);
         }
         catch (Exception e) when (e is ProfileException or IOException or UnauthorizedAccessException)
         {

@@ -46,8 +46,7 @@ internal sealed partial class EditorWindow
 
             _savingToKeyboard = true;
             Announce($"Saving {profile.Name} to keyboard profile {chosen.Slot}…");
-            var layout = _keyboard.Layout == KeyboardLayout.Us ? WindowsKeyboardLayout.Us : WindowsKeyboardLayout.Uk;
-            var result = await _options.Memory.Save(profile, chosen.Slot, layout);
+            var result = await _options.Memory.Save(profile, chosen.Slot, DrawnLayout);
             _savingToKeyboard = false;
             saved = chosen.Slot;
             Announce($"Saved {profile.Name} to keyboard profile {chosen.Slot}. What it held before is in {Path.GetFileName(result.Backup)}.");

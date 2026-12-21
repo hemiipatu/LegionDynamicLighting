@@ -14,11 +14,12 @@ internal sealed partial class EditorWindow
           <Grid Padding="24,18,24,24">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="1100"/></Grid.ColumnDefinitions>
           <StackPanel Spacing="16">
-            <Grid ColumnSpacing="8">
+            <Grid ColumnSpacing="8" RowSpacing="12">
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <Button x:Name="Back" Style="{ThemeResource SubtleButtonStyle}" Padding="8" Margin="-8,0,0,0" ToolTipService.ToolTip="Back to the profile (Esc)" AutomationProperties.Name="Back to the profile" AutomationProperties.AutomationId="MemoryBack"><FontIcon Glyph="&#xE72B;" FontSize="16"/></Button>
               <TextBlock Grid.Column="1" Text="Keyboard memory" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1"/>
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+              <StackPanel x:Name="MemoryActions" Grid.Column="2" Orientation="Horizontal" Spacing="8">
                 <Button x:Name="Restore" AutomationProperties.AutomationId="RestoreKeyboard">
                   <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE777;" FontSize="14"/><TextBlock Text="Restore from a backup…"/></StackPanel>
                 </Button>
@@ -85,8 +86,36 @@ internal sealed partial class EditorWindow
             e.Handled = true;
             CloseMemory(focus: true);
         };
+        // In a narrow window the buttons go under the title, and the profiles into two columns.
+        page.SizeChanged += (_, _) => FitMemoryPage(page);
         ((Grid)_root.FindName("Content")).Children.Add(page);
         return page;
+    }
+
+    private static void FitMemoryPage(ScrollViewer page)
+    {
+        var narrow = page.ActualWidth < 860;
+        var actions = (FrameworkElement)page.FindName("MemoryActions");
+        Grid.SetRow(actions, narrow ? 1 : 0);
+        Grid.SetColumn(actions, narrow ? 1 : 2);
+        Grid.SetColumnSpan(actions, narrow ? 2 : 1);
+        var slots = (Grid)page.FindName("Slots");
+        var columns = narrow ? 2 : 3;
+        while (slots.ColumnDefinitions.Count > columns)
+            slots.ColumnDefinitions.RemoveAt(slots.ColumnDefinitions.Count - 1);
+        while (slots.ColumnDefinitions.Count < columns)
+            slots.ColumnDefinitions.Add(new ColumnDefinition());
+        while (slots.RowDefinitions.Count < 6 / columns)
+            slots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        while (slots.RowDefinitions.Count > 6 / columns)
+            slots.RowDefinitions.RemoveAt(slots.RowDefinitions.Count - 1);
+        foreach (var card in slots.Children.OfType<FrameworkElement>())
+        {
+            if (card.Tag is not int slot)
+                continue;
+            Grid.SetColumn(card, (slot - 1) % columns);
+            Grid.SetRow(card, (slot - 1) / columns);
+        }
     }
 
     /// <summary>Draws the six slots: what this app last put in each, and which is in use.</summary>
@@ -108,6 +137,7 @@ internal sealed partial class EditorWindow
             if (slot == written && card.FindName("Picture") is FrameworkElement picture)
                 picture.Loaded += (_, _) => Motion.Sweep(picture); // the new colours sweep across, as they were written
         }
+        FitMemoryPage(page);
         var unreachable = (InfoBar)page.FindName("Unreachable");
         unreachable.IsOpen = false;
         if (_savingToKeyboard)

@@ -29,6 +29,7 @@ extern "C" {
 #define SP_OP_KEY_COUNT     0xC4u
 #define SP_OP_KEY_PAGE      0xC5u
 #define SP_OP_GET_PROFILE   0xCAu
+#define SP_OP_GET_EFFECTS   0xCCu
 #define SP_OP_AURORA        0xD0u
 #define SP_OP_COMPATIBILITY 0xD1u
 #define SP_OP_AURORA_BITMAP 0xA1u
@@ -78,6 +79,9 @@ void sp_req_compatibility(uint8_t *buf);
 void sp_req_key_count(uint8_t *buf);
 void sp_req_key_page(uint8_t *buf, uint8_t row, bool extra);
 void sp_req_get_profile(uint8_t *buf);
+
+/* Asks for a stored profile's effects (1 to 6), which also switches the keyboard to that profile. */
+void sp_req_get_effects(uint8_t *buf, uint8_t profile);
 void sp_req_aurora(uint8_t *buf, bool start, uint8_t profile);
 
 /*
