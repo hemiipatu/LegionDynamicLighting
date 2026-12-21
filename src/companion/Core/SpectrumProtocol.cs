@@ -306,26 +306,104 @@ public sealed class SpectrumLampLayout : ILampLayout
 /// <summary>Turns a profile into the effects stored on the keyboard.</summary>
 public static class KeyboardLayoutPlanner
 {
+    // A gradient is stored as this many fixed colours, as one for each light would not fit.
+    private const int GradientSteps = 16;
+
     /// <summary>
-    /// The fixed-colour effects that show a profile on this key map. The profile's
-    /// brightness is multiplied into the colours; the keyboard's own brightness setting
-    /// is left as it is. Names that match no lamp go in unmatched.
+    /// The effects that show a profile on this key map: fixed colours, and the keyboard's own
+    /// version of the moving effects. The profile's brightness is multiplied into the colours; the
+    /// keyboard's own brightness setting is left as it is. Names that match no lamp go in unmatched,
+    /// and what the keyboard cannot do goes in differences, as sentences.
     /// </summary>
-    public static List<SpectrumEffect> Effects(LightingProfile profile, SpectrumKeyMap keyMap, WindowsKeyboardLayout layout, ICollection<string>? unmatched = null)
+    public static List<SpectrumEffect> Effects(LightingProfile profile, SpectrumKeyMap keyMap, WindowsKeyboardLayout layout, ICollection<string>? unmatched = null, ICollection<string>? differences = null)
     {
         var codes = keyMap.LampCodes();
         if (codes.Count == 0)
             throw new SpectrumException("The keyboard reported no keys");
         var iso = keyMap.IsIso;
         var uk = layout switch { WindowsKeyboardLayout.Uk => true, WindowsKeyboardLayout.Us => false, _ => iso };
-        var frame = FramePlanner.Plan(profile, new SpectrumLampLayout(codes, iso, uk), unmatched);
+        var lamps = new SpectrumLampLayout(codes, iso, uk);
+        var frame = FramePlanner.Plan(profile, lamps, unmatched);
         var level = Math.Clamp(profile.Brightness ?? 1.0, 0, 1);
-        var colours = frame.Select(c => Scale(c, level)).ToList();
-        return SpectrumProtocol.StaticEffects(codes, colours);
+
+        // Which moving effect has each lamp. A later one takes lamps from an earlier one, as on the screen.
+        var owner = new LightingEffect?[frame.Length];
+        var moving = new List<LightingEffect>();
+        foreach (var effect in profile.Effects)
+        {
+            var covered = EffectEngine.LampsOf(effect, lamps);
+            if (covered.Length == 0)
+                continue;
+            var name = EffectKinds.DisplayName(effect.Kind);
+            if (effect.Kind == EffectKind.Gradient)
+            {
+                var along = Along(keyMap, codes, effect.Angle);
+                foreach (var i in covered)
+                    (owner[i], frame[i]) = (null, EffectEngine.Sample(effect.Colours, Math.Round(along[i] * (GradientSteps - 1)) / (GradientSteps - 1), wrap: false));
+                continue;
+            }
+            // A wave or cycle of one colour stands still.
+            if (effect.Kind == EffectKind.Solid || (effect.Kind is EffectKind.Wave or EffectKind.ColourCycle && effect.Colours.Count == 1))
+            {
+                foreach (var i in covered)
+                    (owner[i], frame[i]) = (null, effect.Colours[0]);
+                continue;
+            }
+            if (EffectKinds.UsesKeyPresses(effect.Kind))
+                covered = [.. covered.Where(i => codes[i] < SpectrumProtocol.FirstZoneCode)]; // only keys are pressed
+            if (KeyboardEffects.From(effect, [], level) is null)
+            {
+                differences?.Add($"{name} is left out: the keyboard has no such effect of its own.");
+                continue;
+            }
+            if (EffectKinds.IsOverlay(effect.Kind) && covered.Any(i => owner[i] is not null || !frame[i].IsOff))
+            {
+                differences?.Add($"{name} is left out: the keyboard can only run it over keys that are off, and here there are colours beneath it.");
+                continue;
+            }
+            if (effect.Colours.Count > KeyboardEffects.MaxColours)
+                differences?.Add($"{name} uses its first {KeyboardEffects.MaxColours} colours, as many as the keyboard takes.");
+            moving.Add(effect);
+            foreach (var i in covered)
+                owner[i] = effect;
+        }
+
+        var still = Enumerable.Range(0, codes.Count).Where(i => owner[i] is null).ToList();
+        var effects = still.Count == 0 ? [] : SpectrumProtocol.StaticEffects([.. still.Select(i => codes[i])], [.. still.Select(i => EffectEngine.Mix(Rgb.Black, frame[i], level))]);
+        foreach (var effect in moving)
+        {
+            var keys = Enumerable.Range(0, codes.Count).Where(i => ReferenceEquals(owner[i], effect)).Select(i => codes[i]).ToList();
+            foreach (var chunk in keys.Chunk(255))
+                effects.Add(KeyboardEffects.From(effect, chunk, level)!);
+        }
+        return effects;
     }
 
-    private static Rgb Scale(Rgb c, double level) => level >= 1 ? c :
-        new((byte)Math.Round(c.R * level), (byte)Math.Round(c.G * level), (byte)Math.Round(c.B * level));
+    /// <summary>How far along a direction each lamp is, 0 to 1, from where the key map has it (as the driver places them).</summary>
+    private static double[] Along(SpectrumKeyMap map, IReadOnlyList<ushort> codes, double angle)
+    {
+        // The keyboard deck is about 330 by 115 mm.
+        const double Height = 115.0 / 330;
+        var rows = map.Rows.Select(r => (IReadOnlyList<ushort>)r).Append(map.Extra).ToList();
+        var cells = new Dictionary<ushort, List<double>>();
+        var placed = map.Rows.SelectMany(r => r).ToHashSet(); // the extra row repeats some
+        var radians = angle * Math.PI / 180;
+        for (var y = 0; y < rows.Count; y++)
+        {
+            for (var x = 0; x < rows[y].Count; x++)
+            {
+                var code = rows[y][x];
+                if (code == 0 || (y == map.Rows.Count && placed.Contains(code)))
+                    continue;
+                if (!cells.TryGetValue(code, out var list))
+                    cells[code] = list = [];
+                list.Add((x + 0.5) / rows[y].Count * Math.Cos(radians) + (y + 0.5) / rows.Count * Height * Math.Sin(radians));
+            }
+        }
+        var along = codes.Select(c => cells[c].Average()).ToArray();
+        double lo = along.Min(), hi = along.Max();
+        return [.. along.Select(a => hi - lo < 1e-6 ? 0 : (a - lo) / (hi - lo))];
+    }
 }
 
 /// <summary>A copy of one keyboard profile's effects, saved before it is replaced.</summary>

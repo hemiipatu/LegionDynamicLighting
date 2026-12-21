@@ -183,10 +183,22 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 
 ### Saving to the keyboard
 
-The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours in one of them, as does the editor's **Keyboard memory** page.
+The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and Lenovo Legion Toolkit set up. It shows the current one whenever nothing else is lighting it: at start-up before Windows signs in, after this app or the driver stops, and on other operating systems. **Save to keyboard...** (in the editor's side panel, or in the tray menu for the profile showing now) stores a profile's colours and effects in one of them, as does the editor's **Keyboard memory** page.
 
 - **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard. The keyboard stays on it even if you save to another, so save to that one to see the layout there.
-- **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
+- **What is stored:** each lamp's colour as fixed colours, one per colour used, and the keyboard's own version of the effects. The profile's `brightness` is multiplied into the colours, though not into a rainbow, which has none of its own; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
+- **Effects:** the keyboard runs these by itself, so they carry on without the app or Windows. They will not look exactly the same: it has three speeds, four directions, up to three colours and no size.
+
+  | Effect | In the keyboard |
+  | :--- | :--- |
+  | `solid`, `gradient` | Fixed colours; a gradient in up to 16 steps |
+  | `wave` | Rainbow Wave, or Color Wave with colours of its own |
+  | `breathing` | Color Pulse |
+  | `colourCycle` | Smooth |
+  | `rain`, `ripple`, `reactive` | Rain, Ripple and Type, only over keys that are off: a lamp has one effect in the keyboard, with nothing beneath it. Over other colours they are left out |
+  | `starlight` | Left out: the keyboard has none |
+
+  The app says after saving what was left out or changed.
 - **Backups:** before writing, the app saves what the keyboard profile held in `data\keyboard-backups\` in the app folder, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Restore from a backup...** on the editor's **Keyboard memory** page, writes a backup back.
 - **Keyboard memory page:** **Keyboard memory**, below the profiles in the editor, shows the six keyboard profiles, which one is in use, and a picture of what this app last saved or restored in each (noted in `data\keyboard-memory.json` in the app folder). It has **Save a profile to the keyboard...**, a **Save a profile here...** link on each, and **Restore from a backup...**. What Lenovo Vantage or Lenovo Legion Toolkit stored is shown as not known.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
@@ -354,6 +366,7 @@ Legion Lighting Profiles, on the same laptop:
 - **Tested:** switching layouts with games, the idle layout, the profile editor with its live colours on the keyboard, **Save to keyboard**, and the editor with Narrator and a contrast theme.
 - **Not checked yet:**
   - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
+  - How effects saved to the keyboard look, and how close they are to the app's own.
   - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
   - The notification and menu line when another program may take the keyboard. The check behind it was tried on Windows against a stand-in named like Lenovo Legion Toolkit.
   - The notification when the keyboard is not found. The check behind it was tried on Windows against a working driver, a missing one and a left-over device.

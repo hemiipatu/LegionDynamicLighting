@@ -15,7 +15,7 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
     public Task<SavedToKeyboard> Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout) => Run(() =>
     {
         var result = KeyboardMemory.Save(profile, slot, layout);
-        return new SavedToKeyboard(result.Backup, result.Unmatched);
+        return new SavedToKeyboard(result.Backup, result.Unmatched, result.Differences);
     });
 
     public string BackupFolder => KeyboardMemory.BackupFolder;

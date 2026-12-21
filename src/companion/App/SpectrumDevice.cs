@@ -239,7 +239,7 @@ internal static class KeyboardMemory
 {
     public static string BackupFolder => Path.Combine(AppFiles.DataFolder, AppFiles.KeyboardBackupsName);
 
-    public sealed record SaveResult(int Slot, int Effects, string Backup, IReadOnlyCollection<string> Unmatched);
+    public sealed record SaveResult(int Slot, int Effects, string Backup, IReadOnlyCollection<string> Unmatched, IReadOnlyCollection<string> Differences);
 
     public static SpectrumDevice OpenKeyboard() =>
         SpectrumDevice.Open() ?? throw new SpectrumException("No Spectrum keyboard found");
@@ -265,13 +265,14 @@ internal static class KeyboardMemory
         using var device = OpenKeyboard();
         var unmatched = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var keyMap = device.ReadKeyMap();
-        var effects = KeyboardLayoutPlanner.Effects(profile, keyMap, layout, unmatched);
+        var differences = new List<string>();
+        var effects = KeyboardLayoutPlanner.Effects(profile, keyMap, layout, unmatched, differences);
         SpectrumProtocol.SetEffectsRequest(slot, effects); // fails here, before anything is written, if it does not fit
         var backup = Write(device, slot, effects);
         var uk = layout switch { WindowsKeyboardLayout.Uk => true, WindowsKeyboardLayout.Us => false, _ => keyMap.IsIso };
         Note(KeyboardSlotRecord.From(slot, profile.Name, effects, keyMap.IsIso, uk));
         Log.Write($"Saved '{profile.Name}' to keyboard profile {slot}: {effects.Count} effect(s); backup {backup}");
-        return new SaveResult(slot, effects.Count, backup, unmatched);
+        return new SaveResult(slot, effects.Count, backup, unmatched, differences);
     }
 
     /// <summary>

@@ -35,9 +35,9 @@ internal sealed partial class EditorWindow
                 return;
             }
             var about = entry is null
-                ? "Stores a profile in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use. Only fixed colours can be stored, so effects are left out."
+                ? "Stores a profile in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use. It runs its own version of the effects, which will not look exactly the same."
                 : $"Stores {entry.Name} in the keyboard itself. Whenever this app is not lighting it, for example while Windows starts, the keyboard shows the profile in use."
-                    + (entry.Document!.Effects.Count > 0 ? " Only fixed colours can be stored, so the effects are left out." : "");
+                    + (entry.Document!.Effects.Count > 0 ? " The keyboard runs its own version of the effects, which will not look exactly the same." : "");
             if (await AskSlot(slot is { } s ? $"Save to keyboard profile {s}" : "Save to keyboard", about, "Save to keyboard", now, slot ?? now, slot is null,
                 entry is null ? choices : null, _current is { Document: not null } open ? open : choices[0]) is not { } chosen)
                 return;
@@ -50,8 +50,11 @@ internal sealed partial class EditorWindow
             _savingToKeyboard = false;
             saved = chosen.Slot;
             Announce($"Saved {profile.Name} to keyboard profile {chosen.Slot}. What it held before is in {Path.GetFileName(result.Backup)}.");
+            var notes = result.Differences.ToList();
             if (result.Unmatched.Count > 0)
-                await Ask($"Saved to keyboard profile {chosen.Slot}", $"This keyboard does not have these keys, so they were left out: {string.Join(", ", result.Unmatched)}.", "OK");
+                notes.Add($"This keyboard does not have these keys, so they were left out: {string.Join(", ", result.Unmatched)}.");
+            if (notes.Count > 0)
+                await Ask($"Saved to keyboard profile {chosen.Slot}", string.Join("\n\n", notes), "OK");
         }
         catch (Exception e) when (e is ProfileException or SpectrumException or IOException or UnauthorizedAccessException)
         {

@@ -18,8 +18,11 @@ public sealed class KeyboardSlotRecord
     /// <summary>True when a backup was put back rather than a profile saved.</summary>
     [JsonPropertyName("restored")] public bool? Restored { get; set; }
 
-    /// <summary>Key names, and lightBar, vents and logo, with their colours. Null when it holds effects that are not fixed colours.</summary>
+    /// <summary>Key names, and lightBar, vents and logo, with their colours. Null when it holds an effect that cannot be drawn.</summary>
     [JsonPropertyName("colours")] public Dictionary<string, string>? Colours { get; set; }
+
+    /// <summary>The moving effects, as the nearest ones here; null with none.</summary>
+    [JsonPropertyName("effects")] public List<ProfileEffect>? Effects { get; set; }
 
     /// <summary>
     /// A record of the effects written to a keyboard profile. Each lamp code is named the way
@@ -29,20 +32,38 @@ public sealed class KeyboardSlotRecord
     {
         var record = new KeyboardSlotRecord { Slot = slot, Saved = DateTimeOffset.Now, Name = name, Restored = restored ? true : null };
         var colours = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var movingEffects = new List<ProfileEffect>();
         foreach (var effect in effects)
         {
-            if (effect.Type != SpectrumProtocol.EffectAlways || effect.Colours.Count != 1)
-                return record; // an animated effect: no picture
+            var moving = effect.Type == SpectrumProtocol.EffectAlways ? null : KeyboardEffects.ToProfile(effect);
+            if (moving is null && (effect.Type != SpectrumProtocol.EffectAlways || effect.Colours.Count != 1))
+                return record; // no picture
+            var names = new List<string>();
+            var zones = new List<string>();
             foreach (var code in effect.Keys)
             {
                 var key = code >= SpectrumProtocol.FirstZoneCode
                     ? LightingZones.ForSpectrumCode(code) is { } zone ? LightingZones.FieldName(zone) : null
                     : KeyNames.CanonicalName(LltConverter.VirtualKeyFor(LltConverter.UsageFor(code, iso), ukLayout));
-                if (key is not null)
+                if (key is null)
+                    continue;
+                if (moving is null)
                     colours[key] = effect.Colours[0].ToString();
+                else if ((code >= SpectrumProtocol.FirstZoneCode ? zones : names) is var list && !list.Contains(key))
+                    list.Add(key);
             }
+            if (moving is null)
+                continue;
+            if (!effect.Keys.Contains(SpectrumProtocol.AllLights)) // with neither named, it covers everything
+            {
+                if (names.Count + zones.Count == 0)
+                    continue;
+                (moving.Keys, moving.Zones) = (names.Count == 0 ? null : names, zones.Count == 0 ? null : zones);
+            }
+            movingEffects.Add(moving);
         }
         record.Colours = colours;
+        record.Effects = movingEffects.Count == 0 ? null : movingEffects;
         return record;
     }
 
@@ -62,6 +83,7 @@ public sealed class KeyboardSlotRecord
             else
                 doc.KeyColours[key] = colour;
         }
+        doc.Effects.AddRange((Effects ?? []).Select(e => e.Clone()));
         return doc;
     }
 }
