@@ -78,7 +78,7 @@ internal sealed class TrayContext : ApplicationContext
         _problems.Click += (_, _) => ShowProblems();
         _startup.Click += async (_, _) => await ToggleStartupAsync();
         menu.Opening += async (_, _) => await RefreshStartupAsync();
-        menu.Opening += (_, _) => ShowUpdate(UpdateState.Load(Program.AppFolder)); // the editor may have checked
+        menu.Opening += (_, _) => ShowUpdate(UpdateState.Load(AppFiles.DataFolder)); // the editor may have checked
 
         using var iconStream = typeof(TrayContext).Assembly.GetManifestResourceStream("app.ico");
         _icon = new NotifyIcon
@@ -89,10 +89,10 @@ internal sealed class TrayContext : ApplicationContext
         };
         _icon.DoubleClick += (_, _) => OpenEditor();
         _icon.BalloonTipClicked += (_, _) => _balloonClick?.Invoke();
-        _update.Click += (_, _) => OpenUrl(UpdateState.Load(Program.AppFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
+        _update.Click += (_, _) => OpenUrl(UpdateState.Load(AppFiles.DataFolder).NewerThan(AppVersion)?.Url ?? UpdateCheck.ReleasesPage);
         _nextUpdateCheck = _started + FirstUpdateCheck;
         _nextBackup = _started + TimeSpan.FromMinutes(1);
-        ShowUpdate(UpdateState.Load(Program.AppFolder));
+        ShowUpdate(UpdateState.Load(AppFiles.DataFolder));
         _device.Click += (_, _) => OpenDriverHelp();
         _nextDriverCheck = _started + FirstDriverCheck;
 
@@ -103,7 +103,7 @@ internal sealed class TrayContext : ApplicationContext
         _editorKeyboard = new TrayKeyboard(_ui, ShowPreview);
         _editorTray = new EditorTray(_ui, _hasIdentity, StartupTaskId, () => _pause.Checked, on => _pause.Checked = on, Log.LogPath);
         _pause.CheckedChanged += (_, _) => _editorTray.PauseChanged();
-        _editor = new EditorHost(Program.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write) { Tray = _editorTray };
+        _editor = new EditorHost(AppFiles.ProfilesFolder, _editorKeyboard, new EditorKeyboardMemory(_ui), Log.Write) { Tray = _editorTray };
         _editor.Closed += () => _ui.Post(_ => OnEditorClosed(), null);
         // Started again while running (from Start, or by clicking one of its notifications in the
         // notification centre, which Windows does by starting it): the editor opens here instead.
@@ -111,7 +111,7 @@ internal sealed class TrayContext : ApplicationContext
 
         try
         {
-            if (ExampleProfiles.CreateFolder(Program.ProfilesFolder))
+            if (ExampleProfiles.CreateFolder(AppFiles.ProfilesFolder))
                 Log.Write("Made the profiles folder, with the example idle layout");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -120,7 +120,7 @@ internal sealed class TrayContext : ApplicationContext
         }
         try
         {
-            _watcher = new FileSystemWatcher(Program.ProfilesFolder, "*.json")
+            _watcher = new FileSystemWatcher(AppFiles.ProfilesFolder, "*.json")
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
                 EnableRaisingEvents = true,
@@ -238,14 +238,14 @@ internal sealed class TrayContext : ApplicationContext
             .ContinueWith(t => _ui.Post(_ =>
             {
                 var (installed, slot) = t.Result;
-                var settings = EditorSettings.Load(Program.AppFolder);
+                var settings = EditorSettings.Load(AppFiles.DataFolder);
                 if (!installed)
                     return;
                 if (slot is { } now && settings.WindowsProfile is null)
                 {
                     try
                     {
-                        (settings with { WindowsProfile = now }).Save(Program.AppFolder);
+                        (settings with { WindowsProfile = now }).Save(AppFiles.DataFolder);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {
@@ -288,8 +288,8 @@ internal sealed class TrayContext : ApplicationContext
         if (_checkingUpdate || DateTime.UtcNow < _nextUpdateCheck)
             return;
         _nextUpdateCheck = DateTime.UtcNow + UpdateCheckLook;
-        var settings = EditorSettings.Load(Program.AppFolder);
-        var state = UpdateState.Load(Program.AppFolder);
+        var settings = EditorSettings.Load(AppFiles.DataFolder);
+        var state = UpdateState.Load(AppFiles.DataFolder);
         if (!settings.CheckForUpdates || !UpdateCheck.IsDue(state.LastChecked, DateTimeOffset.Now))
             return;
         _checkingUpdate = true;
@@ -303,14 +303,14 @@ internal sealed class TrayContext : ApplicationContext
                 _nextUpdateCheck = DateTime.UtcNow + UpdateCheckRetry;
                 return;
             }
-            var latest = UpdateState.Load(Program.AppFolder); // the editor may have checked meanwhile
+            var latest = UpdateState.Load(AppFiles.DataFolder); // the editor may have checked meanwhile
             latest.Found(t.Result, DateTimeOffset.Now);
             var tell = t.Result is { } release && latest.Notified != release.Tag;
             if (tell)
                 latest.Notified = t.Result!.Tag;
             try
             {
-                latest.Save(Program.AppFolder);
+                latest.Save(AppFiles.DataFolder);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -333,16 +333,16 @@ internal sealed class TrayContext : ApplicationContext
         if (_backingUp || DateTime.UtcNow < _nextBackup)
             return;
         _nextBackup = DateTime.UtcNow + UpdateCheckLook;
-        var settings = EditorSettings.Load(Program.AppFolder);
+        var settings = EditorSettings.Load(AppFiles.DataFolder);
         if (!settings.BackUpAutomatically)
             return;
         _backingUp = true;
         Task.Run(() =>
         {
-            var (folder, fellBack) = Backups.Folder(Program.ProfilesFolder, settings.BackupFolder);
+            var (folder, fellBack) = Backups.Folder(AppFiles.ProfilesFolder, settings.BackupFolder);
             if (fellBack)
                 Log.Write($"Backup folder {settings.BackupFolder} cannot be used; backing up to {folder}");
-            return Backups.Daily(Program.ProfilesFolder, Program.AppFolder, folder, settings.CopiesToKeep, UpdateCheck.Show(AppVersion));
+            return Backups.Daily(AppFiles.ProfilesFolder, AppFiles.DataFolder, folder, settings.CopiesToKeep, UpdateCheck.Show(AppVersion));
         }).ContinueWith(t => _ui.Post(_ =>
         {
             _backingUp = false;
@@ -391,7 +391,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         try
         {
-            return string.Join("|", new DirectoryInfo(Program.ProfilesFolder).GetFiles("*.json")
+            return string.Join("|", new DirectoryInfo(AppFiles.ProfilesFolder).GetFiles("*.json")
                 .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(f => $"{f.Name}:{f.Length}:{f.LastWriteTimeUtc.Ticks}"));
         }
@@ -404,7 +404,7 @@ internal sealed class TrayContext : ApplicationContext
     private void Reload()
     {
         var problems = new List<string>();
-        _profiles = ProfileLoader.LoadFolder(Program.ProfilesFolder, problems);
+        _profiles = ProfileLoader.LoadFolder(AppFiles.ProfilesFolder, problems);
         _loadProblems = problems;
         _active = null;
         _first = true;
@@ -423,7 +423,7 @@ internal sealed class TrayContext : ApplicationContext
         _editorKeyboard.Update(_lighting.DeviceCount > 0, _lighting.HasControl, _lighting.LampCount);
         _status.Text = _preview is not null ? $"Editing: {_preview.Name}"
             : _pause.Checked ? "Paused"
-            : _profiles.Count == 0 ? $"No profiles in {Program.ProfilesFolder}"
+            : _profiles.Count == 0 ? $"No profiles in {AppFiles.ProfilesFolder}"
             : _active is null ? "No game running"
             : _active.IsIdleLayout ? $"Idle layout: {_active.Name}"
             : $"Showing: {_active.Name}";
@@ -500,8 +500,8 @@ internal sealed class TrayContext : ApplicationContext
 
     private static void OpenProfilesFolder()
     {
-        Directory.CreateDirectory(Program.ProfilesFolder);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Program.ProfilesFolder}\"") { UseShellExecute = true })?.Dispose();
+        Directory.CreateDirectory(AppFiles.ProfilesFolder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppFiles.ProfilesFolder}\"") { UseShellExecute = true })?.Dispose();
     }
 
     private async Task RefreshStartupAsync()

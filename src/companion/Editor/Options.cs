@@ -4,13 +4,10 @@ namespace LegionLightingProfiles.Editor;
 
 /// <summary>
 /// How the editor is opened: by the tray app, or on its own with a command line for trying things out.
-/// Files are found next to the exe, not in BaseDirectory, which is where the single exe unpacked itself.
+/// Files are found through <see cref="AppFiles"/>: next to the exe, not in BaseDirectory, where the single exe unpacked itself.
 /// </summary>
 internal sealed record Options(string ProfilesFolder, string? Report = null, EditorTheme? Theme = null, string? Select = null, string? Keys = null, string? Import = null)
 {
-    /// <summary>Where the exe is, and the profiles and settings beside it.</summary>
-    public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
-
     public static Options Parse(string[] args, IEditorKeyboardMemory memory)
     {
         string? Value(string name)
@@ -19,7 +16,7 @@ internal sealed record Options(string ProfilesFolder, string? Report = null, Edi
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
         return new Options(
-            Value("--profiles") ?? Path.Combine(AppFolder, "profiles"),
+            Value("--profiles") ?? AppFiles.ProfilesFolder,
             Value("--report"),
             Value("--theme") switch { "light" => EditorTheme.Light, "dark" => EditorTheme.Dark, _ => null },
             Value("--select"),

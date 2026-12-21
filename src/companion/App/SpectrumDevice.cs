@@ -237,7 +237,7 @@ internal sealed class SpectrumDevice : IDisposable
 /// <summary>Saving a profile to the keyboard's own memory, backing a profile up and restoring it.</summary>
 internal static class KeyboardMemory
 {
-    public static string BackupFolder => Path.Combine(Program.AppFolder, "keyboard-backups");
+    public static string BackupFolder => Path.Combine(AppFiles.DataFolder, AppFiles.KeyboardBackupsName);
 
     public sealed record SaveResult(int Slot, int Effects, string Backup, IReadOnlyCollection<string> Unmatched);
 
@@ -306,7 +306,7 @@ internal static class KeyboardMemory
     {
         try
         {
-            KeyboardSlotRecords.Note(Program.AppFolder, record);
+            KeyboardSlotRecords.Note(AppFiles.DataFolder, record);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -319,8 +319,7 @@ internal static class KeyboardMemory
     {
         var effects = device.KeepSlot(() => device.ReadEffects(slot));
         path ??= Path.Combine(BackupFolder, $"profile-{slot}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(path, KeyboardBackup.From(slot, effects).ToJson());
+        AppFiles.Write(path, KeyboardBackup.From(slot, effects).ToJson());
         return path;
     }
 

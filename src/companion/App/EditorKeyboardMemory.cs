@@ -39,7 +39,7 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
         return await DriverSettings.SetWindowsSlotElevated(slot);
     }
 
-    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(Program.AppFolder);
+    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(AppFiles.DataFolder);
 
     public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
 

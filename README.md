@@ -96,7 +96,19 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 3. **Start** Legion Lighting Profiles from the Start menu, then open **Settings > Personalization > Dynamic Lighting > Background light control** and pick it.
 4. **Optional:** tray icon > **Start with Windows**.
 
-Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the folder. Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
+Remove it with `Uninstall-LegionLightingProfiles.ps1`; your profiles stay in the folder.
+
+#### Where things are kept
+
+Everything stays in the app folder, so it can live on any drive:
+
+| Folder | What is in it |
+|--------|---------------|
+| `profiles\` | One JSON file per profile |
+| `backups\` | Automatic and manual backups of the profiles and settings (another folder can be chosen in **Settings > Backups**) |
+| `data\` | The rest the app writes: `settings.json` (the editor's and tray app's choices), `update-check.json`, `keyboard-memory.json`, `keyboard-backups\` and `LegionLightingProfiles.log` |
+
+Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
 
 ### Editing Profiles
 
@@ -116,7 +128,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
 - **Backups:** each day the profiles or settings change, the tray app saves a copy of them all as a `.zip` in `backups` beside the profiles folder, or a folder you choose in **Settings** (if that folder can't be used, backups go beside the profiles and Settings says so). The editor also backs up before deleting a profile and before a restore. The newest 30 are kept (1 to 365 in Settings). **Restore...** lists them and backs up what you have first, so a restore can be undone; **Also restore settings** brings back the theme, layout, update and backup settings too. **Export...** and **Import...** move everything to another PC as one `.zip`.
 - **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed. Small animations show what changed (keys selected, a layer added or moved, a locked key refusing, the keyboard's status); none loops, and with **Animation effects** off in Windows' accessibility settings they all happen at once.
-- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version and links to the guide, issues, the log file and the licences. Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `editor-settings.json` next to the app.
+- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version and links to the guide, issues, the log file and the licences. Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
 
 ### Profiles
 
@@ -164,7 +176,7 @@ A profile is a JSON file in `profiles`. Comments and trailing commas are allowed
 - **Light bar, vents and logo:** `accent` covers all three, and `lightBar`, `vents` and `logo` set one each. The app finds them from where Windows says each lamp is: the lamps with no key round the keys (on the Legion 7 16IAX7, 8 vent lamps along the back and down the sides towards the back, 10 light bar lamps down the sides towards the front and along the front, and the logo). The log lists the lamps it found for each. A zone the keyboard does not have is listed under **Show problems**.
 - **Key names:** letters, `0` to `9`, `F1` to `F24`, `Escape`, `Tab`, `CapsLock`, `LeftShift`, `RightShift`, `LeftCtrl`, `RightCtrl`, `LeftAlt`, `RightAlt`, `LeftWin`, `Menu`, `Space`, `Enter`, `Backspace`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `PrintScreen`, `Up`, `Down`, `Left`, `Right`, `NumLock`, `Num0` to `Num9`, `NumDivide`, `NumMultiply`, `NumSubtract`, `NumAdd`, `NumDecimal`. Case is ignored, and common aliases (`Esc`, `Shift`, `Ctrl`, `Alt`, `Caps`, `Del`) work too.
 - **Punctuation keys** follow the virtual key Windows gives them on your keyboard layout: `Oem1` to `Oem8`, `Oem102`, `OemPlus`, `OemMinus`, `OemComma` and `OemPeriod` work on any layout, and `Semicolon`, `Quote`, `Backtick`, `Slash`, `Backslash`, `LeftBracket`, `RightBracket`, `Comma`, `Period`, `Minus` and `Equals` are the US-layout names. Numpad Enter shares `Enter`. `Lamp:12` and `VK:0x41` address a lamp or virtual key directly.
-- **Problems** (a file that does not load, or a key with no lamp) show under tray icon > **Show problems**; details go to `LegionLightingProfiles.log` next to the app.
+- **Problems** (a file that does not load, or a key with no lamp) show under tray icon > **Show problems**; details go to `data\LegionLightingProfiles.log` in the app folder.
 
 ### Saving to the keyboard
 
@@ -172,8 +184,8 @@ The keyboard keeps six lighting profiles of its own, the ones Lenovo Vantage and
 
 - **Which profile:** the dialog offers profiles 1 to 6 and starts on the one the keyboard is showing now. That one is what returns when the driver lets go of the keyboard. The keyboard stays on it even if you save to another, so save to that one to see the layout there.
 - **What is stored:** each lamp's colour as fixed colours, one per colour used. The profile's `brightness` is multiplied into the colours; the keyboard's own brightness setting is left as it is. Lamps that are `off` are left unlit.
-- **Backups:** before writing, the app saves what the keyboard profile held in `keyboard-backups\` next to the app, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Restore from a backup...** on the editor's **Keyboard memory** page, writes a backup back.
-- **Keyboard memory page:** **Keyboard memory**, below the profiles in the editor, shows the six keyboard profiles, which one is in use, and a picture of what this app last saved or restored in each (noted in `keyboard-memory.json` next to the app). It has **Save a profile to the keyboard...**, a **Save a profile here...** link on each, and **Restore from a backup...**. What Lenovo Vantage or Lenovo Legion Toolkit stored is shown as not known.
+- **Backups:** before writing, the app saves what the keyboard profile held in `data\keyboard-backups\` in the app folder, and reads the profile back afterwards to check it. **Restore keyboard profile...** in the tray menu, or **Restore from a backup...** on the editor's **Keyboard memory** page, writes a backup back.
+- **Keyboard memory page:** **Keyboard memory**, below the profiles in the editor, shows the six keyboard profiles, which one is in use, and a picture of what this app last saved or restored in each (noted in `data\keyboard-memory.json` in the app folder). It has **Save a profile to the keyboard...**, a **Save a profile here...** link on each, and **Restore from a backup...**. What Lenovo Vantage or Lenovo Legion Toolkit stored is shown as not known.
 - **While the app runs** its live colours still win; the stored layout shows when it stops.
 
 From a command line:
@@ -388,7 +400,7 @@ tools/package-companion.sh
 | `tests/test_core.c`, `tests/Makefile` | Unit tests for `src/core` | All |
 | `src/companion/App/` | Legion Lighting Profiles: tray menu, game detection, Dynamic Lighting control, the keyboard's own memory | Windows |
 | `src/companion/Editor/` | Profile editor (WinUI 3), a library the app opens | Windows |
-| `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model | All |
+| `src/companion/Core/` | Profile format, key names, profile choice, frame planning, LLT import, editor keyboard layout and profile model, settings, backups and where files are kept | All |
 | `src/companion/Tests/` | Unit tests for `src/companion/Core` | All |
 | `src/companion/Package/AppxManifest.xml` | Sparse package manifest: package identity and the Dynamic Lighting extension | Windows |
 | `src/companion/profiles/` | Example profiles (an idle layout and some styles), built into the app | All |
