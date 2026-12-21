@@ -299,6 +299,10 @@ internal sealed partial class EditorWindow
             Text("With no games, this is the idle layout. Add a game to show it for that game instead.");
         if (OtherIdle() is { } other)
             Text($"{other} is also an idle layout. Only the first one by file name is used.");
+        // Said here, by the game just added: the section below is easily missed, and the keyboard still shows this profile.
+        var lostIdle = _current!.WasIdle && !HasIdle;
+        if (lostIdle)
+            LostIdleNote();
         for (var i = 0; i < doc.Games.Count; i++)
         {
             var game = doc.Games[i];
@@ -336,7 +340,7 @@ internal sealed partial class EditorWindow
             _sync.Add(() => priority.Value = Doc.Priority);
             Into.Children.Add(priority);
             Text("When several profiles list the same game, the highest priority shows.", tight: true);
-            if (!HasIdle)
+            if (!HasIdle && !lostIdle)
             {
                 Heading("When the game is not in focus");
                 Text("Windows shows its own lighting, and this layout can take up to 30 seconds to appear when you start or switch back to the game. With an idle layout, it appears within a second.");
@@ -348,6 +352,24 @@ internal sealed partial class EditorWindow
         ActionButton("Save to keyboard\u2026", "SaveToKeyboard", SaveToKeyboard, "Store its colours and effects in the keyboard itself, for when this app is not running");
         ActionButton("Duplicate profile", "DuplicateProfile", () => Duplicate(_current!));
         ActionButton("Delete profile", "DeleteProfile", () => Delete(_current!));
+    }
+
+    /// <summary>Warns that the profile was the only idle layout and has a game now, with a way to get one back.</summary>
+    private void LostIdleNote()
+    {
+        var create = Named(new Button { Content = "Create an idle layout", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, -4, 45, 16) }, "CreateIdle");
+        create.Click += (_, _) =>
+        {
+            Finish();
+            NewIdle();
+        };
+        Into.Children.Add(Named(new InfoBar
+        {
+            IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Nothing will light the desktop",
+            Message = "This was your idle layout, and now shows only in its game. Remove the game to keep it for the desktop, or create another.",
+            Content = create, // not ActionButton, which cannot be as wide as the text
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        }, "LostIdle"));
     }
 
     /// <summary>The layers, top first: effects, then colours, then the base colour under them all.</summary>
