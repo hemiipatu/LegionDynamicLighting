@@ -50,6 +50,36 @@ public static class EffectEditing
     }
 
     /// <summary>
+    /// Makes an effect cover keys and zones too, or stop covering them. One covering the whole keyboard first
+    /// lists every key and zone, so taking one away leaves it on the rest. Nothing changes, and false is returned,
+    /// when it would be left covering nothing, which a file would read as the whole keyboard.
+    /// </summary>
+    public static bool ChangeCover(this ProfileEffect effect, IReadOnlyCollection<string> keys, IReadOnlyCollection<string> zones, bool add,
+        IReadOnlyCollection<string> everyKey, IReadOnlyCollection<string> everyZone)
+    {
+        var whole = effect.Keys is not { Count: > 0 } && effect.Zones is not { Count: > 0 };
+        if (whole && add)
+            return true;
+        List<string> newKeys = whole ? [.. everyKey] : [.. effect.Keys ?? []];
+        List<string> newZones = whole ? [.. everyZone] : [.. effect.Zones ?? []];
+        if (add)
+        {
+            newKeys.AddRange(keys.Where(k => !newKeys.Contains(k, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
+            newZones.AddRange(zones.Where(z => !newZones.Contains(z, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        else
+        {
+            newKeys.RemoveAll(k => keys.Contains(k, StringComparer.OrdinalIgnoreCase));
+            newZones.RemoveAll(z => zones.Contains(z, StringComparer.OrdinalIgnoreCase));
+        }
+        if (newKeys.Count == 0 && newZones.Count == 0)
+            return false;
+        effect.Keys = newKeys.Count == 0 ? null : newKeys;
+        effect.Zones = newZones.Count == 0 ? null : newZones;
+        return true;
+    }
+
+    /// <summary>
     /// What an effect could cover: everything, the selection if there is one, each group,
     /// the zones and, last, its own keys when they are none of those.
     /// </summary>

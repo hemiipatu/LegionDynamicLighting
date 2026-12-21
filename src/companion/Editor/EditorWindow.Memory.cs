@@ -206,7 +206,7 @@ internal sealed partial class EditorWindow
     private static void MarkInUse(Border card)
     {
         ((FrameworkElement)card.FindName("Badge")).Visibility = Visibility.Visible;
-        card.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        Themed.Set(card, Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
         card.BorderThickness = new Thickness(2);
         card.Padding = new Thickness(13);
         var title = (TextBlock)card.FindName("Title");

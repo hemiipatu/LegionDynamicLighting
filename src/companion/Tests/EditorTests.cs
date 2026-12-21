@@ -289,6 +289,34 @@ public class KeyGroupTests
     }
 
     [Fact]
+    public void KeysCanBeAddedToALayerAndTakenOut()
+    {
+        var doc = new ProfileDocument { Base = Green };
+        var movement = doc.CreateGroup("Movement", ["W", "A", "S"]);
+        movement.Colour = Red;
+        var other = doc.CreateGroup("Other", ["Q", "E"]);
+        other.Colour = Blue;
+
+        doc.AddToGroup(movement, ["d", "E"]);
+        Assert.Equal(["W", "A", "S", "D", "E"], movement.Keys);
+        Assert.Equal(["Q"], other.Keys);
+        Assert.Equal(Red, doc.ColourOf("E"));
+
+        Assert.Equal(2, doc.TakeFromLayer(movement, ["w", "E", "Q"]));
+        Assert.Equal(["A", "S", "D"], movement.Keys);
+        Assert.Equal(Green, doc.ColourOf("W"));
+        Assert.Empty(doc.KeyColours);
+
+        other.Locked = true;
+        Assert.Equal(0, doc.TakeFromLayer(other, ["Q"]));
+        doc.AddToGroup(movement, ["Q"]);
+        Assert.Equal(["Q"], other.Keys);
+
+        doc.TakeFromLayer(movement, ["A", "S", "D"]);
+        Assert.DoesNotContain(movement, doc.Groups);
+    }
+
+    [Fact]
     public void NamedGroupsLightTheKeyboardLikeAnyOther()
     {
         var doc = new ProfileDocument { Name = "G", Games = ["g.exe"] };

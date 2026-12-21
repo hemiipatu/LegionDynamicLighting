@@ -7,6 +7,30 @@ public class EffectTests
 {
     private static readonly Rgb Red = new(255, 0, 0), Blue = new(0, 0, 255), Base = new(10, 10, 10);
 
+    [Fact]
+    public void KeysAndZonesCanBeAddedToAnEffectOrTakenOut()
+    {
+        string[] keys = ["Q", "W", "E"], zones = ["lightBar", "logo"];
+        var effect = new ProfileEffect { Type = "wave", Keys = ["Q"] };
+
+        Assert.True(effect.ChangeCover(["w", "Q"], ["logo"], add: true, keys, zones));
+        Assert.Equal(["Q", "w"], effect.Keys);
+        Assert.Equal(["logo"], effect.Zones);
+
+        Assert.True(effect.ChangeCover(["Q", "W"], [], add: false, keys, zones));
+        Assert.Null(effect.Keys);
+        Assert.False(effect.ChangeCover([], ["logo"], add: false, keys, zones)); // it would cover nothing
+        Assert.Equal(["logo"], effect.Zones);
+
+        // The whole keyboard, less one key, is every other key and zone.
+        var whole = new ProfileEffect { Type = "wave" };
+        Assert.True(whole.ChangeCover(["Q"], [], add: true, keys, zones));
+        Assert.Null(whole.Keys);
+        Assert.True(whole.ChangeCover(["Q"], [], add: false, keys, zones));
+        Assert.Equal(["W", "E"], whole.Keys);
+        Assert.Equal(zones, whole.Zones);
+    }
+
     // Five lamps in a row (Q W E R T across the keyboard) and a light bar lamp under them.
     private sealed class Row : ILampLayout
     {

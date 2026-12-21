@@ -23,6 +23,15 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void KeepsTheKeyboardProfileForWindows()
+    {
+        Assert.Null(EditorSettings.Load(_folder).WindowsProfile);
+        new EditorSettings { WindowsProfile = 6 }.Save(_folder);
+        Assert.Equal(6, EditorSettings.Load(_folder).WindowsProfile);
+        Assert.Contains("\"windowsProfile\": 6", File.ReadAllText(Path.Combine(_folder, "editor-settings.json")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TakesTheThemeOfTheEarlierEditorUntilSomethingIsSaved()
     {
         Put("editor-theme.txt", "light\n");

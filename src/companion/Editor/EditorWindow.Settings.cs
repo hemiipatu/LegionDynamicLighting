@@ -282,8 +282,13 @@ internal sealed partial class EditorWindow
                 return;
             }
             box.IsEnabled = false;
+            // Kept first: setting it restarts the keyboard, and the tray app then compares the two.
+            var before = _settings;
+            Remember(_settings with { WindowsProfile = chosen });
             var failed = await _options.Memory.UseWindowsSlot(chosen);
             box.IsEnabled = true;
+            if (failed is not null)
+                Remember(before);
             if (failed is null)
             {
                 shown = chosen;
@@ -329,10 +334,7 @@ internal sealed partial class EditorWindow
             get.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
             check.Visibility = newer is null ? Visibility.Visible : Visibility.Collapsed;
             icon.Glyph = newer is null ? "\uE895" : "\uE896";
-            if (newer is null)
-                icon.ClearValue(IconElement.ForegroundProperty);
-            else
-                icon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            Themed.Set(icon, IconElement.ForegroundProperty, newer is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
             if (newer is not null)
             {
                 title.Text = $"Version {UpdateCheck.Show(newer.Version)} is available";
@@ -440,11 +442,11 @@ internal sealed partial class EditorWindow
     {
         var card = new Border
         {
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
         };
+        Themed.Set(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+        Themed.Set(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         parent.Children.Add(card);
         return card;
     }
@@ -469,7 +471,7 @@ internal sealed partial class EditorWindow
         Grid.SetColumn(control, 2);
         row.Children.Add(control);
         if (rows.Children.Count > 0)
-            row.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+            Themed.Set(row, Grid.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         row.BorderThickness = new Thickness(0, rows.Children.Count > 0 ? 1 : 0, 0, 0);
         if (control is Control named && AutomationProperties.GetName(named) is "" or null)
             AutomationProperties.SetName(named, title);
@@ -503,6 +505,20 @@ internal sealed partial class EditorWindow
         };
         button.Click += (_, _) => click();
         return button;
+    }
+
+    /// <summary>Keeps a setting changed outside the page's own rows; a file that cannot be written only loses it.</summary>
+    private void Remember(EditorSettings settings)
+    {
+        _settings = settings;
+        try
+        {
+            settings.Save(Options.AppFolder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The driver keeps its own copy; only setting it again after a reinstall needs this one.
+        }
     }
 
     // ---- Using them ----
@@ -551,6 +567,8 @@ internal sealed partial class EditorWindow
         keyboard.Edited += Commit;
         keyboard.Picked += OpenLayerOf;
         keyboard.ResetWanted += ResetLamps;
+        keyboard.CtrlClicked = CtrlClickInLayer;
+        keyboard.MenuWanted += ShowKeyMenu;
         keyboard.View = d => d.WithoutHidden();
         keyboard.SelectMode = true; // a click selects; colours and effects are then chosen for the selection
         keyboard.HotChanged += _ => ShowStatus();

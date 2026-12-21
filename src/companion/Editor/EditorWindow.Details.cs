@@ -422,11 +422,11 @@ internal sealed partial class EditorWindow
     {
         var glow = new Border
         {
-            Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
             CornerRadius = new CornerRadius(4),
             IsHitTestVisible = false,
             Opacity = 0,
         };
+        Themed.Set(glow, Border.BackgroundProperty, "AccentFillColorDefaultBrush");
         Grid.SetColumnSpan(glow, 2);
         holder.Children.Insert(0, glow); // under the row, so its text stays readable
         Motion.Glow(glow);
@@ -584,6 +584,198 @@ internal sealed partial class EditorWindow
                 d.DeleteLayer(d.Groups[n]);
         });
         Announce(layer == Layer.Effect ? "Effect deleted." : "Layer deleted. Its keys show the base colour again.");
+    }
+
+    /// <summary>Ctrl+D: clears the selection, as Esc and the × beside it do.</summary>
+    private void Deselect()
+    {
+        if (!_keyboard.Selection.Any())
+            return;
+        _keyboard.Select([]);
+        Announce("Nothing selected.");
+    }
+
+    /// <summary>
+    /// Ctrl+click (or Ctrl+Space) on a key while a layer is open changes that layer instead of the selection:
+    /// a colour layer gains the key or loses it, an effect covers it or stops covering it, and with the base
+    /// colour open the key leaves its layer. Anywhere else it changes the selection as usual.
+    /// </summary>
+    private bool CtrlClickInLayer(LampView lamp)
+    {
+        if (_current?.Document is not { } doc)
+            return false;
+        var key = lamp.Key is { } k ? ProfileDocument.Canonical(k) ?? k : null;
+        switch (_page)
+        {
+            case Page.Group when _pageIndex < doc.Groups.Count:
+                var group = doc.Groups[_pageIndex];
+                if (key is null)
+                    Announce("Only keys are in colour layers. The light bar, vents and logo are coloured on their own, or by effects.");
+                else if (group.Locked)
+                    Announce($"{group.Name} is locked. Unlock it from the \u22ef menu, or press Ctrl+L.");
+                else
+                    KeysToLayer(_pageIndex, [key], add: !group.Contains(key));
+                return true;
+            case Page.Effect when _pageIndex < doc.Effects.Count:
+                if (doc.Effects[_pageIndex].Locked == true)
+                    Announce($"{KindName(doc.Effects[_pageIndex])} is locked. Unlock it from the \u22ef menu, or press Ctrl+L.");
+                else
+                    LampsToEffect(_pageIndex, [lamp], add: !Covers(doc.Effects[_pageIndex], lamp));
+                return true;
+            case Page.Base:
+                if (key is null || doc.GroupOf(key) is not { } layer)
+                    Announce($"{lamp.Title} already shows the base colour.");
+                else if (layer.Locked)
+                    Announce($"{lamp.Title} is in {layer.Name}, which is locked.");
+                else
+                    KeysToLayer(doc.Groups.IndexOf(layer), [key], add: false);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Whether an effect covers a key or zone. With no keys and no zones it covers everything.</summary>
+    private static bool Covers(ProfileEffect effect, LampView lamp) =>
+        effect.Keys is not { Count: > 0 } && effect.Zones is not { Count: > 0 }
+        || lamp.Key is { } key && (effect.Keys?.Contains(ProfileDocument.Canonical(key) ?? key, StringComparer.OrdinalIgnoreCase) ?? false)
+        || lamp.Zone is { } zone && (effect.Zones?.Contains(LightingZones.FieldName(zone.Zone), StringComparer.OrdinalIgnoreCase) ?? false);
+
+    /// <summary>
+    /// A right-click on a key or zone: a menu to add it to a layer, or take it out of the layers it is in.
+    /// Colour layers hold keys only; effects cover keys and zones. On a key in the selection it is for all the
+    /// selected ones; on another it selects that one first.
+    /// </summary>
+    private void ShowKeyMenu(LampView lamp, UIElement target, Windows.Foundation.Point at)
+    {
+        if (_current?.Document is not { } doc)
+            return;
+        if (!lamp.IsSelected)
+            _keyboard.Select(new[] { lamp });
+        var lamps = _keyboard.Selection.ToList();
+        var keys = Targets(lamps).Keys.Select(k => ProfileDocument.Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var menu = new MenuFlyout();
+        var add = new MenuFlyoutSubItem { Text = "Add to layer", Icon = new FontIcon { Glyph = "\uE710" } };
+        var remove = new List<MenuFlyoutItem>();
+        // Top first, as the layers are listed: effects above colours.
+        for (var i = doc.Effects.Count - 1; i >= 0; i--)
+        {
+            var effect = doc.Effects[i];
+            var n = i;
+            var covered = lamps.Count(l => Covers(effect, l));
+            if (effect.Locked != true && covered < lamps.Count)
+                add.Items.Add(Item(KindName(effect), new FontIcon { Glyph = "\uE945" }, () => LampsToEffect(n, lamps, add: true)));
+            if (covered > 0)
+                remove.Add(Item(effect.Locked == true ? $"{KindName(effect)} is locked" : covered == lamps.Count ? $"Remove from {KindName(effect)}" : $"Remove {Count(covered, "of them", "of them")} from {KindName(effect)}",
+                    new FontIcon { Glyph = "\uE738" }, () => LampsToEffect(n, lamps, add: false), effect.Locked != true));
+        }
+        if (add.Items.Count > 0 && keys.Count > 0 && doc.Groups.Count > 0)
+            add.Items.Add(new MenuFlyoutSeparator());
+        for (var i = doc.Groups.Count - 1; i >= 0; i--)
+        {
+            var group = doc.Groups[i];
+            var n = i;
+            var inIt = keys.Count(group.Contains);
+            if (!group.Locked && keys.Count > 0 && inIt < keys.Count)
+                add.Items.Add(Item(group.Name, Swatch(group.Colour), () => KeysToLayer(n, keys, add: true)));
+            if (inIt > 0)
+                remove.Add(Item(group.Locked ? $"{group.Name} is locked" : inIt == keys.Count ? $"Remove from {group.Name}" : $"Remove {Count(inIt, "key", "keys")} from {group.Name}",
+                    new FontIcon { Glyph = "\uE738" }, () => KeysToLayer(n, keys, add: false), !group.Locked));
+        }
+        if (add.Items.Count > 0)
+            menu.Items.Add(add);
+        foreach (var item in remove)
+            menu.Items.Add(item);
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new MenuFlyoutItem { Text = "No layers yet: choose a colour or add an effect", IsEnabled = false });
+        menu.ShowAt(target, new FlyoutShowOptions { Position = at });
+
+        static MenuFlyoutItem Item(string text, IconElement icon, Action click, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = icon, IsEnabled = enabled };
+            item.Click += (_, _) => click();
+            return item;
+        }
+    }
+
+    /// <summary>
+    /// Makes an effect cover keys and zones too, or stop covering them. One covering the whole keyboard then
+    /// covers every other key and zone. An effect keeps at least one: to take its last away, delete it.
+    /// </summary>
+    private void LampsToEffect(int n, List<LampView> lamps, bool add)
+    {
+        Finish();
+        var name = KindName(Doc.Effects[n]);
+        var keys = Targets(lamps).Keys.Select(k => ProfileDocument.Canonical(k) ?? k).ToList();
+        var zones = lamps.Where(l => l.Zone is not null).Select(l => LightingZones.FieldName(l.Zone!.Zone)).ToList();
+        var allKeys = _keyboard.Lamps.Select(l => l.Key).OfType<string>().Select(k => ProfileDocument.Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var allZones = _keyboard.ZoneLamps.Select(l => LightingZones.FieldName(l.Zone!.Zone)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (!Doc.Clone().Effects[n].ChangeCover(keys, zones, add, allKeys, allZones))
+        {
+            Announce($"{name} has to cover at least one key or zone. To take it away, delete the effect.");
+            return;
+        }
+        var what = lamps.Count == 1 ? lamps[0].Title : CountLamps(lamps);
+        Change(add ? $"Add {what} to {name}" : $"Remove {what} from {name}", d => d.Effects[n].ChangeCover(keys, zones, add, allKeys, allZones));
+        ShowSelectionBar();
+        Announce(add ? $"{name} now covers {what} too." : $"{name} no longer covers {what}.");
+    }
+
+    private static IconElement Swatch(Rgb colour) => new FontIcon
+    {
+        Glyph = "\uE91F", // a filled circle
+        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, colour.R, colour.G, colour.B)),
+    };
+
+    /// <summary>
+    /// Adds keys to a colour layer, where they take its colour, or takes them out, where they show the base
+    /// colour again. A layer they leave with no keys goes. An open layer stays open, with its keys selected.
+    /// </summary>
+    private void KeysToLayer(int n, List<string> keys, bool add)
+    {
+        Finish();
+        var name = Doc.Groups[n].Name;
+        var moved = add ? keys.Count(k => !Doc.Groups[n].Contains(k)) : keys.Count(Doc.Groups[n].Contains);
+        void Apply(ProfileDocument d)
+        {
+            var target = d.Groups[n];
+            if (!add)
+            {
+                d.TakeFromLayer(target, keys);
+                return;
+            }
+            var emptied = d.Groups.Where(g => g != target && !g.Locked && g.Keys.Count > 0 && g.Keys.All(k => keys.Contains(k, StringComparer.OrdinalIgnoreCase))).ToList();
+            d.AddToGroup(target, keys);
+            d.Groups.RemoveAll(emptied.Contains);
+        }
+        // Worked out first, so the open layer is still the right one while the change is shown.
+        var after = Doc.Clone();
+        Apply(after);
+        var open = _page == Page.Group && _pageIndex < Doc.Groups.Count ? Doc.Groups[_pageIndex].Name : null;
+        if (open is not null)
+        {
+            var still = after.Groups.FindIndex(g => g.Name == open);
+            _page = still < 0 ? Page.Selection : Page.Group;
+            _pageIndex = Math.Max(still, 0);
+        }
+        var gone = !after.Groups.Any(g => g.Name == name);
+        if (gone)
+        {
+            _selecting = true;
+            _keyboard.Select([]);
+            _selecting = false;
+        }
+        Change(add ? $"Add {Count(moved, "key", "keys")} to {name}" : $"Remove {Count(moved, "key", "keys")} from {name}", Apply);
+        if (_page == Page.Group)
+        {
+            _selecting = true; // the open layer's keys stay shown as selected
+            _keyboard.Select(_keyboard.Find(Doc.Groups[_pageIndex].Keys).ToArray());
+            _selecting = false;
+        }
+        ShowSelectionBar();
+        Announce(add ? $"Added {Count(moved, "key", "keys")} to {name}."
+            : gone ? $"Removed the last keys from {name}, so the layer has gone. They show the base colour again."
+            : $"Removed {Count(moved, "key", "keys")} from {name}. They show the base colour again.");
     }
 
     private string LayerName(Layer layer, int n) => layer == Layer.Effect ? KindName(Doc.Effects[n]) : Doc.Groups[n].Name;
@@ -1350,14 +1542,14 @@ internal sealed partial class EditorWindow
     {
         // Six dots in two columns, in the strip left of the swatch: after the open layer's mark, before the swatch.
         var dots = new Grid { RowSpacing = 2, ColumnSpacing = 2, Margin = new Thickness(7, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        var ink = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         for (var i = 0; i < 3; i++)
             dots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 2; i++)
             dots.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (var i = 0; i < 6; i++)
         {
-            var dot = new Ellipse { Width = 3, Height = 3, Fill = ink };
+            var dot = new Ellipse { Width = 3, Height = 3 };
+            Themed.Set(dot, Shape.FillProperty, "TextFillColorSecondaryBrush");
             Grid.SetRow(dot, i / 2);
             Grid.SetColumn(dot, i % 2);
             dots.Children.Add(dot);
