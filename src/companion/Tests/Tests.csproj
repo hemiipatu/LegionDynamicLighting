@@ -16,5 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/keyboards/**" LinkBase="Keyboards" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../profiles/*.json" LinkBase="Examples" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

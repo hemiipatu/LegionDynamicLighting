@@ -53,7 +53,7 @@ public static class LightingZones
     /// the light bar down the sides towards the front and along the front, and the
     /// logo alone in the driver's extra row at the very bottom. Lamps with no key
     /// among the keys (Fn) are left out. Returns lamp index to zone; empty when the
-    /// device has no keys to measure against.
+    /// device has no keys to measure against. Laptops without some of these are told apart too.
     /// </summary>
     public static Dictionary<int, LightingZone> Classify(IReadOnlyList<LampSpot> lamps)
     {
@@ -70,10 +70,9 @@ public static class LightingZones
         var middle = (minY + maxY) / 2;
         var others = lamps.Where(l => !l.IsKey).ToList();
 
-        // The logo: the bottom row, when it is below another row of lamps in front of the keys.
+        // The logo: one lamp alone in the bottom row, in front of the keys. The light bar has several there.
         var bottom = lamps.Max(l => l.Y);
-        var logoRow = bottom > maxY + Same
-            && others.Any(l => l.Y > maxY + Same && l.Y < bottom - Same);
+        var logoRow = bottom > maxY + Same && others.Count(l => l.Y >= bottom - Same) == 1;
 
         foreach (var l in others)
         {

@@ -19,7 +19,7 @@ internal static class KeyboardCommand
         "Usage: save-keyboard <profile.json> [--slot 1-6] [--layout auto|us|uk]\n" +
         "       backup-keyboard [--slot 1-6] [--out <backup.json>]\n" +
         "       restore-keyboard <backup.json> [--slot 1-6]\n" +
-        "save-keyboard stores a profile's colours in one of the keyboard's own profiles, which the\n" +
+        "save-keyboard stores a profile's colours and effects in one of the keyboard's own profiles, which the\n" +
         "keyboard shows when this app is not lighting it. It replaces what Lenovo Vantage or Lenovo\n" +
         "Legion Toolkit stored there, after saving a copy in the keyboard-backups folder.\n" +
         "backup-keyboard saves a keyboard profile to a file; restore-keyboard writes one back.\n" +
@@ -82,7 +82,9 @@ internal static class KeyboardCommand
                 var result = KeyboardMemory.Save(profile, target, layout);
                 foreach (var name in result.Unmatched)
                     error.WriteLine($"warning: '{name}' is not on this keyboard, not saved");
-                output.WriteLine($"Saved '{profile.Name}' to keyboard profile {target} ({result.Effects} colour(s)); previous contents in {result.Backup}");
+                foreach (var difference in result.Differences)
+                    error.WriteLine($"warning: {difference}");
+                output.WriteLine($"Saved '{profile.Name}' to keyboard profile {target} ({result.Effects} colour(s) and effect(s)); previous contents in {result.Backup}");
             }
             else
             {

@@ -210,28 +210,32 @@ public sealed class EffectEngine
         {
             if (effect.CoversNothing)
                 continue;
-            int[] lamps;
-            if (effect.CoversEverything)
-            {
-                lamps = [.. Enumerable.Range(0, layout.LampCount)];
-            }
-            else
-            {
-                var set = new SortedSet<int>();
-                foreach (var t in effect.Targets)
-                    set.UnionWith(FramePlanner.Resolve(t, layout));
-                foreach (var (i, zone) in layout.ZoneLamps)
-                {
-                    if (effect.Zones.Contains(zone))
-                        set.Add(i);
-                }
-                lamps = [.. set.Where(i => i >= 0 && i < layout.LampCount)];
-            }
-            _effects.Add((effect, lamps));
+            _effects.Add((effect, LampsOf(effect, layout)));
         }
         IsAnimated = _effects.Any(e => EffectKinds.IsAnimated(e.Effect.Kind));
         UsesKeyPresses = _effects.Any(e => EffectKinds.UsesKeyPresses(e.Effect.Kind));
     }
+
+    /// <summary>The lamps an effect covers, in lamp order.</summary>
+    public static int[] LampsOf(LightingEffect effect, ILampLayout layout)
+    {
+        if (effect.CoversNothing)
+            return [];
+        if (effect.CoversEverything)
+            return [.. Enumerable.Range(0, layout.LampCount)];
+        var set = new SortedSet<int>();
+        foreach (var t in effect.Targets)
+            set.UnionWith(FramePlanner.Resolve(t, layout));
+        foreach (var (i, zone) in layout.ZoneLamps)
+        {
+            if (effect.Zones.Contains(zone))
+                set.Add(i);
+        }
+        return [.. set.Where(i => i >= 0 && i < layout.LampCount)];
+    }
+
+    /// <summary>Rain's colour when none is chosen.</summary>
+    public static readonly Rgb RainColour = new(0, 160, 255);
 
     /// <summary>True when frames change over time, so they must be sent repeatedly.</summary>
     public bool IsAnimated { get; }
@@ -365,7 +369,7 @@ public sealed class EffectEngine
                 var behind = head - y;
                 if (behind < 0 || behind > trail)
                     return below;
-                var colour = colours.Count == 0 ? new Rgb(0, 160, 255) : colours[column % colours.Count];
+                var colour = colours.Count == 0 ? RainColour : colours[column % colours.Count];
                 return Mix(below, colour, 1 - behind / trail);
             }
         }

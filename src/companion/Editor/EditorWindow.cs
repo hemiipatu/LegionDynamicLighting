@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Ellipse = Microsoft.UI.Xaml.Shapes.Ellipse;
+using Shape = Microsoft.UI.Xaml.Shapes.Shape;
 using Windows.Graphics;
 using Windows.System;
 
@@ -26,6 +27,7 @@ internal sealed partial class EditorWindow : Window
         <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <TeachingTip x:Name="LockedTip" Grid.Row="1" IsLightDismissEnabled="True" PreferredPlacement="Top"/>
+          <Grid x:Name="ThemeProbes" Visibility="Collapsed"/>
           <TitleBar x:Name="TitleBar" Title="Legion Lighting Profiles">
             <TitleBar.IconSource><ImageIconSource x:Name="TitleIcon"/></TitleBar.IconSource>
           </TitleBar>
@@ -169,7 +171,7 @@ internal sealed partial class EditorWindow : Window
                       <StackPanel MinWidth="150" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                           <TextBlock x:Name="SelectedCount" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center"/>
-                          <Button x:Name="ClearSelection" Style="{ThemeResource SubtleButtonStyle}" Padding="6" Margin="0,-4" ToolTipService.ToolTip="Clear selection (Esc)" AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="ClearSelection"><FontIcon Glyph="&#xE711;" FontSize="10"/></Button>
+                          <Button x:Name="ClearSelection" Style="{ThemeResource SubtleButtonStyle}" Padding="6" Margin="0,-4" ToolTipService.ToolTip="Clear selection (Esc or Ctrl+D)" AutomationProperties.Name="Clear selection" AutomationProperties.AutomationId="ClearSelection"><FontIcon Glyph="&#xE711;" FontSize="10"/></Button>
                         </StackPanel>
                         <TextBlock x:Name="SelectedLayer" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="200"/>
                       </StackPanel>
@@ -266,6 +268,8 @@ internal sealed partial class EditorWindow : Window
         /// <summary>When the file was last written as far as the editor knows, to notice changes made elsewhere.</summary>
         public DateTime Written { get; set; }
         public ListViewItem? Item { get; set; }
+        /// <summary>True once its file has been an idle layout while the editor was open, to say what giving it a game changes.</summary>
+        public bool WasIdle { get; set; } = path is not null && history?.Document.IsIdleLayout == true;
     }
 
     private readonly Options _options;
@@ -295,11 +299,12 @@ internal sealed partial class EditorWindow : Window
     public EditorWindow(Options options, EditorTask task = EditorTask.Edit, bool showing = false)
     {
         _options = options;
-        _settings = EditorSettings.Load(Options.AppFolder);
+        _settings = EditorSettings.Load(AppFiles.DataFolder);
         _windowsTheme = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
         Editor.Stage.Use(_windowsTheme.HighContrast);
         _root = (Grid)XamlReader.Load(Shell);
         T Part<T>(string name) => (T)_root.FindName(name);
+        Themed.UseHost(Part<Panel>("ThemeProbes"));
         _profiles = Part<ListView>("Profiles");
         _details = Part<StackPanel>("Details");
         _listSplit = Part<SplitView>("ListSplit");
@@ -446,6 +451,7 @@ internal sealed partial class EditorWindow : Window
         Shortcut(VirtualKey.Down, VirtualKeyModifiers.Menu, () => MoveOpenLayer(-1), onProfile: true);
         Shortcut(VirtualKey.L, VirtualKeyModifiers.Control, ToggleOpenLock, onProfile: true);
         Shortcut(VirtualKey.F2, VirtualKeyModifiers.None, RenameOpenLayer, onProfile: true);
+        Shortcut(VirtualKey.D, VirtualKeyModifiers.Control, Deselect, onProfile: true);
         FreshMenu(NewMenu, menu => Part<Button>("New").Flyout = menu);
         _profiles.KeyDown += (_, e) =>
         {
@@ -1027,7 +1033,7 @@ internal sealed partial class EditorWindow : Window
         {
             KeyboardState.Live => (Good, "Live on keyboard", "Your edits show on the keyboard as you make them."),
             KeyboardState.Off => (Quiet, "Preview off", "The keyboard shows the profile in use, not your edits."),
-            KeyboardState.Paused => (Caution, "Paused by Windows", "Another window is in front, so Windows has taken back the keyboard. It lights again when you return."),
+            KeyboardState.Paused => (Caution, "Paused", "Another window is in front, so the keyboard shows what it usually would, such as the profile for the game in front. Your edits show again when you return."),
             KeyboardState.NotFound => (Bad, "Keyboard not found", notice?.Explanation ?? "Check that the LegionDynamicLighting driver is installed."),
             KeyboardState.NotGiven => (Caution, "Not given the keyboard", "Windows has not let this app light the keyboard. In Dynamic Lighting settings, turn on Dynamic Lighting and let apps in the foreground control it."),
             KeyboardState.WindowsTooOld => (Bad, "Keyboard not available", "Lighting the keyboard needs Windows 11 build 23466 or later."),
@@ -1035,13 +1041,12 @@ internal sealed partial class EditorWindow : Window
         };
         if (_preview.State is KeyboardState.NotFound or KeyboardState.NotGiven or KeyboardState.WindowsTooOld)
             about += " You can still edit and save profiles.";
-        var brush = (Brush)Application.Current.Resources[dot];
         if (_shownState is { } before && before != _preview.State)
             Motion.Pulse((UIElement)_root.FindName("LiveDot"));
         _shownState = _preview.State;
         var button = (Button)_root.FindName("Live");
-        ((Ellipse)_root.FindName("LiveDot")).Fill = brush;
-        ((Ellipse)_root.FindName("LiveDot2")).Fill = brush;
+        Themed.Set((Ellipse)_root.FindName("LiveDot"), Shape.FillProperty, dot);
+        Themed.Set((Ellipse)_root.FindName("LiveDot2"), Shape.FillProperty, dot);
         ((TextBlock)_root.FindName("LiveText")).Text = text;
         ((TextBlock)_root.FindName("LiveTitle")).Text = text;
         ((TextBlock)_root.FindName("LiveAbout")).Text = about;
@@ -1070,8 +1075,8 @@ internal sealed partial class EditorWindow : Window
     private string? _fixTarget;
     private KeyboardState? _shownState;
 
-    /// <summary>Change: brings the games in the side panel into view, with the focus on Add game.</summary>
-    private void GoToGames()
+    /// <summary>Change: brings the games in the side panel into view, with the focus on Add game, and opens it if asked.</summary>
+    private void GoToGames(bool open = false)
     {
         Finish();
         if (_showDetails.Visibility == Visibility.Visible)
@@ -1081,6 +1086,8 @@ internal sealed partial class EditorWindow : Window
         {
             add.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true, VerticalAlignmentRatio = 0.3 });
             add.Focus(FocusState.Keyboard);
+            if (open && add is DropDownButton { Flyout: { } list })
+                list.ShowAt(add);
         }
     }
 
@@ -1107,14 +1114,14 @@ internal sealed partial class EditorWindow : Window
     private Task<ContentDialogResult> Ask(string title, string text, string primary, string? secondary = null, bool loses = false) =>
         Ask(title, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, primary, secondary, loses);
 
-    private async Task<ContentDialogResult> Ask(string title, UIElement content, string primary, string? secondary = null, bool loses = false)
+    private async Task<ContentDialogResult> Ask(string title, UIElement content, string primary, string? secondary = null, bool loses = false, string? close = null, Action<ContentDialog>? prepare = null)
     {
         if (_asking)
             return ContentDialogResult.None;
         _asking = true;
         try
         {
-            return await new ContentDialog
+            var dialog = new ContentDialog
             {
                 XamlRoot = _root.XamlRoot,
                 RequestedTheme = _root.ActualTheme,
@@ -1122,9 +1129,11 @@ internal sealed partial class EditorWindow : Window
                 Content = content,
                 PrimaryButtonText = primary,
                 SecondaryButtonText = secondary ?? "",
-                CloseButtonText = primary == "OK" ? "" : "Cancel",
+                CloseButtonText = close ?? (primary == "OK" ? "" : "Cancel"),
                 DefaultButton = loses ? ContentDialogButton.Close : ContentDialogButton.Primary,
-            }.ShowAsync();
+            };
+            prepare?.Invoke(dialog);
+            return await dialog.ShowAsync();
         }
         finally
         {
@@ -1137,6 +1146,17 @@ internal sealed partial class EditorWindow : Window
     {
         if (entry is not { IsChanged: true, History: { } history })
             return false;
+        // A new profile with no games would be a second idle layout, and only one is used, so its game is asked for first.
+        if (entry.Path is null && entry == _current && history.Document.IsIdleLayout && OtherIdle() is { } idle)
+        {
+            var answer = await Ask("Which game is it for?",
+                $"{entry.Name} has no games, so it would be a second idle layout beside {idle}, and only one of them is used. Add the game it is for, then save.",
+                "Add a game", "Save without one");
+            if (answer == ContentDialogResult.Primary)
+                GoToGames(open: true);
+            if (answer != ContentDialogResult.Secondary)
+                return false;
+        }
         var path = entry.Path ?? ProfileDocument.NewFileName(_options.ProfilesFolder, entry.Name);
         var file = Path.GetFileName(path);
         // Written beside the file and then moved over it, so a failure part way leaves the old one whole.
@@ -1175,6 +1195,7 @@ internal sealed partial class EditorWindow : Window
             return false;
         }
         history.MarkSaved();
+        entry.WasIdle |= history.Document.IsIdleLayout;
         if (entry == _current)
             ShowProfile();
         else
@@ -1276,7 +1297,10 @@ internal sealed partial class EditorWindow : Window
         // Wave and the like replace the colours beneath, so colouring would seem to do nothing.
         var covered = doc.Effects.Any(e => EffectKinds.TryParse(e.Type, out var kind) && !EffectKinds.IsOverlay(kind));
         _status.Text = _keyboard.Hot is { } hot ? hot.SpokenName
-            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(at.IsSelected ? "deselects" : "selects")} it, Enter opens its layer, Delete takes it back to the base colour."
+            : _keyboard.Focused is { } at ? $"{at.SpokenName}. Space {(at.IsSelected ? "deselects" : "selects")} it, Enter opens its layer, Delete takes it back to the base colour, the Menu key adds it to a layer."
+            : _page == Page.Group && _pageIndex < doc.Groups.Count ? $"Ctrl+click a key to add it to {doc.Groups[_pageIndex].Name} or take it out. Right-click a key for its layers."
+            : _page == Page.Effect && _pageIndex < doc.Effects.Count ? $"Ctrl+click a key or zone to add it to {KindName(doc.Effects[_pageIndex])} or take it out. Right-click one for its layers."
+            : _page == Page.Base ? "Ctrl+click a key to take it out of its layer, so it shows the base colour."
             : selected.Count > 0 ? $"{CountLamps(selected)} selected. Choose a colour for {(selected.Count == 1 ? "it" : "them")} or add an effect. Esc clears."
             : covered ? "This profile's effects cover some or all of its colours."
             : "";

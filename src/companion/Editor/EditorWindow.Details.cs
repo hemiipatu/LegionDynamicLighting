@@ -91,6 +91,8 @@ internal sealed partial class EditorWindow
             if (_focusNext is not null || focused is not null)
                 Refocus(_focusNext ?? focused!, _focusNext is not null);
         }
+        else if (_focusNext is not null)
+            Refocus(_focusNext, opened: true); // already shown, such as a layer opened again to rename it
         _focusNext = null;
         Sync();
     }
@@ -297,6 +299,10 @@ internal sealed partial class EditorWindow
             Text("With no games, this is the idle layout. Add a game to show it for that game instead.");
         if (OtherIdle() is { } other)
             Text($"{other} is also an idle layout. Only the first one by file name is used.");
+        // Said here, by the game just added: the section below is easily missed, and the keyboard still shows this profile.
+        var lostIdle = _current!.WasIdle && !HasIdle;
+        if (lostIdle)
+            LostIdleNote();
         for (var i = 0; i < doc.Games.Count; i++)
         {
             var game = doc.Games[i];
@@ -334,7 +340,7 @@ internal sealed partial class EditorWindow
             _sync.Add(() => priority.Value = Doc.Priority);
             Into.Children.Add(priority);
             Text("When several profiles list the same game, the highest priority shows.", tight: true);
-            if (!HasIdle)
+            if (!HasIdle && !lostIdle)
             {
                 Heading("When the game is not in focus");
                 Text("Windows shows its own lighting, and this layout can take up to 30 seconds to appear when you start or switch back to the game. With an idle layout, it appears within a second.");
@@ -343,9 +349,27 @@ internal sealed partial class EditorWindow
         }
 
         Heading("This profile");
-        ActionButton("Save to keyboard\u2026", "SaveToKeyboard", SaveToKeyboard, "Store its colours in the keyboard itself, for when this app is not running");
+        ActionButton("Save to keyboard\u2026", "SaveToKeyboard", SaveToKeyboard, "Store its colours and effects in the keyboard itself, for when this app is not running");
         ActionButton("Duplicate profile", "DuplicateProfile", () => Duplicate(_current!));
         ActionButton("Delete profile", "DeleteProfile", () => Delete(_current!));
+    }
+
+    /// <summary>Warns that the profile was the only idle layout and has a game now, with a way to get one back.</summary>
+    private void LostIdleNote()
+    {
+        var create = Named(new Button { Content = "Create an idle layout", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, -4, 45, 16) }, "CreateIdle");
+        create.Click += (_, _) =>
+        {
+            Finish();
+            NewIdle();
+        };
+        Into.Children.Add(Named(new InfoBar
+        {
+            IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Title = "Nothing will light the desktop",
+            Message = "This was your idle layout, and now shows only in its game. Remove the game to keep it for the desktop, or create another.",
+            Content = create, // not ActionButton, which cannot be as wide as the text
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        }, "LostIdle"));
     }
 
     /// <summary>The layers, top first: effects, then colours, then the base colour under them all.</summary>
@@ -422,11 +446,11 @@ internal sealed partial class EditorWindow
     {
         var glow = new Border
         {
-            Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
             CornerRadius = new CornerRadius(4),
             IsHitTestVisible = false,
             Opacity = 0,
         };
+        Themed.Set(glow, Border.BackgroundProperty, "AccentFillColorDefaultBrush");
         Grid.SetColumnSpan(glow, 2);
         holder.Children.Insert(0, glow); // under the row, so its text stays readable
         Motion.Glow(glow);
@@ -457,7 +481,7 @@ internal sealed partial class EditorWindow
         Item("Move down", "\uE74B", () => MoveLayer(layer, n, -1), VirtualKey.Down, VirtualKeyModifiers.Menu, enabled: n > 0);
         menu.Items.Add(new MenuFlyoutSeparator());
         if (!effect)
-            Item("Rename", "\uE8AC", () => OpenPage(Page.Group, n, "GroupName"), VirtualKey.F2, enabled: !locked);
+            Item("Rename", "\uE8AC", () => RenameLayer(n), VirtualKey.F2, enabled: !locked);
         Item(locked ? "Unlock" : "Lock", locked ? "\uE785" : "\uE72E", () => ToggleLock(layer, n), VirtualKey.L, VirtualKeyModifiers.Control);
         Item(hidden ? "Show" : "Hide while editing", hidden ? "\uE7B3" : "\uED1A", () => ToggleHidden(layer, n));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -503,7 +527,19 @@ internal sealed partial class EditorWindow
     private void RenameOpenLayer()
     {
         if (OpenLayer is { Layer: Layer.Colour } open)
-            OpenPage(Page.Group, open.N, "GroupName");
+            RenameLayer(open.N);
+    }
+
+    /// <summary>Opens a colour layer with its name selected to type over.</summary>
+    private void RenameLayer(int n)
+    {
+        OpenPage(Page.Group, n, "GroupName");
+        // Again once a menu has closed and given the focus back to its button, which would take it from the name.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_page == Page.Group && _pageIndex == n)
+                Refocus("GroupName", opened: true);
+        });
     }
 
     /// <summary>Moves a layer up (drawn later, over the others) or down, and keeps its settings open.</summary>
@@ -584,6 +620,198 @@ internal sealed partial class EditorWindow
                 d.DeleteLayer(d.Groups[n]);
         });
         Announce(layer == Layer.Effect ? "Effect deleted." : "Layer deleted. Its keys show the base colour again.");
+    }
+
+    /// <summary>Ctrl+D: clears the selection, as Esc and the × beside it do.</summary>
+    private void Deselect()
+    {
+        if (!_keyboard.Selection.Any())
+            return;
+        _keyboard.Select([]);
+        Announce("Nothing selected.");
+    }
+
+    /// <summary>
+    /// Ctrl+click (or Ctrl+Space) on a key while a layer is open changes that layer instead of the selection:
+    /// a colour layer gains the key or loses it, an effect covers it or stops covering it, and with the base
+    /// colour open the key leaves its layer. Anywhere else it changes the selection as usual.
+    /// </summary>
+    private bool CtrlClickInLayer(LampView lamp)
+    {
+        if (_current?.Document is not { } doc)
+            return false;
+        var key = lamp.Key is { } k ? ProfileDocument.Canonical(k) ?? k : null;
+        switch (_page)
+        {
+            case Page.Group when _pageIndex < doc.Groups.Count:
+                var group = doc.Groups[_pageIndex];
+                if (key is null)
+                    Announce("Only keys are in colour layers. The light bar, vents and logo are coloured on their own, or by effects.");
+                else if (group.Locked)
+                    Announce($"{group.Name} is locked. Unlock it from the \u22ef menu, or press Ctrl+L.");
+                else
+                    KeysToLayer(_pageIndex, [key], add: !group.Contains(key));
+                return true;
+            case Page.Effect when _pageIndex < doc.Effects.Count:
+                if (doc.Effects[_pageIndex].Locked == true)
+                    Announce($"{KindName(doc.Effects[_pageIndex])} is locked. Unlock it from the \u22ef menu, or press Ctrl+L.");
+                else
+                    LampsToEffect(_pageIndex, [lamp], add: !Covers(doc.Effects[_pageIndex], lamp));
+                return true;
+            case Page.Base:
+                if (key is null || doc.GroupOf(key) is not { } layer)
+                    Announce($"{lamp.Title} already shows the base colour.");
+                else if (layer.Locked)
+                    Announce($"{lamp.Title} is in {layer.Name}, which is locked.");
+                else
+                    KeysToLayer(doc.Groups.IndexOf(layer), [key], add: false);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Whether an effect covers a key or zone. With no keys and no zones it covers everything.</summary>
+    private static bool Covers(ProfileEffect effect, LampView lamp) =>
+        effect.Keys is not { Count: > 0 } && effect.Zones is not { Count: > 0 }
+        || lamp.Key is { } key && (effect.Keys?.Contains(ProfileDocument.Canonical(key) ?? key, StringComparer.OrdinalIgnoreCase) ?? false)
+        || lamp.Zone is { } zone && (effect.Zones?.Contains(LightingZones.FieldName(zone.Zone), StringComparer.OrdinalIgnoreCase) ?? false);
+
+    /// <summary>
+    /// A right-click on a key or zone: a menu to add it to a layer, or take it out of the layers it is in.
+    /// Colour layers hold keys only; effects cover keys and zones. On a key in the selection it is for all the
+    /// selected ones; on another it selects that one first.
+    /// </summary>
+    private void ShowKeyMenu(LampView lamp, UIElement target, Windows.Foundation.Point at)
+    {
+        if (_current?.Document is not { } doc)
+            return;
+        if (!lamp.IsSelected)
+            _keyboard.Select(new[] { lamp });
+        var lamps = _keyboard.Selection.ToList();
+        var keys = Targets(lamps).Keys.Select(k => ProfileDocument.Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var menu = new MenuFlyout();
+        var add = new MenuFlyoutSubItem { Text = "Add to layer", Icon = new FontIcon { Glyph = "\uE710" } };
+        var remove = new List<MenuFlyoutItem>();
+        // Top first, as the layers are listed: effects above colours.
+        for (var i = doc.Effects.Count - 1; i >= 0; i--)
+        {
+            var effect = doc.Effects[i];
+            var n = i;
+            var covered = lamps.Count(l => Covers(effect, l));
+            if (effect.Locked != true && covered < lamps.Count)
+                add.Items.Add(Item(KindName(effect), new FontIcon { Glyph = "\uE945" }, () => LampsToEffect(n, lamps, add: true)));
+            if (covered > 0)
+                remove.Add(Item(effect.Locked == true ? $"{KindName(effect)} is locked" : covered == lamps.Count ? $"Remove from {KindName(effect)}" : $"Remove {Count(covered, "of them", "of them")} from {KindName(effect)}",
+                    new FontIcon { Glyph = "\uE738" }, () => LampsToEffect(n, lamps, add: false), effect.Locked != true));
+        }
+        if (add.Items.Count > 0 && keys.Count > 0 && doc.Groups.Count > 0)
+            add.Items.Add(new MenuFlyoutSeparator());
+        for (var i = doc.Groups.Count - 1; i >= 0; i--)
+        {
+            var group = doc.Groups[i];
+            var n = i;
+            var inIt = keys.Count(group.Contains);
+            if (!group.Locked && keys.Count > 0 && inIt < keys.Count)
+                add.Items.Add(Item(group.Name, Swatch(group.Colour), () => KeysToLayer(n, keys, add: true)));
+            if (inIt > 0)
+                remove.Add(Item(group.Locked ? $"{group.Name} is locked" : inIt == keys.Count ? $"Remove from {group.Name}" : $"Remove {Count(inIt, "key", "keys")} from {group.Name}",
+                    new FontIcon { Glyph = "\uE738" }, () => KeysToLayer(n, keys, add: false), !group.Locked));
+        }
+        if (add.Items.Count > 0)
+            menu.Items.Add(add);
+        foreach (var item in remove)
+            menu.Items.Add(item);
+        if (menu.Items.Count == 0)
+            menu.Items.Add(new MenuFlyoutItem { Text = "No layers yet: choose a colour or add an effect", IsEnabled = false });
+        menu.ShowAt(target, new FlyoutShowOptions { Position = at });
+
+        static MenuFlyoutItem Item(string text, IconElement icon, Action click, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = icon, IsEnabled = enabled };
+            item.Click += (_, _) => click();
+            return item;
+        }
+    }
+
+    /// <summary>
+    /// Makes an effect cover keys and zones too, or stop covering them. One covering the whole keyboard then
+    /// covers every other key and zone. An effect keeps at least one: to take its last away, delete it.
+    /// </summary>
+    private void LampsToEffect(int n, List<LampView> lamps, bool add)
+    {
+        Finish();
+        var name = KindName(Doc.Effects[n]);
+        var keys = Targets(lamps).Keys.Select(k => ProfileDocument.Canonical(k) ?? k).ToList();
+        var zones = lamps.Where(l => l.Zone is not null).Select(l => LightingZones.FieldName(l.Zone!.Zone)).ToList();
+        var allKeys = _keyboard.Lamps.Select(l => l.Key).OfType<string>().Select(k => ProfileDocument.Canonical(k) ?? k).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var allZones = _keyboard.ZoneLamps.Select(l => LightingZones.FieldName(l.Zone!.Zone)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (!Doc.Clone().Effects[n].ChangeCover(keys, zones, add, allKeys, allZones))
+        {
+            Announce($"{name} has to cover at least one key or zone. To take it away, delete the effect.");
+            return;
+        }
+        var what = lamps.Count == 1 ? lamps[0].Title : CountLamps(lamps);
+        Change(add ? $"Add {what} to {name}" : $"Remove {what} from {name}", d => d.Effects[n].ChangeCover(keys, zones, add, allKeys, allZones));
+        ShowSelectionBar();
+        Announce(add ? $"{name} now covers {what} too." : $"{name} no longer covers {what}.");
+    }
+
+    private static IconElement Swatch(Rgb colour) => new FontIcon
+    {
+        Glyph = "\uE91F", // a filled circle
+        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, colour.R, colour.G, colour.B)),
+    };
+
+    /// <summary>
+    /// Adds keys to a colour layer, where they take its colour, or takes them out, where they show the base
+    /// colour again. A layer they leave with no keys goes. An open layer stays open, with its keys selected.
+    /// </summary>
+    private void KeysToLayer(int n, List<string> keys, bool add)
+    {
+        Finish();
+        var name = Doc.Groups[n].Name;
+        var moved = add ? keys.Count(k => !Doc.Groups[n].Contains(k)) : keys.Count(Doc.Groups[n].Contains);
+        void Apply(ProfileDocument d)
+        {
+            var target = d.Groups[n];
+            if (!add)
+            {
+                d.TakeFromLayer(target, keys);
+                return;
+            }
+            var emptied = d.Groups.Where(g => g != target && !g.Locked && g.Keys.Count > 0 && g.Keys.All(k => keys.Contains(k, StringComparer.OrdinalIgnoreCase))).ToList();
+            d.AddToGroup(target, keys);
+            d.Groups.RemoveAll(emptied.Contains);
+        }
+        // Worked out first, so the open layer is still the right one while the change is shown.
+        var after = Doc.Clone();
+        Apply(after);
+        var open = _page == Page.Group && _pageIndex < Doc.Groups.Count ? Doc.Groups[_pageIndex].Name : null;
+        if (open is not null)
+        {
+            var still = after.Groups.FindIndex(g => g.Name == open);
+            _page = still < 0 ? Page.Selection : Page.Group;
+            _pageIndex = Math.Max(still, 0);
+        }
+        var gone = !after.Groups.Any(g => g.Name == name);
+        if (gone)
+        {
+            _selecting = true;
+            _keyboard.Select([]);
+            _selecting = false;
+        }
+        Change(add ? $"Add {Count(moved, "key", "keys")} to {name}" : $"Remove {Count(moved, "key", "keys")} from {name}", Apply);
+        if (_page == Page.Group)
+        {
+            _selecting = true; // the open layer's keys stay shown as selected
+            _keyboard.Select(_keyboard.Find(Doc.Groups[_pageIndex].Keys).ToArray());
+            _selecting = false;
+        }
+        ShowSelectionBar();
+        Announce(add ? $"Added {Count(moved, "key", "keys")} to {name}."
+            : gone ? $"Removed the last keys from {name}, so the layer has gone. They show the base colour again."
+            : $"Removed {Count(moved, "key", "keys")} from {name}. They show the base colour again.");
     }
 
     private string LayerName(Layer layer, int n) => layer == Layer.Effect ? KindName(Doc.Effects[n]) : Doc.Groups[n].Name;
@@ -1109,18 +1337,28 @@ internal sealed partial class EditorWindow
     {
         var box = Named(new TextBox { Header = label, MaxLength = 100 }, id);
         var typing = false;
+        string? before = null; // the name before this edit, to go back to if it is left blank
         box.TextChanged += (_, _) =>
         {
             // Also raised, later, for text set by the program; that is already the profile's.
             var text = box.Text.Trim();
             if (text.Length == 0 || text == get(Doc))
                 return;
+            if (_pending != step)
+                before = get(Doc);
             typing = true;
             Change(step, d => set(d, text), done: false);
             typing = false;
         };
         void Done()
         {
+            // Left blank: it keeps the name it had, and the edit leaves nothing to undo.
+            if (box.Text.Trim().Length == 0 && _pending == step && before is not null)
+            {
+                var name = before;
+                Change(step, d => set(d, name), done: false);
+            }
+            before = null;
             if (_pending == step)
                 Finish();
             Sync();
@@ -1350,14 +1588,14 @@ internal sealed partial class EditorWindow
     {
         // Six dots in two columns, in the strip left of the swatch: after the open layer's mark, before the swatch.
         var dots = new Grid { RowSpacing = 2, ColumnSpacing = 2, Margin = new Thickness(7, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        var ink = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         for (var i = 0; i < 3; i++)
             dots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 2; i++)
             dots.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (var i = 0; i < 6; i++)
         {
-            var dot = new Ellipse { Width = 3, Height = 3, Fill = ink };
+            var dot = new Ellipse { Width = 3, Height = 3 };
+            Themed.Set(dot, Shape.FillProperty, "TextFillColorSecondaryBrush");
             Grid.SetRow(dot, i / 2);
             Grid.SetColumn(dot, i % 2);
             dots.Children.Add(dot);
@@ -1472,7 +1710,7 @@ internal sealed partial class EditorWindow
 
     // ---- Adding a game ----
 
-    /// <summary>The games to choose from are the programs with a window, with typing and browsing for the rest.</summary>
+    /// <summary>The games to choose from are the programs with a window and the games Windows knows, with typing and browsing for the rest.</summary>
     private DropDownButton GameButton()
     {
         var button = Named(Load<DropDownButton>("""
@@ -1482,7 +1720,12 @@ internal sealed partial class EditorWindow
                   <StackPanel Width="312" Spacing="12">
                     <TextBlock Text="Running now" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                     <TextBlock Text="Start the game first and it is listed here." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0"/>
-                    <ListView x:Name="Running" MaxHeight="260" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="RunningPrograms" AutomationProperties.Name="Running now"/>
+                    <ListView x:Name="Running" MaxHeight="200" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="RunningPrograms" AutomationProperties.Name="Running now"/>
+                    <StackPanel x:Name="KnownPart" Spacing="12" Visibility="Collapsed">
+                      <TextBlock Text="Played on this PC" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                      <TextBlock Text="Games Windows has recognised." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0"/>
+                      <ListView x:Name="Known" MaxHeight="200" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="KnownGames" AutomationProperties.Name="Played on this PC"/>
+                    </StackPanel>
                     <Grid ColumnSpacing="8">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <TextBox x:Name="Typed" Header="Or type its program name" PlaceholderText="game.exe" AutomationProperties.AutomationId="GameName"/>
@@ -1496,6 +1739,8 @@ internal sealed partial class EditorWindow
             """), "AddGame");
         var flyout = (Flyout)button.Flyout;
         var running = (ListView)button.FindName("Running");
+        var known = (ListView)button.FindName("Known");
+        var knownPart = (StackPanel)button.FindName("KnownPart");
         var typed = (TextBox)button.FindName("Typed");
         var add = (Button)button.FindName("Add");
         void Use(string program)
@@ -1513,28 +1758,32 @@ internal sealed partial class EditorWindow
         {
             typed.Text = "";
             running.Items.Clear();
-            foreach (var (program, title) in await Task.Run(RunningPrograms))
+            known.Items.Clear();
+            var used = Doc.Games.ToList();
+            var (now, others) = await Task.Run(() =>
             {
-                var row = Load<StackPanel>("""
-                    <StackPanel Padding="0,6">
-                      <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                      <TextBlock x:Name="Program" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    """);
-                ((TextBlock)row.FindName("Title")).Text = title;
-                ((TextBlock)row.FindName("Program")).Text = program;
-                var item = new ListViewItem { Content = row, Tag = program, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                AutomationProperties.SetName(item, $"{title}, {program}");
-                running.Items.Add(item);
-            }
+                var programs = RunningPrograms();
+                return (programs, GamesWindowsKnows([.. used, .. programs.Select(p => p.Program)]));
+            });
+            // Opened again meanwhile: only the last look fills the lists.
+            running.Items.Clear();
+            known.Items.Clear();
+            foreach (var (program, title) in now)
+                running.Items.Add(ProgramRow(program, title));
+            foreach (var (program, title) in others)
+                known.Items.Add(ProgramRow(program, title));
+            knownPart.Visibility = others.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         };
-        // Clicking an item made here reports what is in it rather than the item.
-        running.ItemClick += (_, e) =>
+        foreach (var list in new[] { running, known })
         {
-            var item = running.Items.OfType<ListViewItem>().FirstOrDefault(i => ReferenceEquals(i, e.ClickedItem) || ReferenceEquals(i.Content, e.ClickedItem));
-            if (item?.Tag is string program)
-                Use(program);
-        };
+            // Clicking an item made here reports what is in it rather than the item.
+            list.ItemClick += (_, e) =>
+            {
+                var item = list.Items.OfType<ListViewItem>().FirstOrDefault(i => ReferenceEquals(i, e.ClickedItem) || ReferenceEquals(i.Content, e.ClickedItem));
+                if (item?.Tag is string program)
+                    Use(program);
+            };
+        }
         typed.TextChanged += (_, _) => add.IsEnabled = new ProfileDocument().AddGame(typed.Text);
         typed.KeyDown += (_, e) =>
         {
@@ -1553,6 +1802,21 @@ internal sealed partial class EditorWindow
                 Use(file.Path);
         };
         return button;
+    }
+
+    private static ListViewItem ProgramRow(string program, string title)
+    {
+        var row = Load<StackPanel>("""
+            <StackPanel Padding="0,6">
+              <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+              <TextBlock x:Name="Program" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            """);
+        ((TextBlock)row.FindName("Title")).Text = title;
+        ((TextBlock)row.FindName("Program")).Text = program;
+        var item = new ListViewItem { Content = row, Tag = program, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(item, $"{title}, {program}");
+        return item;
     }
 
     private static readonly HashSet<string> WindowsPrograms =
@@ -1581,5 +1845,35 @@ internal sealed partial class EditorWindow
             }
         }
         return [.. found.Values];
+    }
+
+    /// <summary>The games Windows has noted for this user (Game Bar and Game Mode go by the same list). It is only read.</summary>
+    private static List<(string Program, string Title)> GamesWindowsKnows(List<string> listed)
+    {
+        var paths = new List<string?>();
+        try
+        {
+            using var store = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children");
+            foreach (var name in store?.GetSubKeyNames() ?? [])
+            {
+                using var game = store!.OpenSubKey(name);
+                paths.Add(game?.GetValue("MatchedExeFullPath") as string);
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // The rest of the list still works.
+        }
+        return KnownGames.Choose(paths, listed, System.IO.File.Exists, path =>
+        {
+            try
+            {
+                return System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductName;
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        });
     }
 }

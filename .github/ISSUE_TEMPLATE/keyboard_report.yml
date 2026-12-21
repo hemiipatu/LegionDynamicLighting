@@ -1,0 +1,70 @@
+name: "⌨️ Keyboard Report"
+description: "Share what your Legion keyboard says about its lights, so your model can be tested. You do not need the driver."
+title: "[Keyboard]: "
+labels: ["enhancement"]
+type: Task
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping with another laptop! So far only the Legion 7 16IAX7 has been tested.
+
+        1. Download `LegionLightingProfiles-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it; there is nothing to install.
+        2. Start `LegionLightingProfiles.exe`, double-click its icon in the notification area to open the editor, and open **Settings**.
+        3. At the end of the page, choose **Report...**, then **Copy**, and paste it below.
+
+        Or run `.\LegionLightingProfiles.exe keyboard-report` in PowerShell in that folder, and paste all of `data\keyboard-report.txt`.
+
+        Making the report only reads from the keyboard: it changes no light, stored profile or setting. The report holds your laptop model, the keyboard controller's USB ID and version, and the code of every light. It has no serial numbers or names. This issue is public, so please check the text before you post it.
+
+  - type: textarea
+    id: report
+    attributes:
+      label: Keyboard Report
+      description: The whole report. One that says no keyboard answered is useful too.
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: layout
+    attributes:
+      label: Key Layout
+      description: What is printed on the keys.
+      options:
+        - US
+        - UK
+        - Other European (say which below)
+        - Japanese
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: lights
+    attributes:
+      label: Lights Besides the Keys
+      description: Tick those your laptop has. This is checked against the report.
+      options:
+        - label: Light bar along the front
+        - label: Vents at the back
+        - label: Logo on the lid
+
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What Works With the Driver
+      description: Only if you have installed the driver and tried it. Tick what worked, and describe anything that did not below.
+      options:
+        - label: Every key lights in the colour chosen
+        - label: The light bar, vents and logo each take their own colour
+        - label: Lighting comes back after sleep
+        - label: A profile saved to the keyboard looks right
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything Else
+      description: For example a key that lights in the wrong place, other lighting software you use, or whether you could test the driver.
+    validations:
+      required: false

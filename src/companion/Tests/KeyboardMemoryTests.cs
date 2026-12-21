@@ -67,6 +67,71 @@ public class KeyboardMemoryTests
         Assert.Equal([Rgb.Black], e.Colours);
     }
 
+    private static List<SpectrumEffect> Plan(Rgb @base, double? brightness, List<string>? differences, params ProfileEffect[] effects)
+    {
+        var doc = new ProfileDocument { Base = @base, Brightness = brightness };
+        doc.Effects.AddRange(effects);
+        return KeyboardLayoutPlanner.Effects(doc.ToLightingProfile("x.json"), Map(), WindowsKeyboardLayout.Auto, null, differences);
+    }
+
+    [Fact]
+    public void MovingEffectsBecomeTheKeyboardsOwn()
+    {
+        var notes = new List<string>();
+        var effects = Plan(White, 0.5, notes,
+            new() { Type = "wave", Direction = "up", Speed = 2 }, // a rainbow, over everything
+            new() { Type = "breathing", Colours = ["#FF0000"], Speed = 0.5, Keys = ["W", "A"] },
+            new() { Type = "colourCycle", Zones = ["logo"] });
+        Assert.Empty(notes);
+        Assert.Collection(effects, // no fixed colours: every light moves, and each has one effect
+            e => { Assert.Equal((2, 3, 1, 0), (e.Type, e.Speed, e.Direction, e.ColourMode)); Assert.Equal([0x01, 0x6E, 0x58, 0xA8, 0x1F5, 0x1F6], e.Keys); },
+            e => { Assert.Equal((4, 1, 0, 2), (e.Type, e.Speed, e.Direction, e.ColourMode)); Assert.Equal([new Rgb(128, 0, 0)], e.Colours); Assert.Equal([0x43, 0x6D], e.Keys); },
+            e => { Assert.Equal((6, 2, 0, 1), (e.Type, e.Speed, e.Direction, e.ColourMode)); Assert.Equal([0x5DD], e.Keys); });
+    }
+
+    [Theory]
+    [InlineData("ripple", 8, false)]
+    [InlineData("reactive", 12, false)]
+    [InlineData("rain", 7, true)]
+    public void EffectsOverDarkKeysAreStoredAndOverColoursLeftOut(string type, int stored, bool zones)
+    {
+        var dark = Assert.Single(Plan(Rgb.Black, null, null, new ProfileEffect { Type = type, Colours = ["#FF0000"] }), e => e.Type != SpectrumProtocol.EffectAlways);
+        Assert.Equal(stored, dark.Type);
+        Assert.Equal(zones, dark.Keys.Contains((ushort)0x1F5));
+
+        var notes = new List<string>();
+        Assert.Equal([White], Assert.Single(Plan(White, null, notes, new ProfileEffect { Type = type })).Colours);
+        Assert.Contains("colours beneath", Assert.Single(notes));
+    }
+
+    [Fact]
+    public void WhatTheKeyboardCannotDoIsSaid()
+    {
+        var notes = new List<string>();
+        var effects = Plan(Rgb.Black, null, notes,
+            new() { Type = "wave", Colours = ["#FF0000", "#00FF00", "#0000FF", "#FFFFFF"], Direction = "350" },
+            new() { Type = "starlight" });
+        var wave = Assert.Single(effects);
+        Assert.Equal((5, 4), (wave.Type, wave.Direction)); // 350 degrees is nearest to right
+        Assert.Equal(3, wave.Colours.Count);
+        Assert.Equal(2, notes.Count);
+        Assert.Contains("first 3 colours", notes[0]);
+        Assert.Contains("Starlight is left out", notes[1]);
+    }
+
+    [Fact]
+    public void GradientsAndOneColourWavesAreStoredAsFixedColours()
+    {
+        var effects = Plan(Rgb.Black, null, null,
+            new() { Type = "gradient", Colours = ["#FF0000", "#0000FF"] },
+            new() { Type = "wave", Colours = ["#FFFFFF"], Zones = ["lightBar", "logo"] });
+        Assert.All(effects, e => Assert.Equal(SpectrumProtocol.EffectAlways, e.Type));
+        Assert.Equal([0x1F5, 0x1F6, 0x5DD], Assert.Single(effects, e => e.Colours[0] == White).Keys);
+        var esc = Assert.Single(effects, e => e.Keys.Contains((ushort)0x01)).Colours[0];
+        var d = Assert.Single(effects, e => e.Keys.Contains((ushort)0x58)).Colours[0];
+        Assert.True(esc.R > d.R && esc.B < d.B, $"{esc} should be redder than {d}");
+    }
+
     [Fact]
     public void EffectsPacketRoundTrips()
     {

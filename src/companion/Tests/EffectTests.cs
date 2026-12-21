@@ -7,6 +7,30 @@ public class EffectTests
 {
     private static readonly Rgb Red = new(255, 0, 0), Blue = new(0, 0, 255), Base = new(10, 10, 10);
 
+    [Fact]
+    public void KeysAndZonesCanBeAddedToAnEffectOrTakenOut()
+    {
+        string[] keys = ["Q", "W", "E"], zones = ["lightBar", "logo"];
+        var effect = new ProfileEffect { Type = "wave", Keys = ["Q"] };
+
+        Assert.True(effect.ChangeCover(["w", "Q"], ["logo"], add: true, keys, zones));
+        Assert.Equal(["Q", "w"], effect.Keys);
+        Assert.Equal(["logo"], effect.Zones);
+
+        Assert.True(effect.ChangeCover(["Q", "W"], [], add: false, keys, zones));
+        Assert.Null(effect.Keys);
+        Assert.False(effect.ChangeCover([], ["logo"], add: false, keys, zones)); // it would cover nothing
+        Assert.Equal(["logo"], effect.Zones);
+
+        // The whole keyboard, less one key, is every other key and zone.
+        var whole = new ProfileEffect { Type = "wave" };
+        Assert.True(whole.ChangeCover(["Q"], [], add: true, keys, zones));
+        Assert.Null(whole.Keys);
+        Assert.True(whole.ChangeCover(["Q"], [], add: false, keys, zones));
+        Assert.Equal(["W", "E"], whole.Keys);
+        Assert.Equal(zones, whole.Zones);
+    }
+
     // Five lamps in a row (Q W E R T across the keyboard) and a light bar lamp under them.
     private sealed class Row : ILampLayout
     {
@@ -24,6 +48,20 @@ public class EffectTests
         var file = JsonSerializer.Deserialize<ProfileFile>($$"""{ "base": "{{Base}}", "effects": {{effectsJson}} }""", ProfileLoader.JsonOptions)!;
         var profile = ProfileLoader.FromFile(file, "test.json", warnings ?? []);
         return new EffectEngine(profile, new Row(), Positions);
+    }
+
+    [Theory]
+    [InlineData("ripple")]
+    [InlineData("reactive")]
+    public void EffectsThatWaitForAKeyRepeatTheSameFrameUntilOneIsPressed(string type)
+    {
+        // The app sends a frame only when it differs from the last, so these must be equal colour for colour.
+        var engine = Engine($$"""[ { "type": "{{type}}", "colours": ["#FF0000"] } ]""");
+        Assert.True(engine.IsAnimated);
+        Assert.Equal(engine.Frame(1), engine.Frame(2));
+        engine.Press('E', 3);
+        Assert.NotEqual(engine.Frame(2), engine.Frame(3.1));
+        Assert.Equal(engine.Frame(1), engine.Frame(60)); // faded back to the colours beneath
     }
 
     [Fact]

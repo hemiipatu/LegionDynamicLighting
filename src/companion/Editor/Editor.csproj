@@ -22,7 +22,7 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="$(WinUIVersion)" />
     <ProjectReference Include="../Core/Core.csproj" />
     <!-- The app's own code for lighting the keyboard, so there is one copy of it. -->
-    <Compile Include="../App/LightingController.cs;../App/KeyHook.cs;../App/Foreground.cs;../App/DriverCheck.cs" LinkBase="Lighting" />
+    <Compile Include="../App/LightingController.cs;../App/KeyHook.cs;../App/DisplayWatcher.cs;../App/Foreground.cs;../App/DriverCheck.cs" LinkBase="Lighting" />
     <!-- WinForms is named in full where it is used, so its types do not clash with WinUI's. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

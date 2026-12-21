@@ -9,19 +9,18 @@ internal static class Program
     /// <summary>Set by a second copy started while the app runs, to have the running one open its editor.</summary>
     public const string OpenEditorEvent = @"Local\LegionLightingProfiles.OpenEditor";
 
-    /// <summary>Where the exe is. BaseDirectory is where the single exe unpacked itself.</summary>
-    public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
-    public static string ProfilesFolder => Path.Combine(AppFolder, "profiles");
-
     [STAThread]
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0].Equals(DriverSettings.Command, StringComparison.OrdinalIgnoreCase))
             return DriverSettings.Run(args[1..]); // run as administrator by the editor's Settings
+        AppFiles.MoveIntoData(AppFiles.AppFolder); // what earlier versions kept beside the exe
         if (args.Length > 0 && args[0].Equals("import-llt", StringComparison.OrdinalIgnoreCase))
-            return RunCommand(args[1..]);
+            return RunCommand((output, error) => ImportCommand.RunSafely(args[1..], AppFiles.ProfilesFolder, output, error));
         if (args.Length > 0 && KeyboardCommand.Names.FirstOrDefault(n => n.Equals(args[0], StringComparison.OrdinalIgnoreCase)) is { } command)
-            return RunCommand(args[1..], command);
+            return RunCommand((output, error) => KeyboardCommand.Run(command, args[1..], output, error));
+        if (args.Length > 0 && args[0].Equals(ReportCommand.Name, StringComparison.OrdinalIgnoreCase))
+            return RunCommand((output, error) => ReportCommand.Run(args[1..], output, error));
 
         if (args.Length > 0 && args[0].Equals("edit", StringComparison.OrdinalIgnoreCase))
         {
@@ -51,15 +50,13 @@ internal static class Program
     }
 
     // A WinExe has no console of its own; write to the console it was started from, if any.
-    private static int RunCommand(string[] args, string? keyboardCommand = null)
+    private static int RunCommand(Func<TextWriter, TextWriter, int> command)
     {
         AttachConsole(AttachParentProcess);
         var output = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
         var error = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true };
         output.WriteLine();
-        return keyboardCommand is null
-            ? ImportCommand.RunSafely(args, ProfilesFolder, output, error)
-            : KeyboardCommand.Run(keyboardCommand, args, output, error);
+        return command(output, error);
     }
 
     private const int AttachParentProcess = -1;

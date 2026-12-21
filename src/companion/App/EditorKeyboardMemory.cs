@@ -15,7 +15,7 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
     public Task<SavedToKeyboard> Save(LightingProfile profile, int slot, WindowsKeyboardLayout layout) => Run(() =>
     {
         var result = KeyboardMemory.Save(profile, slot, layout);
-        return new SavedToKeyboard(result.Backup, result.Unmatched);
+        return new SavedToKeyboard(result.Backup, result.Unmatched, result.Differences);
     });
 
     public string BackupFolder => KeyboardMemory.BackupFolder;
@@ -39,9 +39,11 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
         return await DriverSettings.SetWindowsSlotElevated(slot);
     }
 
-    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(Program.AppFolder);
+    public KeyboardSlotRecords Records() => KeyboardSlotRecords.Load(AppFiles.DataFolder);
 
     public Task<string> Restore(KeyboardBackup backup, int slot) => Run(() => KeyboardMemory.Restore(backup, slot));
+
+    public Task<KeyboardReport> Report() => Run(ReportCommand.Read);
 
     private Task<T> Run<T>(Func<T> work)
     {

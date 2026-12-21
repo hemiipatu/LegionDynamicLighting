@@ -49,7 +49,7 @@ public sealed class BackupTests : IDisposable
         Assert.True(info.Manifest.HasSettings);
         Assert.Equal(Backups.Fingerprint(Profiles, _app), info.Manifest.Fingerprint);
         using var zip = ZipFile.OpenRead(path);
-        Assert.Equal(["profiles/idle.json", "profiles/shooter.json", "editor-settings.json", "manifest.json"], zip.Entries.Select(e => e.FullName));
+        Assert.Equal(["profiles/idle.json", "profiles/shooter.json", "settings.json", "manifest.json"], zip.Entries.Select(e => e.FullName));
     }
 
     [Fact]
@@ -92,6 +92,24 @@ public sealed class BackupTests : IDisposable
 
         Backups.Restore(path, Profiles, _app, settings: true);
         Assert.Contains("dark", File.ReadAllText(Path.Combine(_app, Backups.SettingsFile)));
+    }
+
+    [Fact]
+    public void BackupsFromBeforeTheDataFolderRestoreTheirSettings()
+    {
+        var path = Path.Combine(_app, "old.zip");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("profiles/idle.json").Open()))
+                writer.Write("""{ "name": "Idle" }""");
+            using (var writer = new StreamWriter(zip.CreateEntry("editor-settings.json").Open()))
+                writer.Write("""{ "theme": "light" }""");
+            using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+                writer.Write("""{ "created": "2026-12-14T09:00:00+00:00", "reason": "Manual", "profiles": 1, "hasSettings": true, "fingerprint": "" }""");
+        }
+        var data = Path.Combine(_app, "data");
+        Backups.Restore(path, Profiles, data, settings: true);
+        Assert.Contains("light", File.ReadAllText(Path.Combine(data, "settings.json")));
     }
 
     [Fact]

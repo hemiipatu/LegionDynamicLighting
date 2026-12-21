@@ -29,7 +29,7 @@ internal sealed partial class EditorWindow
               </StackPanel>
             </Grid>
             <TextBlock TextWrapping="Wrap" MaxWidth="820" HorizontalAlignment="Left" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                       Text="The keyboard keeps six profiles of its own, separate from the profiles in this app. It shows the one in use whenever this app isn't lighting it, for example while Windows starts. Only fixed colours can be stored, so effects are left out."/>
+                       Text="The keyboard keeps six profiles of its own, separate from the profiles in this app. It shows the one in use whenever this app isn't lighting it, for example while Windows starts. It runs its own version of most effects, which won't look exactly the same."/>
             <InfoBar x:Name="Unreachable" Severity="Warning" IsClosable="False" Title="The keyboard cannot be reached" Message="Which profile is in use is not known. Close Lenovo Vantage and Lenovo Legion Toolkit, which may be using it."/>
             <Grid x:Name="Slots" ColumnSpacing="12" RowSpacing="12">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -206,7 +206,7 @@ internal sealed partial class EditorWindow
     private static void MarkInUse(Border card)
     {
         ((FrameworkElement)card.FindName("Badge")).Visibility = Visibility.Visible;
-        card.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        Themed.Set(card, Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
         card.BorderThickness = new Thickness(2);
         card.Padding = new Thickness(13);
         var title = (TextBlock)card.FindName("Title");
