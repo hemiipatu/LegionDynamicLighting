@@ -422,11 +422,11 @@ internal sealed partial class EditorWindow
     {
         var glow = new Border
         {
-            Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
             CornerRadius = new CornerRadius(4),
             IsHitTestVisible = false,
             Opacity = 0,
         };
+        Themed.Set(glow, Border.BackgroundProperty, "AccentFillColorDefaultBrush");
         Grid.SetColumnSpan(glow, 2);
         holder.Children.Insert(0, glow); // under the row, so its text stays readable
         Motion.Glow(glow);
@@ -1350,14 +1350,14 @@ internal sealed partial class EditorWindow
     {
         // Six dots in two columns, in the strip left of the swatch: after the open layer's mark, before the swatch.
         var dots = new Grid { RowSpacing = 2, ColumnSpacing = 2, Margin = new Thickness(7, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        var ink = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
         for (var i = 0; i < 3; i++)
             dots.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var i = 0; i < 2; i++)
             dots.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (var i = 0; i < 6; i++)
         {
-            var dot = new Ellipse { Width = 3, Height = 3, Fill = ink };
+            var dot = new Ellipse { Width = 3, Height = 3 };
+            Themed.Set(dot, Shape.FillProperty, "TextFillColorSecondaryBrush");
             Grid.SetRow(dot, i / 2);
             Grid.SetColumn(dot, i % 2);
             dots.Children.Add(dot);

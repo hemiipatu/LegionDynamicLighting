@@ -329,10 +329,7 @@ internal sealed partial class EditorWindow
             get.Visibility = newer is null ? Visibility.Collapsed : Visibility.Visible;
             check.Visibility = newer is null ? Visibility.Visible : Visibility.Collapsed;
             icon.Glyph = newer is null ? "\uE895" : "\uE896";
-            if (newer is null)
-                icon.ClearValue(IconElement.ForegroundProperty);
-            else
-                icon.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            Themed.Set(icon, IconElement.ForegroundProperty, newer is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
             if (newer is not null)
             {
                 title.Text = $"Version {UpdateCheck.Show(newer.Version)} is available";
@@ -440,11 +437,11 @@ internal sealed partial class EditorWindow
     {
         var card = new Border
         {
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
         };
+        Themed.Set(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+        Themed.Set(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         parent.Children.Add(card);
         return card;
     }
@@ -469,7 +466,7 @@ internal sealed partial class EditorWindow
         Grid.SetColumn(control, 2);
         row.Children.Add(control);
         if (rows.Children.Count > 0)
-            row.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
+            Themed.Set(row, Grid.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         row.BorderThickness = new Thickness(0, rows.Children.Count > 0 ? 1 : 0, 0, 0);
         if (control is Control named && AutomationProperties.GetName(named) is "" or null)
             AutomationProperties.SetName(named, title);

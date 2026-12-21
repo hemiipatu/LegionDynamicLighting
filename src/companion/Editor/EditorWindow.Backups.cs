@@ -63,7 +63,7 @@ internal sealed partial class EditorWindow
             useDefault.Visibility = mine ? Visibility.Visible : Visibility.Collapsed;
             folderAbout.Text = fellBack ? $"{_settings.BackupFolder} can't be used, so backups go to {folder} for now."
                 : mine ? folder : $"{folder} (beside the profiles)";
-            folderAbout.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[fellBack ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush"];
+            Themed.Set(folderAbout, TextBlock.ForegroundProperty, fellBack ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
             var all = Backups.List(folder);
             lastTitle.Text = all.FirstOrDefault() is { } newest ? $"Last backup {When(newest.Manifest.Created)}" : "No backups yet";
             lastAbout.Text = all.Count switch { 0 => "Back up now, or wait for the first automatic one.", 1 => "1 backup kept.", var n => $"{n} backups kept." };
