@@ -23,7 +23,7 @@ public interface IEditorTray
     Task<StartupState> Startup();
 
     /// <summary>Turns starting with Windows on or off, and says what it is afterwards.</summary>
-    Task<StartupState> SetStartup(bool on);
+    Task<StartupState> SetStartup(bool enabled);
 
     /// <summary>Keeps the lighting as it is whatever is in focus.</summary>
     bool Paused { get; set; }

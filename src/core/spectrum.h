@@ -28,8 +28,8 @@ extern "C" {
 /* Operation codes (byte 1 of every packet). */
 #define SP_OP_KEY_COUNT     0xC4u
 #define SP_OP_KEY_PAGE      0xC5u
+#define SP_OP_SET_PROFILE   0xC8u
 #define SP_OP_GET_PROFILE   0xCAu
-#define SP_OP_GET_EFFECTS   0xCCu
 #define SP_OP_AURORA        0xD0u
 #define SP_OP_COMPATIBILITY 0xD1u
 #define SP_OP_AURORA_BITMAP 0xA1u
@@ -80,8 +80,13 @@ void sp_req_key_count(uint8_t *buf);
 void sp_req_key_page(uint8_t *buf, uint8_t row, bool extra);
 void sp_req_get_profile(uint8_t *buf);
 
-/* Asks for a stored profile's effects (1 to 6), which also switches the keyboard to that profile. */
-void sp_req_get_effects(uint8_t *buf, uint8_t profile);
+/* The keyboard's stored profiles are numbered 1 to 6. */
+#define SP_FIRST_PROFILE 1
+#define SP_LAST_PROFILE  6
+#define SP_IS_PROFILE(p) ((p) >= SP_FIRST_PROFILE && (p) <= SP_LAST_PROFILE)
+
+/* Switches the keyboard to one of its stored profiles. */
+void sp_req_set_profile(uint8_t *buf, uint8_t profile);
 void sp_req_aurora(uint8_t *buf, bool start, uint8_t profile);
 
 /*

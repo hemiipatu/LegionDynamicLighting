@@ -43,9 +43,9 @@ void sp_req_get_profile(uint8_t *buf)
     request(buf, SP_OP_GET_PROFILE);
 }
 
-void sp_req_get_effects(uint8_t *buf, uint8_t profile)
+void sp_req_set_profile(uint8_t *buf, uint8_t profile)
 {
-    request(buf, SP_OP_GET_EFFECTS);
+    request(buf, SP_OP_SET_PROFILE);
     buf[4] = profile;
 }
 

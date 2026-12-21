@@ -23,14 +23,13 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
     public (bool Installed, int? Slot) WindowsSlot() =>
         DriverSettings.FindInstance() is { } instance ? (true, DriverSettings.WindowsSlot(instance)) : (false, null);
 
-    public async Task<string?> UseWindowsSlot(int? slot, WindowsKeyboardLayout layout)
+    public async Task<string?> UseWindowsSlot(int? slot)
     {
         if (slot is { } n)
         {
-            var dark = ProfileDocument.Parse("""{ "name": "All off, for Windows lighting", "base": "off", "lightBar": "off", "vents": "off", "logo": "off" }""", "windows-lighting.json");
             try
             {
-                await Save(dark.ToLightingProfile("windows-lighting.json"), n, layout);
+                await Run(() => KeyboardMemory.SaveForWindows(n));
             }
             catch (Exception e) when (e is SpectrumException or IOException)
             {

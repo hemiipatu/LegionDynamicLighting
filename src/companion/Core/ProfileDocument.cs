@@ -39,7 +39,7 @@ public sealed class ProfileDocument
     public Dictionary<LightingZone, Rgb> Zones { get; } = [];
 
     /// <summary>Colours of single keys, by canonical key name. Keys not here show the base colour.</summary>
-    public Dictionary<string, Rgb> KeyColours { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, Rgb> KeyColours { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Named key groups, in the order they are listed and saved.</summary>
     public List<NamedKeyGroup> Groups { get; } = [];
@@ -183,7 +183,7 @@ public sealed class ProfileDocument
     /// <summary>Deletes a group; its keys keep its colour.</summary>
     public void DeleteGroup(NamedKeyGroup group)
     {
-        RemoveFromGroup(group, group.Keys.ToList());
+        RemoveFromGroup(group, [.. group.Keys]);
         Groups.Remove(group);
     }
 
@@ -325,12 +325,11 @@ public sealed class ProfileDocument
     }
 
     /// <summary>The colours used on keys, most used first.</summary>
-    public IReadOnlyList<Rgb> UsedColours() => KeyColours.Values.Concat(Zones.Values)
+    public IReadOnlyList<Rgb> UsedColours() => [.. KeyColours.Values.Concat(Zones.Values)
         .Concat(Groups.SelectMany(g => g.Keys.Select(_ => g.Colour)))
         .GroupBy(c => c)
         .OrderByDescending(g => g.Count())
-        .Select(g => g.Key)
-        .ToList();
+        .Select(g => g.Key)];
 
     /// <summary>A separate copy: changing one leaves the other as it was.</summary>
     public ProfileDocument Clone()
@@ -356,7 +355,7 @@ public sealed class ProfileDocument
         var doc = new ProfileDocument
         {
             Name = string.IsNullOrWhiteSpace(file.Name) ? fallbackName : file.Name.Trim(),
-            Games = (file.Games ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).ToList(),
+            Games = [.. (file.Games ?? []).Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim())],
             Priority = file.Priority,
             Brightness = file.Brightness,
             Base = Rgb.TryParse(file.Base, out var b) ? b : Rgb.Black,
@@ -430,7 +429,7 @@ public sealed class ProfileDocument
                 Name = named.Name,
                 Colour = named.Colour.ToProfileText(),
                 Locked = named.Locked ? true : null,
-                Keys = named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(),
+                Keys = [.. named.Keys.OrderBy(k => order.GetValueOrDefault(k, int.MaxValue)).ThenBy(k => k, StringComparer.OrdinalIgnoreCase)],
             });
         }
         foreach (var colourGroup in KeyColours
@@ -438,7 +437,7 @@ public sealed class ProfileDocument
             .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
             .GroupBy(kv => kv.Value))
         {
-            groups.Add(new ProfileKeyGroup { Colour = colourGroup.Key.ToProfileText(), Keys = colourGroup.Select(kv => kv.Key).ToList() });
+            groups.Add(new ProfileKeyGroup { Colour = colourGroup.Key.ToProfileText(), Keys = [.. colourGroup.Select(kv => kv.Key)] });
         }
 
         var file = new ProfileFile
@@ -449,7 +448,7 @@ public sealed class ProfileDocument
             Brightness = Brightness,
             Base = Base.ToProfileText(),
             Keys = groups.Count == 0 ? null : groups,
-            Effects = Effects.Count == 0 ? null : Effects.Select(e => e.Clone()).ToList(),
+            Effects = Effects.Count == 0 ? null : [.. Effects.Select(e => e.Clone())],
         };
 
         // One accent when the three zones match (it also works on keyboards whose
@@ -494,7 +493,7 @@ public sealed class ProfileDocument
     /// <summary>A file name for a new profile: the name in lower case with dashes, not yet used in the folder.</summary>
     public static string NewFileName(string folder, string name)
     {
-        var stem = new string(name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray());
+        var stem = new string([.. name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')]);
         stem = string.Join('-', stem.Split('-', StringSplitOptions.RemoveEmptyEntries));
         if (stem.Length == 0)
             stem = "profile";

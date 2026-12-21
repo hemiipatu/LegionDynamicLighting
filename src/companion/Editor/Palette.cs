@@ -22,7 +22,7 @@ internal sealed class Palette
         _view = view;
         // The list's own entrance only plays when its swatches are first made; whoever shows the list
         // plays one each time instead (Motion.Enter).
-        view.ItemContainerTransitions = new Microsoft.UI.Xaml.Media.Animation.TransitionCollection();
+        view.ItemContainerTransitions = [];
         view.ItemClick += (_, e) =>
         {
             if (e.ClickedItem is FrameworkElement { Tag: Rgb colour })
@@ -39,7 +39,7 @@ internal sealed class Palette
     {
         if (colours.SequenceEqual(_colours))
             return;
-        _colours = colours.ToList();
+        _colours = [.. colours];
         _loading = true;
         _view.Items.Clear();
         foreach (var colour in colours)

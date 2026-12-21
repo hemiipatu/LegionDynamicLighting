@@ -27,6 +27,15 @@ public static class SpectrumProtocol
     /// <summary>LLT's effect type for a fixed colour ("Always").</summary>
     public const byte EffectAlways = 11;
 
+    /// <summary>
+    /// The effect Lenovo's software puts in a profile that Aurora (colours sent from Windows) runs on:
+    /// it lights nothing itself, so only the colours sent show.
+    /// </summary>
+    public const byte EffectAuroraSync = 13;
+
+    /// <summary>The key code an effect lists to cover every light, keys and zones.</summary>
+    public const ushort AllLights = 0x65;
+
     /// <summary>LLT's colour mode for an effect with its own colour list.</summary>
     public const byte ColourList = 2;
 
@@ -195,7 +204,7 @@ public static class SpectrumProtocol
         if (effects.Count == 0)
         {
             // Everything off: one black effect, as an empty profile may show the keyboard's default.
-            effects.Add(SpectrumEffect.Static(Rgb.Black, codes.Take(255).ToList()));
+            effects.Add(SpectrumEffect.Static(Rgb.Black, [.. codes.Take(255)]));
         }
         return effects;
     }
@@ -213,6 +222,10 @@ public sealed record SpectrumEffect(
 {
     public static SpectrumEffect Static(Rgb colour, IReadOnlyList<ushort> keys) =>
         new(SpectrumProtocol.EffectAlways, 0, 0, 0, SpectrumProtocol.ColourList, [colour], keys);
+
+    /// <summary>Aurora sync over every light: a profile of just this shows only the colours Windows sends.</summary>
+    public static SpectrumEffect AuroraSync() =>
+        new(SpectrumProtocol.EffectAuroraSync, 0, 0, 0, 0, [], [SpectrumProtocol.AllLights]);
 
     /// <summary>Bytes this effect takes in a packet.</summary>
     [JsonIgnore]
@@ -326,18 +339,18 @@ public sealed class KeyboardBackup
     {
         Slot = slot,
         Saved = DateTimeOffset.Now,
-        Effects = effects.Select(e => new KeyboardBackupEffect
+        Effects = [.. effects.Select(e => new KeyboardBackupEffect
         {
             Type = e.Type, Speed = e.Speed, Clockwise = e.Clockwise, Direction = e.Direction, ColourMode = e.ColourMode,
-            Colours = e.Colours.Select(c => c.ToString()).ToList(),
-            Keys = e.Keys.Select(k => (int)k).ToList(),
-        }).ToList(),
+            Colours = [.. e.Colours.Select(c => c.ToString())],
+            Keys = [.. e.Keys.Select(k => (int)k)],
+        })],
     };
 
-    public List<SpectrumEffect> ToEffects() => Effects.Select(e => new SpectrumEffect(
+    public List<SpectrumEffect> ToEffects() => [.. Effects.Select(e => new SpectrumEffect(
         e.Type, e.Speed, e.Clockwise, e.Direction, e.ColourMode,
-        e.Colours.Select(Rgb.Parse).ToList(),
-        e.Keys.Select(k => k is >= 0 and <= ushort.MaxValue ? (ushort)k : throw new ProfileException($"Key code {k} is out of range")).ToList())).ToList();
+        [.. e.Colours.Select(Rgb.Parse)],
+        [.. e.Keys.Select(k => k is >= 0 and <= ushort.MaxValue ? (ushort)k : throw new ProfileException($"Key code {k} is out of range"))]))];
 
     public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this, KeyboardBackupJsonContext.Default.KeyboardBackup) + Environment.NewLine;
 

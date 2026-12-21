@@ -155,7 +155,7 @@ internal sealed class SpectrumDevice : IDisposable
                 continue;
             if (result != 0)
                 return [];
-            return new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+            return [.. new string(buffer).Split('\0', StringSplitOptions.RemoveEmptyEntries)];
         }
         return [];
     }
@@ -272,6 +272,21 @@ internal static class KeyboardMemory
         Note(KeyboardSlotRecord.From(slot, profile.Name, effects, keyMap.IsIso, uk));
         Log.Write($"Saved '{profile.Name}' to keyboard profile {slot}: {effects.Count} effect(s); backup {backup}");
         return new SaveResult(slot, effects.Count, backup, unmatched);
+    }
+
+    /// <summary>
+    /// Makes a keyboard profile one for Windows lighting to run on, after backing it up: Aurora sync
+    /// over every light, as Lenovo's software sets one up, so none of its own lighting shows through.
+    /// </summary>
+    public static string SaveForWindows(int slot)
+    {
+        using var device = OpenKeyboard();
+        List<SpectrumEffect> effects = [SpectrumEffect.AuroraSync()];
+        var backup = Write(device, slot, effects);
+        var iso = device.ReadKeyMap().IsIso;
+        Note(KeyboardSlotRecord.From(slot, "For Windows lighting", effects, iso, iso));
+        Log.Write($"Made keyboard profile {slot} one for Windows lighting (Aurora sync); backup {backup}");
+        return backup;
     }
 
     /// <summary>Writes a backup's effects into a keyboard profile, after backing that profile up too.</summary>

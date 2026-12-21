@@ -26,11 +26,11 @@ public interface IEditorKeyboardMemory
     (bool Installed, int? Slot) WindowsSlot();
 
     /// <summary>
-    /// Stores every light off in a keyboard profile (after backing it up) and has the driver use it
+    /// Sets a keyboard profile up for Windows lighting (after backing it up) and has the driver use it
     /// while Windows lights the keyboard, so nothing shows through; null goes back to the one showing.
     /// Returns null when done, "" if the person said no to running as administrator, else why not.
     /// </summary>
-    Task<string?> UseWindowsSlot(int? slot, WindowsKeyboardLayout layout);
+    Task<string?> UseWindowsSlot(int? slot);
 
     /// <summary>Where the backups go.</summary>
     string BackupFolder { get; }

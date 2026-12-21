@@ -244,12 +244,13 @@ internal sealed partial class EditorWindow
     /// <summary>
     /// Keyboard profile for Windows: while Windows lights the keyboard, the keyboard still runs one of
     /// its own profiles underneath, which shows through dimly on the light bar and vents. Choosing one
-    /// stores every light off in it and has the driver use it.
+    /// makes it one for Windows lighting (Lenovo's Aurora sync, which lights nothing itself) and has
+    /// the driver use it.
     /// </summary>
     private void MakeWindowsSlot(StackPanel group, int? slot, ScrollViewer page)
     {
         string[] items = ["The one showing", .. Enumerable.Range(SpectrumProtocol.FirstSlot, SpectrumProtocol.LastSlot).Select(n => $"Keyboard profile {n}")];
-        var box = Choice(group, "\uE7F4", "Keyboard profile for Windows", "Kept dark, so the keyboard's own lighting does not show through on the light bar and vents.", "WindowsSlot", items);
+        var box = Choice(group, "\uE7F4", "Keyboard profile for Windows", "Set aside for Windows lighting, so the keyboard's own lighting does not show through on the light bar and vents.", "WindowsSlot", items);
         box.SelectedIndex = slot ?? 0;
         var shown = slot;
         var changing = false;
@@ -270,7 +271,7 @@ internal sealed partial class EditorWindow
             problem.IsOpen = false;
             var (title, text, button) = chosen is { } n
                 ? ($"Use keyboard profile {n} for Windows?",
-                   $"Keyboard profile {n} is set to all lights off, so nothing shows through the colours Windows sends. What it holds now is backed up first, and Keyboard memory can put it back. Windows then asks to let this app change the driver's setting, and the keyboard lighting restarts.",
+                   $"Keyboard profile {n} is set up for Windows lighting, as Lenovo's software does, so nothing shows through the colours Windows sends. What it holds now is backed up first, and Keyboard memory can put it back. Windows then asks to let this app change the driver's setting, and the keyboard lighting restarts.",
                    $"Use profile {n}")
                 : ("Stop using a keyboard profile for Windows?",
                    "The driver goes back to the keyboard profile that is showing, whose lighting can show through. Windows asks to let this app change the driver's setting, and the keyboard lighting restarts.",
@@ -281,12 +282,12 @@ internal sealed partial class EditorWindow
                 return;
             }
             box.IsEnabled = false;
-            var failed = await _options.Memory.UseWindowsSlot(chosen, DrawnLayout);
+            var failed = await _options.Memory.UseWindowsSlot(chosen);
             box.IsEnabled = true;
             if (failed is null)
             {
                 shown = chosen;
-                Announce(chosen is { } done ? $"Windows lighting now runs over keyboard profile {done}, with every light off." : "Windows lighting now runs over the keyboard profile showing.");
+                Announce(chosen is { } done ? $"Windows lighting now runs over keyboard profile {done}, which shows nothing of its own." : "Windows lighting now runs over the keyboard profile showing.");
                 return;
             }
             Back();

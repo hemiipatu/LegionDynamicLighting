@@ -37,8 +37,7 @@ internal sealed partial class EditorWindow
     private Panel Into => _intoPanel ?? _details;
 
     /// <summary>The controls of the side panel and the layer settings, in tab order, that can take the focus.</summary>
-    private List<Control> Focusable() => new UIElement[] { _details, _inspector }.SelectMany(All).OfType<Control>()
-        .Where(c => c.IsEnabled && c.IsTabStop && AutomationProperties.GetAutomationId(c) is { Length: > 0 }).ToList();
+    private List<Control> Focusable() => [.. new UIElement[] { _details, _inspector }.SelectMany(All).OfType<Control>().Where(c => c.IsEnabled && c.IsTabStop && AutomationProperties.GetAutomationId(c) is { Length: > 0 })];
 
     // ---- Showing ----
 
@@ -409,7 +408,7 @@ internal sealed partial class EditorWindow
     private enum Layer { Colour, Effect }
 
     private ProfileDocument? _seenDoc;
-    private HashSet<object> _seenLayers = new(ReferenceEqualityComparer.Instance);
+    private HashSet<object> _seenLayers = [with(ReferenceEqualityComparer.Instance)];
 
     /// <summary>Makes a layer's row glow, as after it moved, so you can see where it went.</summary>
     private void GlowRow(string id) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
@@ -574,7 +573,7 @@ internal sealed partial class EditorWindow
         if (layer == Layer.Colour)
         {
             _selecting = true;
-            _keyboard.Select(Array.Empty<LampView>());
+            _keyboard.Select([]);
             _selecting = false;
         }
         Change($"Delete {name}", d =>
@@ -671,7 +670,7 @@ internal sealed partial class EditorWindow
     private void ShowEffect(int n, List<LampView> selected)
     {
         var effect = Doc.Effects[n];
-        EffectKinds.TryParse(effect.Type, out var kind);
+        _ = EffectKinds.TryParse(effect.Type, out var kind); // an unknown type shows as the first kind
         var (keys, zones) = Targets(selected);
         var total = Doc.Effects.Count;
 
@@ -915,7 +914,7 @@ internal sealed partial class EditorWindow
             {
                 flyout.Hide();
                 Finish();
-                AddEffect(kind, _keyboard.Selection.ToList());
+                AddEffect(kind, [.. _keyboard.Selection]);
             };
             Grid.SetColumn(tile, i % 4);
             Grid.SetRow(tile, i / 4);
@@ -944,7 +943,7 @@ internal sealed partial class EditorWindow
     /// <summary>Ctrl+G: makes a layer of the selected keys, in the colour most of them have.</summary>
     private void NewGroup()
     {
-        var keys = Targets(_keyboard.Selection.ToList()).Keys;
+        var keys = Targets([.. _keyboard.Selection]).Keys;
         if (keys.Count == 0 || _current?.Document is not { } doc)
         {
             Announce("Select the keys for the layer first.");
@@ -966,7 +965,7 @@ internal sealed partial class EditorWindow
         var effect = new ProfileEffect
         {
             Keys = keys.Count == 0 ? null : keys,
-            Zones = zones.Count == 0 ? null : zones.Select(LightingZones.FieldName).ToList(),
+            Zones = zones.Count == 0 ? null : [.. zones.Select(LightingZones.FieldName)],
         };
         effect.SetKind(kind, _keyboard.PaintColour);
         Change($"Add {EffectKinds.DisplayName(kind).ToLower(CultureInfo.CurrentCulture)}", d => d.Effects.Add(effect));
@@ -983,11 +982,11 @@ internal sealed partial class EditorWindow
 
     private static Rgb ParseColour(string text) => Rgb.TryParse(text, out var c) ? c : Rgb.Black;
 
-    private static List<Rgb> ColoursOf(ProfileEffect e) => e.Colours is { Count: > 0 } own ? own.Select(ParseColour).ToList()
+    private static List<Rgb> ColoursOf(ProfileEffect e) => e.Colours is { Count: > 0 } own ? [.. own.Select(ParseColour)]
         : EffectKinds.TryParse(e.Type, out var kind) && kind == EffectKind.Rain ? [new Rgb(0, 160, 255)]
-        : Enumerable.Range(0, 6).Select(i => EffectEngine.Hue(i / 6.0)).ToList();
+        : [.. Enumerable.Range(0, 6).Select(i => EffectEngine.Hue(i / 6.0))];
 
-    private static readonly double[] Percentages = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();
+    private static readonly double[] Percentages = [.. Enumerable.Range(0, 101).Select(i => i / 100.0)];
 
     private static string SizeName(EffectKind kind) => kind switch
     {
@@ -1336,7 +1335,7 @@ internal sealed partial class EditorWindow
             ToolTipService.SetToolTip(row, $"{name}\n{detail}");
         });
         if (section is not null && moveBy is not null)
-            Grip(holder, row, current, section, moveBy);
+            Grip(holder, current, section, moveBy);
         Into.Children.Add(holder);
         if (glow)
             Glow(holder);
@@ -1347,7 +1346,7 @@ internal sealed partial class EditorWindow
     /// layer. Dragging it slides the row within its section, the others making room; letting go moves the
     /// layer as Alt+Up and Alt+Down do, as one step to undo.
     /// </summary>
-    private void Grip(Grid holder, Button row, Func<bool> current, List<Grid> section, Action<int> moveBy)
+    private void Grip(Grid holder, Func<bool> current, List<Grid> section, Action<int> moveBy)
     {
         // Six dots in two columns, in the strip left of the swatch: after the open layer's mark, before the swatch.
         var dots = new Grid { RowSpacing = 2, ColumnSpacing = 2, Margin = new Thickness(7, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -1556,10 +1555,11 @@ internal sealed partial class EditorWindow
         return button;
     }
 
-    private static readonly HashSet<string> WindowsPrograms = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> WindowsPrograms =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "explorer", "ApplicationFrameHost", "TextInputHost", "SystemSettings", "ShellExperienceHost", "SearchHost", "StartMenuExperienceHost",
-    };
+    ];
 
     private static List<(string Program, string Title)> RunningPrograms()
     {
@@ -1580,6 +1580,6 @@ internal sealed partial class EditorWindow
                 }
             }
         }
-        return found.Values.ToList();
+        return [.. found.Values];
     }
 }

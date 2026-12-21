@@ -47,6 +47,12 @@
 /* While the host controls the lights, the frame is re-sent this often. */
 #define LDL_KEEPALIVE_MS 1000u
 
+/* How often, while Aurora runs on a set profile, the keyboard is checked for a switch to another. */
+#define LDL_PROFILE_CHECK_MS 1000u
+
+/* The pause after switching profile before Aurora starts again, as Lenovo's software leaves. */
+#define LDL_PROFILE_SWITCH_MS 100u
+
 /* AuroraProfile registry value meaning "use the profile the keyboard shows". */
 #define LDL_PROFILE_ACTIVE 0xFFFFFFFFu
 
@@ -69,6 +75,7 @@ typedef struct _DEVICE_CONTEXT {
     BOOLEAN AuroraRunning;
     BOOLEAN FrameDirty;
     ULONGLONG LastSendMs;
+    ULONGLONG LastProfileCheckMs;
 } DEVICE_CONTEXT, *PDEVICE_CONTEXT;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DEVICE_CONTEXT, GetDeviceContext);

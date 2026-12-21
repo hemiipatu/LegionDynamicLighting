@@ -32,8 +32,8 @@ internal sealed class LightingController : IDisposable
     }
 
     private readonly SynchronizationContext _ui;
-    private readonly Dictionary<string, Device> _devices = new();
-    private readonly HashSet<string> _ignored = new();
+    private readonly Dictionary<string, Device> _devices = [];
+    private readonly HashSet<string> _ignored = [];
     private DeviceWatcher? _watcher;
     private LightingProfile? _profile;
     private int _generation;
@@ -339,7 +339,7 @@ internal sealed class LightingController : IDisposable
     /// <summary>The planner's view of a LampArray: key lookups are cached per device.</summary>
     private sealed class WindowsLampLayout(LampArray lamps) : ILampLayout
     {
-        private readonly Dictionary<ushort, int[]> _keys = new();
+        private readonly Dictionary<ushort, int[]> _keys = [];
         private int[]? _accent;
 
         public int LampCount { get; } = lamps.LampCount;
@@ -360,7 +360,7 @@ internal sealed class LightingController : IDisposable
                 return [];
             float left = points.Min(p => p.X), top = points.Min(p => p.Y);
             var width = Math.Max(points.Max(p => p.X) - left, 1e-6f);
-            return points.Select(p => ((p.X - left) / width, (p.Y - top) / width)).ToArray();
+            return [.. points.Select(p => ((p.X - left) / width, (p.Y - top) / width))];
         }
 
         private Dictionary<int, LightingZone>? _zones;

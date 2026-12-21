@@ -6,6 +6,9 @@ namespace LegionLightingProfiles;
 
 internal static class Program
 {
+    /// <summary>Set by a second copy started while the app runs, to have the running one open its editor.</summary>
+    public const string OpenEditorEvent = @"Local\LegionLightingProfiles.OpenEditor";
+
     /// <summary>Where the exe is. BaseDirectory is where the single exe unpacked itself.</summary>
     public static string AppFolder => Path.GetDirectoryName(Environment.ProcessPath)!;
     public static string ProfilesFolder => Path.Combine(AppFolder, "profiles");
@@ -29,6 +32,13 @@ internal static class Program
         using var single = new Mutex(true, @"Local\LegionLightingProfiles", out var first);
         if (!first)
         {
+            // The running copy opens its editor instead.
+            if (EventWaitHandle.TryOpenExisting(OpenEditorEvent, out var open))
+            {
+                using (open)
+                    open.Set();
+                return 0;
+            }
             MessageBox.Show("Legion Lighting Profiles is already running (see the notification area).",
                 "Legion Lighting Profiles", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;

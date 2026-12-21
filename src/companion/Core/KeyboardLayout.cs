@@ -50,7 +50,7 @@ public sealed class KeyboardLayout
     private static KeyboardLayout Build(bool iso)
     {
         var keys = new List<KeyCap>();
-        float x = 0, y = 0;
+        float x, y;
         const float FRow = 0.75f;   // the function row is shorter
         const float Gap = 0.25f;    // gap below the function row
         const float Pad = 15.5f;    // where the numpad starts

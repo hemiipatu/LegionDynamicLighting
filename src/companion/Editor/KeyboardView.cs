@@ -143,7 +143,7 @@ internal sealed partial class KeyboardView : UserControl
             lamp.IsTabStop = _lamps.Count == 1;
             lamp.InvokeRequested += Act;
             lamp.SelectRequested += l => Select(new[] { l });
-            lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : Selection.Where(o => o != l).ToArray());
+            lamp.SelectionChangeRequested += (l, on) => Select(on ? Selection.Append(l).ToArray() : [.. Selection.Where(o => o != l)]);
         }
         _canvas.Children.Add(_box);
         // The engine's order: the keys (Fn too), then the zones as DrawnKeyboard lists them.
@@ -190,7 +190,7 @@ internal sealed partial class KeyboardView : UserControl
         _path = path;
         _document = document is null ? null : View(document);
         Refresh();
-        Select(Array.Empty<LampView>());
+        Select([]);
     }
 
     /// <summary>Makes it a picture only: no clicks, no focus, and one name for screen readers.</summary>
@@ -461,11 +461,9 @@ internal sealed partial class KeyboardView : UserControl
     {
         if (lamp == _hot)
             return;
-        if (_hot is not null)
-            _hot.IsHot = false;
+        _hot?.IsHot = false;
         _hot = lamp;
-        if (lamp is not null)
-            lamp.IsHot = true;
+        lamp?.IsHot = true;
         HotChanged?.Invoke(lamp);
     }
 
@@ -507,7 +505,7 @@ internal sealed partial class KeyboardView : UserControl
         {
             _gesture = right ? Gesture.Reset : Gesture.Paint;
             if (hit is null && !right)
-                Select(Array.Empty<LampView>()); // a click on the empty deck
+                Select([]); // a click on the empty deck
             else
                 Paint(hit);
         }
@@ -646,7 +644,7 @@ internal sealed partial class KeyboardView : UserControl
         else if (e.Key == VirtualKey.Enter && _document is not null)
             Picked?.Invoke(lamp);
         else if (e.Key == VirtualKey.Delete)
-            ResetWanted?.Invoke(lamp.IsSelected ? Selection.ToArray() : new[] { lamp });
+            ResetWanted?.Invoke(lamp.IsSelected ? [.. Selection] : new[] { lamp });
         else if (e.Key is not (VirtualKey.Left or VirtualKey.Right or VirtualKey.Up or VirtualKey.Down))
             return;
         e.Handled = true;
@@ -677,7 +675,7 @@ internal sealed partial class KeyboardView : UserControl
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Escape)
-            Select(Array.Empty<LampView>());
+            Select([]);
         else if (e.Key == VirtualKey.A && IsDown(VirtualKey.Control))
             SelectAllKeys();
         else
@@ -705,6 +703,6 @@ internal sealed partial class KeyboardView : UserControl
 
         public bool CanSelectMultiple => true;
         public bool IsSelectionRequired => false;
-        public IRawElementProviderSimple[] GetSelection() => View.Selection.Select(l => ProviderFromPeer(CreatePeerForElement(l))).ToArray();
+        public IRawElementProviderSimple[] GetSelection() => [.. View.Selection.Select(l => ProviderFromPeer(CreatePeerForElement(l)))];
     }
 }

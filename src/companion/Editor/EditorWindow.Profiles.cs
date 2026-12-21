@@ -189,7 +189,7 @@ internal sealed partial class EditorWindow
         try
         {
             // The same names for the punctuation keys as the drawing of the keyboard uses.
-            doc = ProfileDocument.FromFile(LltConverter.Convert(File.ReadAllText(path), name, Array.Empty<string>(), DrawnLayout, warnings), name);
+            doc = ProfileDocument.FromFile(LltConverter.Convert(File.ReadAllText(path), name, [], DrawnLayout, warnings), name);
         }
         catch (Exception e) when (e is ProfileException or IOException or UnauthorizedAccessException)
         {

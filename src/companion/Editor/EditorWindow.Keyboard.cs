@@ -116,7 +116,7 @@ internal sealed partial class EditorWindow
     /// <exception cref="ProfileException">It is not a backup of a keyboard profile.</exception>
     private static KeyboardBackup ReadBackup(string path)
     {
-        KeyboardBackup? backup = null;
+        KeyboardBackup? backup;
         try
         {
             backup = KeyboardBackup.FromJson(File.ReadAllText(path));

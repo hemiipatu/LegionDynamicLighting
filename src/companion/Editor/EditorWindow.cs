@@ -91,7 +91,8 @@ internal sealed partial class EditorWindow : Window
                     <Button x:Name="Live" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Top" Margin="12,-2,0,0" Padding="10,5,10,6" AutomationProperties.AutomationId="KeyboardStatus" AutomationProperties.LiveSetting="Polite">
                       <!-- Centred on the profile's name. The dot belongs to its words, so it sits closer to them than to the icon. -->
                       <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="&#xE765;" FontSize="16" VerticalAlignment="Center" Margin="0,2,0,0"/>
+                        <!-- Its outline ends on the words' baseline rather than being centred on them. -->
+                        <FontIcon Glyph="&#xE765;" FontSize="16" VerticalAlignment="Center" Margin="0,2.67,0,0"/>
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <Ellipse x:Name="LiveDot" Width="8" Height="8" VerticalAlignment="Center" Margin="0,2,0,0"/>
                           <TextBlock x:Name="LiveText" VerticalAlignment="Center"/>
@@ -101,7 +102,7 @@ internal sealed partial class EditorWindow : Window
                       <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight" ShouldConstrainToRootBounds="False">
                           <StackPanel Width="340" Spacing="12">
-                            <Grid ColumnSpacing="12">
+                            <Grid ColumnSpacing="12" Margin="16,0,0,0">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                               <StackPanel>
                                 <TextBlock Text="Show edits on the keyboard" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
@@ -110,15 +111,17 @@ internal sealed partial class EditorWindow : Window
                               <ToggleSwitch x:Name="LiveOn" Grid.Column="1" IsOn="True" OnContent="" OffContent="" MinWidth="0" Margin="0,0,-12,0" VerticalAlignment="Center" AutomationProperties.Name="Show edits on the keyboard" AutomationProperties.AutomationId="LightKeyboard"/>
                             </Grid>
                             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}"/>
-                            <!-- Everything starts at one left edge; the dot goes before the state's name, as on the button. -->
+                            <!-- The dot goes before the state's name, as on the button; everything else lines up with the
+                                 name (the dot's 8 px and its 8 px gap in), so the dot stands out at the edge, and text
+                                 keeps the same 16 px from the right. -->
                             <StackPanel Spacing="2">
                               <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Ellipse x:Name="LiveDot2" Width="8" Height="8" VerticalAlignment="Center" Margin="0,2,0,0"/>
                                 <TextBlock x:Name="LiveTitle" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                               </StackPanel>
-                              <TextBlock x:Name="LiveAbout" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                              <TextBlock x:Name="LiveAbout" TextWrapping="Wrap" Margin="16,0,16,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                             </StackPanel>
-                            <Grid x:Name="LiveFacts" ColumnSpacing="16" RowSpacing="4">
+                            <Grid x:Name="LiveFacts" ColumnSpacing="16" RowSpacing="4" Margin="16,0,16,0">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                               <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
                               <TextBlock Text="Keyboard" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
@@ -128,10 +131,11 @@ internal sealed partial class EditorWindow : Window
                               <TextBlock Grid.Row="2" Text="Lighting control" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                               <TextBlock x:Name="LiveControl" Grid.Row="2" Grid.Column="1" TextWrapping="Wrap"/>
                             </Grid>
-                            <Button x:Name="LiveFix" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" AutomationProperties.AutomationId="HowToFix">
+                            <Button x:Name="LiveFix" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" Margin="16,0,16,0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="HowToFix">
                               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE897;" FontSize="14"/><TextBlock Text="How to fix this"/></StackPanel>
                             </Button>
-                            <Button x:Name="LiveSettings" AutomationProperties.AutomationId="DynamicLightingSettings">
+                            <!-- As wide as the text above, inside the same 16 px either side, so the panel ends evenly. -->
+                            <Button x:Name="LiveSettings" Margin="16,0,16,0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="DynamicLightingSettings">
                               <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8A7;" FontSize="14"/><TextBlock Text="Dynamic Lighting settings"/></StackPanel>
                             </Button>
                           </StackPanel>
@@ -270,7 +274,6 @@ internal sealed partial class EditorWindow : Window
     private readonly ListView _profiles;
     private readonly StackPanel _details;
     private readonly KeyboardPreview _preview;
-    private readonly ScrollViewer _detailScroll;
     private readonly SplitView _listSplit, _detailSplit;
     private readonly TextBlock _profileName, _status, _listHeading;
     private readonly TextBox _nameEdit;
@@ -299,7 +302,6 @@ internal sealed partial class EditorWindow : Window
         T Part<T>(string name) => (T)_root.FindName(name);
         _profiles = Part<ListView>("Profiles");
         _details = Part<StackPanel>("Details");
-        _detailScroll = Part<ScrollViewer>("DetailScroll");
         _listSplit = Part<SplitView>("ListSplit");
         _detailSplit = Part<SplitView>("DetailSplit");
         _profileName = Part<TextBlock>("ProfileName");
@@ -732,10 +734,10 @@ internal sealed partial class EditorWindow : Window
     private void AfterColour()
     {
         Commit(ColourStep());
-        TellLocked(_keyboard.Selection.ToList());
+        TellLocked([.. _keyboard.Selection]);
         if (_current?.Document is not { } doc || _page == Page.Effect)
             return;
-        var keys = Targets(_keyboard.Selection.ToList()).Keys;
+        var keys = Targets([.. _keyboard.Selection]).Keys;
         if (keys.Count > 0 && keys.Select(doc.GroupOf).Distinct().ToList() is [{ } layer] && layer.Keys.Count == keys.Count)
             OpenPage(Page.Group, doc.Groups.IndexOf(layer), null);
         else
@@ -751,7 +753,7 @@ internal sealed partial class EditorWindow : Window
         foreach (var lamp in lamps.Where(l => l.Key is { } k && doc.GroupOf(k) is { Locked: true }))
             Motion.Shake(lamp);
         if (locked.Count > 0)
-            TellLocked(locked.Count == 1 ? locked[0].Name : Any(locked.Select(g => g.Name).ToList()), locked.Count == 1, keys: true);
+            TellLocked(locked.Count == 1 ? locked[0].Name : Any([.. locked.Select(g => g.Name)]), locked.Count == 1, keys: true);
     }
 
     /// <summary>A tip saying something is locked, by the selection when it is showing, and in the status for screen readers.</summary>
@@ -779,7 +781,7 @@ internal sealed partial class EditorWindow : Window
 
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _tipTimer; // kept, or it is collected before it fires
 
-    private string ColourStep() => $"Colour {CountLamps(_keyboard.Selection.ToList())}";
+    private string ColourStep() => $"Colour {CountLamps([.. _keyboard.Selection])}";
 
     /// <summary>Alt+click or Enter on a key: opens the layer it is in, or the base colour.</summary>
     private void OpenLayerOf(LampView lamp)
@@ -798,10 +800,10 @@ internal sealed partial class EditorWindow : Window
         if (_current?.Document is not { } doc || lamps.Count == 0)
             return;
         Finish();
-        ColourLamps(doc, lamps.ToList(), doc.Base);
+        ColourLamps(doc, [.. lamps], doc.Base);
         _keyboard.Refresh(doc);
-        Commit($"Reset {CountLamps(lamps.ToList())}");
-        TellLocked(lamps.ToList());
+        Commit($"Reset {CountLamps([.. lamps])}");
+        TellLocked([.. lamps]);
     }
 
     /// <summary>The colour most of the selected keys and zones show, or null with none selected.</summary>

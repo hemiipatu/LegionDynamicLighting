@@ -34,7 +34,7 @@ BOOL KeyboardGetProfile(_Inout_ PKEYBOARD Keyboard, _Out_ UCHAR *Profile);
 /* Starts or stops Aurora mode, in which the keyboard shows colours it is sent. */
 BOOL KeyboardAurora(_Inout_ PKEYBOARD Keyboard, _In_ BOOL Start, _In_ UCHAR Profile);
 
-/* Switches the keyboard to one of its stored profiles, by asking for that profile's effects. */
+/* Switches the keyboard to one of its stored profiles. */
 BOOL KeyboardShowProfile(_Inout_ PKEYBOARD Keyboard, _In_ UCHAR Profile);
 
 /* Sends the last complete LampArray frame as one Aurora bitmap. */

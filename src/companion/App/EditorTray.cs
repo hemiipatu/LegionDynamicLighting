@@ -34,16 +34,16 @@ internal sealed class EditorTray(SynchronizationContext ui, bool hasIdentity, st
 
     public Task<StartupState> Startup() => OnTray(Read);
 
-    public Task<StartupState> SetStartup(bool on) => OnTray(async () =>
+    public Task<StartupState> SetStartup(bool enabled) => OnTray(async () =>
     {
         if (!hasIdentity)
             return StartupState.Unavailable;
         try
         {
             var task = await StartupTask.GetAsync(taskId);
-            if (on && task.State == StartupTaskState.Disabled)
+            if (enabled && task.State == StartupTaskState.Disabled)
                 await task.RequestEnableAsync();
-            else if (!on && task.State == StartupTaskState.Enabled)
+            else if (!enabled && task.State == StartupTaskState.Enabled)
                 task.Disable();
         }
         catch (Exception e)

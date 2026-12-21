@@ -73,7 +73,7 @@ internal sealed class EffectPreview : Grid
         if (_engine?.UsesKeyPresses == true)
         {
             // A still picture taken just after a few presses, so the rings and glows show.
-            var at = kind == EffectKind.Ripple ? new[] { 0.3, 0.6 } : new[] { 0.45, 0.6, 0.72, 0.8, 0.86 };
+            var at = kind == EffectKind.Ripple ? new[] { 0.3, 0.6 } : [0.45, 0.6, 0.72, 0.8, 0.86];
             for (var i = 0; i < at.Length; i++)
                 _engine.Press(PressKeys[i], at[i]);
         }
