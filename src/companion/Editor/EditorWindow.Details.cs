@@ -91,6 +91,8 @@ internal sealed partial class EditorWindow
             if (_focusNext is not null || focused is not null)
                 Refocus(_focusNext ?? focused!, _focusNext is not null);
         }
+        else if (_focusNext is not null)
+            Refocus(_focusNext, opened: true); // already shown, such as a layer opened again to rename it
         _focusNext = null;
         Sync();
     }
@@ -457,7 +459,7 @@ internal sealed partial class EditorWindow
         Item("Move down", "\uE74B", () => MoveLayer(layer, n, -1), VirtualKey.Down, VirtualKeyModifiers.Menu, enabled: n > 0);
         menu.Items.Add(new MenuFlyoutSeparator());
         if (!effect)
-            Item("Rename", "\uE8AC", () => OpenPage(Page.Group, n, "GroupName"), VirtualKey.F2, enabled: !locked);
+            Item("Rename", "\uE8AC", () => RenameLayer(n), VirtualKey.F2, enabled: !locked);
         Item(locked ? "Unlock" : "Lock", locked ? "\uE785" : "\uE72E", () => ToggleLock(layer, n), VirtualKey.L, VirtualKeyModifiers.Control);
         Item(hidden ? "Show" : "Hide while editing", hidden ? "\uE7B3" : "\uED1A", () => ToggleHidden(layer, n));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -503,7 +505,19 @@ internal sealed partial class EditorWindow
     private void RenameOpenLayer()
     {
         if (OpenLayer is { Layer: Layer.Colour } open)
-            OpenPage(Page.Group, open.N, "GroupName");
+            RenameLayer(open.N);
+    }
+
+    /// <summary>Opens a colour layer with its name selected to type over.</summary>
+    private void RenameLayer(int n)
+    {
+        OpenPage(Page.Group, n, "GroupName");
+        // Again once a menu has closed and given the focus back to its button, which would take it from the name.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_page == Page.Group && _pageIndex == n)
+                Refocus("GroupName", opened: true);
+        });
     }
 
     /// <summary>Moves a layer up (drawn later, over the others) or down, and keeps its settings open.</summary>
@@ -1301,18 +1315,28 @@ internal sealed partial class EditorWindow
     {
         var box = Named(new TextBox { Header = label, MaxLength = 100 }, id);
         var typing = false;
+        string? before = null; // the name before this edit, to go back to if it is left blank
         box.TextChanged += (_, _) =>
         {
             // Also raised, later, for text set by the program; that is already the profile's.
             var text = box.Text.Trim();
             if (text.Length == 0 || text == get(Doc))
                 return;
+            if (_pending != step)
+                before = get(Doc);
             typing = true;
             Change(step, d => set(d, text), done: false);
             typing = false;
         };
         void Done()
         {
+            // Left blank: it keeps the name it had, and the edit leaves nothing to undo.
+            if (box.Text.Trim().Length == 0 && _pending == step && before is not null)
+            {
+                var name = before;
+                Change(step, d => set(d, name), done: false);
+            }
+            before = null;
             if (_pending == step)
                 Finish();
             Sync();
