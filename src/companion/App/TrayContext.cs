@@ -19,6 +19,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _problems = new("Show problems...");
     private readonly ToolStripMenuItem _startup = new("Start with Windows");
     private readonly ToolStripMenuItem _update = new() { Visible = false };
+    private readonly ToolStripMenuItem _clash = new() { Visible = false };
     private static readonly Version AppVersion = typeof(TrayContext).Assembly.GetName().Version ?? new Version(0, 0);
     private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(2), UpdateCheckRetry = TimeSpan.FromHours(1), UpdateCheckLook = TimeSpan.FromMinutes(10);
     private DateTime _nextUpdateCheck, _nextBackup;
@@ -53,6 +54,11 @@ internal sealed class TrayContext : ApplicationContext
     private bool _checkingDriver;
     private DriverNotice? _driverNotice;
     private bool _hadKeyboard;
+
+    // Other programs lighting the keyboard, looked for while it is there.
+    private DateTime _nextClashCheck;
+    private bool _checkingClash;
+    private readonly HashSet<string> _toldClashes = []; // each is notified once a run
     private string? _shownNotice;
 
     public TrayContext()
@@ -62,6 +68,7 @@ internal sealed class TrayContext : ApplicationContext
         [
             _status,
             _device,
+            _clash,
             new ToolStripSeparator(),
             new ToolStripMenuItem("Edit profiles...", null, (_, _) => OpenEditor()) { Font = new Font(menu.Font, FontStyle.Bold) },
             _pause,
@@ -96,6 +103,7 @@ internal sealed class TrayContext : ApplicationContext
         _nextBackup = _started + TimeSpan.FromMinutes(1);
         ShowUpdate(UpdateState.Load(AppFiles.DataFolder));
         _device.Click += (_, _) => OpenDriverHelp();
+        _clash.Click += (_, _) => OpenUrl(LightingClash.HelpUrl);
         _nextDriverCheck = _started + FirstDriverCheck;
 
         // The menu above created the WinForms synchronisation context; device events use it.
@@ -184,6 +192,7 @@ internal sealed class TrayContext : ApplicationContext
 
         FollowForeground();
         CheckDriver();
+        CheckClash();
         UpdateMenu();
     }
 
@@ -251,6 +260,44 @@ internal sealed class TrayContext : ApplicationContext
                 _icon.ShowBalloonTip(10000, "Keyboard not found", _driverNotice.Message, ToolTipIcon.Warning);
             }
             UpdateMenu();
+        }, null), TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Lenovo's programs and Lenovo Legion Toolkit send the keyboard their own lighting, which shows as
+    /// wrong or flickering colours. The menu names one while it runs, and a notification says so once.
+    /// </summary>
+    private void CheckClash()
+    {
+        if (_lighting.DeviceCount == 0)
+        {
+            _clash.Visible = false;
+            return;
+        }
+        if (_checkingClash || DateTime.UtcNow < _nextClashCheck)
+            return;
+        _checkingClash = true;
+        _nextClashCheck = DateTime.UtcNow + DriverCheckInterval;
+        _ = Task.Run(ClashCheck.Find).ContinueWith(t => _ui.Post(_ =>
+        {
+            _checkingClash = false;
+            if (t.Exception is { } e)
+            {
+                Log.Write($"Could not look for other lighting programs: {e.InnerException?.Message ?? e.Message}");
+                return;
+            }
+            var clashes = t.Result;
+            _clash.Visible = clashes.Count > 0 && _lighting.DeviceCount > 0;
+            if (!_clash.Visible)
+                return;
+            _clash.Text = $"{string.Join(", ", clashes.Select(c => c.Program))} may take the keyboard...";
+            var untold = clashes.Where(c => _toldClashes.Add(c.Program)).ToList();
+            if (untold.Count == 0)
+                return;
+            Log.Write($"May take the keyboard: {string.Join(", ", untold.Select(c => c.Program))}");
+            _balloonClick = () => OpenUrl(LightingClash.HelpUrl);
+            _icon.ShowBalloonTip(10000, "Another program may take the keyboard",
+                string.Join(" ", untold.Select(c => $"{c.Program} can light the keyboard over your profiles. {c.Advice}")) + " Click for the steps.", ToolTipIcon.Warning);
         }, null), TaskScheduler.Default);
     }
 

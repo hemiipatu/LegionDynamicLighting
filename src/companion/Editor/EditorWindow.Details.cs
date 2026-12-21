@@ -1688,7 +1688,7 @@ internal sealed partial class EditorWindow
 
     // ---- Adding a game ----
 
-    /// <summary>The games to choose from are the programs with a window, with typing and browsing for the rest.</summary>
+    /// <summary>The games to choose from are the programs with a window and the games Windows knows, with typing and browsing for the rest.</summary>
     private DropDownButton GameButton()
     {
         var button = Named(Load<DropDownButton>("""
@@ -1698,7 +1698,12 @@ internal sealed partial class EditorWindow
                   <StackPanel Width="312" Spacing="12">
                     <TextBlock Text="Running now" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
                     <TextBlock Text="Start the game first and it is listed here." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0"/>
-                    <ListView x:Name="Running" MaxHeight="260" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="RunningPrograms" AutomationProperties.Name="Running now"/>
+                    <ListView x:Name="Running" MaxHeight="200" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="RunningPrograms" AutomationProperties.Name="Running now"/>
+                    <StackPanel x:Name="KnownPart" Spacing="12" Visibility="Collapsed">
+                      <TextBlock Text="Played on this PC" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                      <TextBlock Text="Games Windows has recognised." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,-8,0,0"/>
+                      <ListView x:Name="Known" MaxHeight="200" SelectionMode="None" IsItemClickEnabled="True" Margin="-12,0" AutomationProperties.AutomationId="KnownGames" AutomationProperties.Name="Played on this PC"/>
+                    </StackPanel>
                     <Grid ColumnSpacing="8">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <TextBox x:Name="Typed" Header="Or type its program name" PlaceholderText="game.exe" AutomationProperties.AutomationId="GameName"/>
@@ -1712,6 +1717,8 @@ internal sealed partial class EditorWindow
             """), "AddGame");
         var flyout = (Flyout)button.Flyout;
         var running = (ListView)button.FindName("Running");
+        var known = (ListView)button.FindName("Known");
+        var knownPart = (StackPanel)button.FindName("KnownPart");
         var typed = (TextBox)button.FindName("Typed");
         var add = (Button)button.FindName("Add");
         void Use(string program)
@@ -1729,28 +1736,32 @@ internal sealed partial class EditorWindow
         {
             typed.Text = "";
             running.Items.Clear();
-            foreach (var (program, title) in await Task.Run(RunningPrograms))
+            known.Items.Clear();
+            var used = Doc.Games.ToList();
+            var (now, others) = await Task.Run(() =>
             {
-                var row = Load<StackPanel>("""
-                    <StackPanel Padding="0,6">
-                      <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                      <TextBlock x:Name="Program" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    """);
-                ((TextBlock)row.FindName("Title")).Text = title;
-                ((TextBlock)row.FindName("Program")).Text = program;
-                var item = new ListViewItem { Content = row, Tag = program, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                AutomationProperties.SetName(item, $"{title}, {program}");
-                running.Items.Add(item);
-            }
+                var programs = RunningPrograms();
+                return (programs, GamesWindowsKnows([.. used, .. programs.Select(p => p.Program)]));
+            });
+            // Opened again meanwhile: only the last look fills the lists.
+            running.Items.Clear();
+            known.Items.Clear();
+            foreach (var (program, title) in now)
+                running.Items.Add(ProgramRow(program, title));
+            foreach (var (program, title) in others)
+                known.Items.Add(ProgramRow(program, title));
+            knownPart.Visibility = others.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         };
-        // Clicking an item made here reports what is in it rather than the item.
-        running.ItemClick += (_, e) =>
+        foreach (var list in new[] { running, known })
         {
-            var item = running.Items.OfType<ListViewItem>().FirstOrDefault(i => ReferenceEquals(i, e.ClickedItem) || ReferenceEquals(i.Content, e.ClickedItem));
-            if (item?.Tag is string program)
-                Use(program);
-        };
+            // Clicking an item made here reports what is in it rather than the item.
+            list.ItemClick += (_, e) =>
+            {
+                var item = list.Items.OfType<ListViewItem>().FirstOrDefault(i => ReferenceEquals(i, e.ClickedItem) || ReferenceEquals(i.Content, e.ClickedItem));
+                if (item?.Tag is string program)
+                    Use(program);
+            };
+        }
         typed.TextChanged += (_, _) => add.IsEnabled = new ProfileDocument().AddGame(typed.Text);
         typed.KeyDown += (_, e) =>
         {
@@ -1769,6 +1780,21 @@ internal sealed partial class EditorWindow
                 Use(file.Path);
         };
         return button;
+    }
+
+    private static ListViewItem ProgramRow(string program, string title)
+    {
+        var row = Load<StackPanel>("""
+            <StackPanel Padding="0,6">
+              <TextBlock x:Name="Title" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+              <TextBlock x:Name="Program" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            """);
+        ((TextBlock)row.FindName("Title")).Text = title;
+        ((TextBlock)row.FindName("Program")).Text = program;
+        var item = new ListViewItem { Content = row, Tag = program, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(item, $"{title}, {program}");
+        return item;
     }
 
     private static readonly HashSet<string> WindowsPrograms =
@@ -1797,5 +1823,35 @@ internal sealed partial class EditorWindow
             }
         }
         return [.. found.Values];
+    }
+
+    /// <summary>The games Windows has noted for this user (Game Bar and Game Mode go by the same list). It is only read.</summary>
+    private static List<(string Program, string Title)> GamesWindowsKnows(List<string> listed)
+    {
+        var paths = new List<string?>();
+        try
+        {
+            using var store = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children");
+            foreach (var name in store?.GetSubKeyNames() ?? [])
+            {
+                using var game = store!.OpenSubKey(name);
+                paths.Add(game?.GetValue("MatchedExeFullPath") as string);
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // The rest of the list still works.
+        }
+        return KnownGames.Choose(paths, listed, System.IO.File.Exists, path =>
+        {
+            try
+            {
+                return System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductName;
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        });
     }
 }
