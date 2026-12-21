@@ -64,7 +64,7 @@ typedef struct _DEVICE_CONTEXT {
     sp_geometry Geometry;
     ULONG ConfiguredProfile;
     UCHAR AuroraProfile;
-    UCHAR ShownProfile;    /* the profile to go back to when Aurora ends, if RestoreProfile */
+    UCHAR ShownProfile;    /* the profile the keyboard showed before Aurora, to go back to (0 if none yet) */
     BOOLEAN RestoreProfile;
     BOOLEAN AuroraRunning;
     BOOLEAN FrameDirty;

@@ -152,17 +152,21 @@ static VOID StartAurora(_Inout_ PDEVICE_CONTEXT Context)
     if (Context->AuroraRunning || Context->Keyboard.Handle == INVALID_HANDLE_VALUE) {
         return;
     }
-    Context->RestoreProfile = FALSE;
     if (Context->ConfiguredProfile <= 0xFF) {
+        UCHAR showing;
+
         profile = (UCHAR)Context->ConfiguredProfile;
         /*
          * Aurora on a set profile leaves the keyboard on it afterwards, so the one it was
-         * showing is noted and switched back to when Windows hands the lighting back.
+         * showing is noted and switched back to when Windows hands the lighting back. If the
+         * keyboard is already on the set profile (it was not handed back last time), the one
+         * noted before is kept.
          */
-        if (KeyboardGetProfile(&Context->Keyboard, &Context->ShownProfile) &&
-            Context->ShownProfile != profile && Context->ShownProfile >= 1 && Context->ShownProfile <= 6) {
-            Context->RestoreProfile = TRUE;
+        if (KeyboardGetProfile(&Context->Keyboard, &showing) && showing != profile && showing >= 1 && showing <= 6) {
+            Context->ShownProfile = showing;
         }
+        Context->RestoreProfile = (BOOLEAN)(Context->ShownProfile >= 1 && Context->ShownProfile <= 6 &&
+                                            Context->ShownProfile != profile);
     } else if (!KeyboardGetProfile(&Context->Keyboard, &profile)) {
         return;
     }
@@ -185,7 +189,6 @@ static VOID StopAurora(_Inout_ PDEVICE_CONTEXT Context)
             KeyboardShowProfile(&Context->Keyboard, Context->ShownProfile);
         }
     }
-    Context->RestoreProfile = FALSE;
     Context->AuroraRunning = FALSE;
     Context->FrameDirty = FALSE;
 }
