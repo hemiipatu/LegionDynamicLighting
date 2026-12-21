@@ -379,12 +379,12 @@ Not checked yet:
 
 Legion Lighting Profiles, on the same laptop:
 
-- **Tested:** switching layouts with games, the idle layout, the profile editor with its live colours on the keyboard, **Save to keyboard**, and the editor with Narrator and a contrast theme.
+- **Tested:** switching layouts with games, the idle layout, the profile editor with its live colours on the keyboard, **Save to keyboard** with fixed colours and a wave, **Report your keyboard**, the notification when Lenovo Legion Toolkit may take the keyboard, installing with `Install-LegionLightingProfiles.ps1`, and the editor with Narrator and a contrast theme.
 - **Not checked yet:**
-  - The current version installed with `Install-LegionLightingProfiles.ps1`, including **Start with Windows**; it has been run straight from its folder.
-  - How effects saved to the keyboard look, and how close they are to the app's own.
+  - **Start with Windows**.
+  - How the other effects saved to the keyboard look, and how close they are to the app's own.
   - Animated effects imported from a real Lenovo Legion Toolkit export, and how close they look to the originals.
-  - The notification and menu line when another program may take the keyboard. The check behind it was tried on Windows against a stand-in named like Lenovo Legion Toolkit.
+  - The notification when Lenovo Vantage or Legion Zone may take the keyboard.
   - The notification when the keyboard is not found. The check behind it was tried on Windows against a working driver, a missing one and a left-over device.
 
 Tried and dropped: showing the logo, vents and light bar as separate Dynamic Lighting devices. Windows named every one after the PC and showed the same picture, because a root-enumerated device belongs to the PC's own device container, and the lighting became unreliable. Settings can only colour a whole device, so separate zones would need an app that sets individual lamps.
