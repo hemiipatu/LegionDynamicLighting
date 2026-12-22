@@ -360,7 +360,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CodeQL scans the driver, the app and the GitHub Actions workflows on pushes, pull requests, and weekly.
 - Dependabot checks weekly for updates to the GitHub Actions and the app's NuGet packages.
 - New bug reports are labelled by the part they are about, and asked for any missing version or laptop model.
-- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not.
+- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not. While that issue is open it checks daily, and closes it once the version is back.
 
 ## 🧪 What Still Needs Testing
 
