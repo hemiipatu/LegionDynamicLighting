@@ -443,6 +443,7 @@ tools/package-companion.sh
 | `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | Windows, WSL |
 | `tools/merge-resources.py` | Merges WinUI's resource files for the app | Windows, WSL |
 | `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
+| `tools/make-icons.py` | Redraws the app icon and its logos in `src/companion/Package/Assets` (needs Pillow) | Windows, WSL |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
