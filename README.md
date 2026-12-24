@@ -375,7 +375,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CodeQL scans the driver, the app and the GitHub Actions workflows on pushes, pull requests, and weekly.
 - Dependabot checks weekly for updates to the GitHub Actions and the app's NuGet packages.
 - New bug reports are labelled by the part they are about, and asked for any missing version or laptop model.
-- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not.
+- A weekly check makes sure nuget.org still has the build tools version the app's install script downloads, and opens an issue if not. While that issue is open it checks daily, and closes it once the version is back.
 
 ## 🧪 What Still Needs Testing
 
@@ -473,6 +473,7 @@ The ones in the repository were taken at 150% display scale.
 | `tools/package-companion.sh` | Builds the app into `dist/LegionLightingProfiles/` with a zip and checksum | Windows, WSL |
 | `tools/merge-resources.py` | Merges WinUI's resource files for the app | Windows, WSL |
 | `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
+| `tools/make-icons.py` | Redraws the app icon and its logos in `src/companion/Package/Assets` (needs Pillow) | Windows, WSL |
 | `tools/screenshots/take.ps1` | Retakes the screenshots in `docs/images/` | Windows |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
