@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
 namespace LegionLightingProfiles.Core;
 
 /// <summary>
@@ -59,6 +62,19 @@ public static class AppFiles
             }
         }
         return moved;
+    }
+
+    /// <summary>Reads a JSON file the app wrote; null if it is missing or cannot be read.</summary>
+    internal static T? ReadJson<T>(string path, JsonTypeInfo<T> type) where T : class
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(File.ReadAllText(path), type);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

@@ -28,11 +28,15 @@ Types:
 
 Scopes: `core` (src/core), `driver` (src/driver), `tests`, `docs`.
 Keep the subject lowercase, under ~72 characters, without a trailing full stop.
+Write in British English (behaviour, colour, licence) and dates as 1 December 2026.
 
 ## Pull requests
 
 Open a pull request against `master` and fill in the template: summary, changed files, why, impact and testing.
 Tick only the checks you actually ran.
+
+Pull requests are squash-merged, so the title becomes the commit message and the line in the release notes: write it as
+a Conventional Commit too. Keep a bug fix in its own `fix:` pull request, so the notes list it under Fixes.
 
 By opening a pull request you agree that your work is licensed under the GPL v3 with the additional permission in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md), and confirm that you may license it that way. Code copied from another GPL project cannot be accepted unless its authors agree to that permission too.
 
@@ -45,6 +49,16 @@ make -C tests
 ```
 
 The driver itself only builds with the Windows Driver Kit; CI builds it on every push and pull request.
+
+## Build output
+
+Packaged files go in `dist/` at the repository root, and the driver's own build files in `build/`. Git ignores both.
+
+| Path | Contents |
+| --- | --- |
+| `dist/LegionLightingProfiles/` | the app, ready to run |
+| `dist/LegionDynamicLighting/` | the driver package, built by CI |
+| `dist/` | zips and checksums |
 
 ## Releases
 

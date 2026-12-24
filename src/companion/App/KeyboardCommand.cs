@@ -43,11 +43,7 @@ internal static class KeyboardCommand
                             ? n : throw new ArgumentException($"--slot must be {SpectrumProtocol.FirstSlot} to {SpectrumProtocol.LastSlot}, not '{s}'");
                         break;
                     case "--out": outPath = Value(); break;
-                    case "--layout":
-                        var v = Value();
-                        if (!Enum.TryParse(v, true, out layout) || !Enum.IsDefined(layout))
-                            throw new ArgumentException($"--layout must be auto, us or uk, not '{v}'");
-                        break;
+                    case "--layout": layout = ImportCommand.ParseLayout(Value()); break;
                     case "-h" or "--help" or "/?":
                         output.WriteLine(Usage);
                         return 0;

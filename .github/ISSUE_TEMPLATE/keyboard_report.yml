@@ -3,6 +3,7 @@ description: "Share what your Legion keyboard says about its lights, so your mod
 title: "[Keyboard]: "
 labels: ["enhancement"]
 type: Task
+assignees: ["hemiipatu"]
 body:
   - type: markdown
     attributes:
