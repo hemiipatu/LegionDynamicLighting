@@ -106,17 +106,8 @@ public sealed class KeyboardSlotRecords
     }
 
     /// <summary>The records in a folder; none if the file is missing or cannot be read.</summary>
-    public static KeyboardSlotRecords Load(string folder)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(folder, FileName)), KeyboardSlotRecordsJsonContext.Default.KeyboardSlotRecords) ?? new();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return new();
-        }
-    }
+    public static KeyboardSlotRecords Load(string folder) =>
+        AppFiles.ReadJson(Path.Combine(folder, FileName), KeyboardSlotRecordsJsonContext.Default.KeyboardSlotRecords) ?? new();
 
     /// <exception cref="IOException">It could not be written.</exception>
     public void Save(string folder) =>

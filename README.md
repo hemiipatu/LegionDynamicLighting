@@ -111,7 +111,7 @@ Everything stays in the app folder, so it can live on any drive:
 
 To run, the app also unpacks itself (about 190 MB) into `%TEMP%\.net\LegionLightingProfiles`. When it starts, it deletes the copies other versions left there.
 
-Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
+Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#️-configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
 
 ### Editing Profiles
 
