@@ -54,3 +54,30 @@ ipch/
 
 # Build output
 build/
+
+# .NET build output and logs
+x86/
+[Ll]og/
+
+# Test results
+[Tt]est[Rr]esult*/
+*.coverage
+*.coveragexml
+
+# Visual Studio (.NET)
+*.rsuser
+*.userosscache
+*.sln.docstates
+**/Properties/launchSettings.json
+
+# NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+
+# ReSharper and Rider
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+*.sln.iml
