@@ -41,11 +41,7 @@ public static class ImportCommand
                 case "--name": name = Value(); break;
                 case "--out": outPath = Value(); break;
                 case "--force": force = true; break;
-                case "--layout":
-                    var v = Value();
-                    if (!Enum.TryParse(v, true, out layout) || !Enum.IsDefined(layout))
-                        throw new ArgumentException($"--layout must be auto, us or uk, not '{v}'");
-                    break;
+                case "--layout": layout = ParseLayout(Value()); break;
                 case "-h" or "--help" or "/?":
                     output.WriteLine(Usage);
                     return 0;
@@ -93,4 +89,10 @@ public static class ImportCommand
             return 2;
         }
     }
+
+    /// <summary>Reads a --layout option's value, for every command that has one.</summary>
+    /// <exception cref="ArgumentException">It is not a layout.</exception>
+    public static WindowsKeyboardLayout ParseLayout(string value) =>
+        Enum.TryParse<WindowsKeyboardLayout>(value, true, out var layout) && Enum.IsDefined(layout)
+            ? layout : throw new ArgumentException($"--layout must be auto, us or uk, not '{value}'");
 }

@@ -126,17 +126,8 @@ public sealed class UpdateState
         Published = release?.Published;
     }
 
-    public static UpdateState Load(string folder)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize(File.ReadAllText(Path.Combine(folder, FileName)), UpdateStateJsonContext.Default.UpdateState) ?? new();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return new();
-        }
-    }
+    public static UpdateState Load(string folder) =>
+        AppFiles.ReadJson(Path.Combine(folder, FileName), UpdateStateJsonContext.Default.UpdateState) ?? new();
 
     /// <exception cref="IOException">It could not be written.</exception>
     public void Save(string folder) =>
