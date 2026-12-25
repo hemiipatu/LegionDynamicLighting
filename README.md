@@ -264,6 +264,8 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
+│   ├── images/                         (Screenshots)
+│   ├── site/                           (Pages for hemiipatu.github.io)
 │   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
 ├── src/
@@ -456,6 +458,7 @@ tools/package-companion.sh
 | `.github/ISSUE_TEMPLATE/keyboard_report.yml` | Form for sharing a keyboard report from another laptop | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
+| `docs/site/` | Pages for the website, [hemiipatu.github.io](https://hemiipatu.github.io/) | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
