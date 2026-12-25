@@ -272,8 +272,10 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
-│   ├── images/                         (Screenshots for the README and the gallery)
-│   │   └── gallery/                    (Screenshots only shown in the gallery)
+│   ├── images/                         (Screenshots for the README, the gallery and the website)
+│   │   ├── gallery/                    (Screenshots only shown in the gallery)
+│   │   └── light/                      (Light versions of dark screenshots, for the website)
+│   ├── site/                           (Pages for hemiipatu.github.io)
 │   ├── GALLERY.md                      (Screenshots of every part of the app)
 │   ├── releases/                       (Introductions for the release notes)
 │   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
@@ -490,6 +492,7 @@ The ones in the repository were taken at 150% display scale.
 | `docs/releases/` | Introductions for the release notes, one file per version | All |
 | `docs/GALLERY.md` | Screenshots of every part of the app, for showing it off | All |
 | `docs/images/` | Screenshots used in this file and the gallery | All |
+| `docs/site/` | Pages for the website, [hemiipatu.github.io](https://hemiipatu.github.io/) | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
 | `THIRD_PARTY_NOTICES.md` | Credits and licences of referenced work | All |
