@@ -7,11 +7,11 @@ Lenovo Legion laptops from before 2025 don't show up in Windows' Dynamic Lightin
 
 <!-- keyboard -->
 
-## Not released yet
+## An early version
 
-Version 0.1.0 is being prepared. Test builds are available now, from GitHub, if you are signed in there. It has been tested on one laptop, the Legion 7 16IAX7.
+Version 0.1.0 is the first release. It has been tested on one laptop, the Legion 7 16IAX7.
 
-**[Install a test build](../INSTALLATION_GUIDE.md)** [Check your keyboard is supported](keyboards.md)
+**[Install it](../INSTALLATION_GUIDE.md)** [Check your keyboard is supported](keyboards.md)
 
 <!-- columns -->
 

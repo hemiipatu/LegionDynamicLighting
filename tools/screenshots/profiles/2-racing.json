@@ -1,0 +1,19 @@
+{
+  "name": "Racing game",
+  "games": [
+    "racing.exe"
+  ],
+  "base": "#FF5000",
+  "effects": [
+    {
+      "type": "gradient",
+      "colours": [
+        "#FFAA00",
+        "#FF3C00",
+        "#FF0066",
+        "#6500FF"
+      ],
+      "direction": "right"
+    }
+  ]
+}

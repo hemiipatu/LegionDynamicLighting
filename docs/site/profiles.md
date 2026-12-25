@@ -13,7 +13,7 @@ Skip this if you don't use Lenovo Legion Toolkit, or don't want to reuse its lay
 
 ### Step 2: Download the app
 
-Download **LegionLightingProfiles-x64** from the same [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) as the driver. Extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`, because the app runs from that folder.
+Download `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver. Extract it and move the `LegionLightingProfiles` folder inside it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`, because the app runs from there.
 
 ### Step 3: Register it with Windows
 

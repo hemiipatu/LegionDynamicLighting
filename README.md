@@ -1,6 +1,6 @@
 # LegionDynamicLighting
 
-> A user-mode driver that makes the Lenovo Legion Spectrum per-key RGB keyboard a Windows Dynamic Lighting (HID LampArray) device.
+> Windows Dynamic Lighting for Lenovo Legion Spectrum per-key RGB keyboards: a user-mode driver, and an app for per-game lighting profiles.
 
 ![GitHub issues](https://img.shields.io/github/issues/hemiipatu/LegionDynamicLighting?style=for-the-badge)
 ![GitHub closed issues](https://img.shields.io/github/issues-closed/hemiipatu/LegionDynamicLighting?style=for-the-badge)
@@ -15,6 +15,12 @@
 ## 📋 Overview
 
 **LegionDynamicLighting** lets Windows Dynamic Lighting (Settings > Personalization > Dynamic Lighting) control the per-key RGB keyboard on Lenovo Legion laptops from before 2025, such as the Legion 7 16IAX7. Those keyboards use Lenovo's own lighting protocol rather than the HID LampArray standard Dynamic Lighting needs, so Windows does not list them. This driver creates a virtual LampArray device and passes the colours Windows sets on to the real keyboard.
+
+It comes with an optional app, [Legion Lighting Profiles](#-per-game-lighting-profiles), for your own layout in each game:
+
+![The profile editor in the dark theme: a drawn keyboard showing a rainbow wave, with the profiles on the left and the profile's layers on the right](docs/images/editor.png)
+
+More screenshots, including effects, selecting keys and Settings, are in the [Gallery](docs/GALLERY.md).
 
 ### What It Does
 
@@ -53,7 +59,7 @@ To check a laptop: in Device Manager, open **Human Interface Devices** and look 
 
 For the full steps and what each one changes, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
 
-1. **Download** the `LegionDynamicLighting-x64-unsigned` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it.
+1. **Download** `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it.
 
 2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in the extracted folder:
    ```powershell
@@ -70,11 +76,13 @@ For the full steps and what each one changes, see the [Installation Guide](docs/
 
 5. **Open Settings > Personalization > Dynamic Lighting.** The keyboard appears as **Legion Spectrum Keyboard (LampArray)**.
 
-To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
+To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1` (as administrator).
 
 ## 🎮 Per-Game Lighting Profiles
 
 **Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
+
+![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange, and each colour listed as a layer on the right](docs/images/game-layout.png)
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to colour keys, the light bar, vents and logo in layers on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
@@ -88,7 +96,7 @@ To remove everything again: `powershell -ExecutionPolicy Bypass -File .\Uninstal
 
 ### Install
 
-1. **Download** the `LegionLightingProfiles-x64` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
+1. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
 2. **Register it** (no administrator rights needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
@@ -111,7 +119,7 @@ Everything stays in the app folder, so it can live on any drive:
 
 To run, the app also unpacks itself (about 190 MB) into `%TEMP%\.net\LegionLightingProfiles`. When it starts, it deletes the copies other versions left there.
 
-Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again.
+Versions before the `data` folder kept these files beside the app; the app moves them into `data` when it starts. The keyboard profile for Windows is also kept by the driver in the registry (see [Configuration](#️-configuration)). Uninstalling the driver removes the certificate too, after which Windows no longer trusts the app's package: install the driver and then this app again. [Updating](docs/INSTALLATION_GUIDE.md#-updating) the driver does the same.
 
 ### Editing Profiles
 
@@ -131,7 +139,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
 - **Backups:** each day the profiles or settings change, the tray app saves a copy of them all as a `.zip` in `backups` beside the profiles folder, or a folder you choose in **Settings** (if that folder can't be used, backups go beside the profiles and Settings says so). The editor also backs up before deleting a profile and before a restore. The newest 30 are kept (1 to 365 in Settings). **Restore...** lists them and backs up what you have first, so a restore can be undone; **Also restore settings** brings back the theme, layout, update and backup settings too. **Export...** and **Import...** move everything to another PC as one `.zip`.
 - **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed. Small animations show what changed (keys selected, a layer added or moved, a locked key refusing, the keyboard's status); none loops, and with **Animation effects** off in Windows' accessibility settings they all happen at once.
-- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version, links to the guide, issues, the log file and the licences, and **Report your keyboard** (see [Reporting your keyboard](#reporting-your-keyboard)). Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
+- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; **Keyboard profile for Windows**, which sets one of the keyboard's own profiles aside so it does not show through while Windows lights the keyboard (see `AuroraProfile` under [Configuration](#️-configuration)); the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version, links to the guide, issues, the log file and the licences, and **Report your keyboard** (see [Reporting your keyboard](#reporting-your-keyboard)). Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
 
 ### Profiles
 
@@ -264,9 +272,13 @@ LegionDynamicLighting/
 │   ├── workflows/                      (CI, CodeQL, releases, issue triage and health checks)
 │   └── pull_request_template.md        (Pull request checklist)
 ├── docs/
-│   ├── images/                         (Screenshots)
+│   ├── images/                         (Screenshots for the README, the gallery and the website)
+│   │   ├── gallery/                    (Screenshots only shown in the gallery)
+│   │   └── light/                      (Light versions of dark screenshots, for the website)
 │   ├── site/                           (Pages for hemiipatu.github.io)
-│   └── INSTALLATION_GUIDE.md           (Signing, installation and removal)
+│   ├── GALLERY.md                      (Screenshots of every part of the app)
+│   ├── releases/                       (Introductions for the release notes)
+│   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
 ├── src/
 │   ├── companion/                      (Legion Lighting Profiles: per-game layouts, C# / .NET 10)
@@ -280,6 +292,7 @@ LegionDynamicLighting/
 │   └── driver/                         (UMDF 2 HID minidriver, INF and project)
 ├── tests/                              (Unit tests for src/core, run with make; keyboards/ holds keyboard reports)
 ├── tools/                              (package-companion.sh: builds the app into dist/; scripts its build uses)
+│   └── screenshots/                    (Retakes the screenshots, with made-up profiles)
 ├── CONTRIBUTING.md                     (Commit message conventions)
 ├── LegionDynamicLighting.sln           (Visual Studio solution)
 ├── LICENSE
@@ -349,9 +362,11 @@ Optional `REG_DWORD` values in the device's `Device Parameters` registry key: `H
 
 - The driver runs in user mode, inside the Windows Driver Foundation host process (`WUDFHost.exe`), not in the kernel. A crash restarts the host rather than stopping Windows.
 - It opens only the Spectrum keyboard's vendor HID collection, and sends it only the lighting commands listed in `src/core/spectrum.h`.
-- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
-- The driver has no network access and stores nothing outside its registry settings.
+- The tray app opens the same collection only when you save to the keyboard, back up or restore a keyboard profile, or report your keyboard. Besides read requests, it sends one command (`0xCB`, write a profile's effects), and only after asking which profile and saving a backup. **Keyboard profile for Windows** also sets the driver's `AuroraProfile` registry value, through a Windows prompt for administrator rights. Reading a stored profile also switches the keyboard to it, so the app reads the one it was on again afterwards to switch back. It never changes the keyboard's brightness or firmware.
+- The driver has no network access and only reads its optional registry settings.
 - The tray app's only network use is the update check: once a day, if **Check for updates automatically** is on, it reads the project's public list of releases from GitHub (`api.github.com`), sending only its name and version as the User-Agent GitHub requires. It never downloads or installs anything; a newer version is offered as a link to its release page.
+- The app's install script downloads Microsoft's build tools from nuget.org, once.
+- The app keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
 - Installing it does change Windows: it adds a certificate to the machine's trusted stores, a driver package and a root-enumerated device. The installer lists these and asks first, and the uninstaller removes them all. Read the [Installation Guide](docs/INSTALLATION_GUIDE.md) before installing.
 
 To report a vulnerability privately, see the [Security Policy](SECURITY.md).
@@ -419,6 +434,21 @@ dotnet test src/companion/Tests/Tests.csproj
 tools/package-companion.sh
 ```
 
+### Screenshots
+
+The screenshots in `docs/images/` come from the built app and the made-up profiles in `tools/screenshots/profiles/`,
+with the keyboard preview off, so they need no keyboard and leave its lighting alone. The
+[Gallery](docs/GALLERY.md)'s own are in `docs/images/gallery/`. After a change to the editor, build the app, then
+retake them on Windows with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\screenshots\take.ps1
+```
+
+It copies the app to `dist\screenshots`, opens the editor there and steps through it with UI Automation, without
+moving the mouse or pressing keys. Each picture is copied from the screen, so leave it alone until the script ends.
+The ones in the repository were taken at 150% display scale.
+
 ## 📚 File Reference
 
 | File | Purpose | Platform |
@@ -446,6 +476,7 @@ tools/package-companion.sh
 | `tools/merge-resources.py` | Merges WinUI's resource files for the app | Windows, WSL |
 | `tools/merge-manifests.py` | Stands in for `mt.exe` when the app is built in WSL | WSL |
 | `tools/make-icons.py` | Redraws the app icon and its logos in `src/companion/Package/Assets` (needs Pillow) | Windows, WSL |
+| `tools/screenshots/take.ps1` | Retakes the screenshots in `docs/images/` | Windows |
 | `.github/workflows/ci.yml` | Builds the driver and the app, runs the unit tests and checks the app's package manifest | All |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | All |
 | `.github/workflows/release.yml` | Builds and publishes a release, run by hand | All |
@@ -457,7 +488,10 @@ tools/package-companion.sh
 | `.github/ISSUE_TEMPLATE/feature_request.yml` | Form for suggestions and build problems | All |
 | `.github/ISSUE_TEMPLATE/keyboard_report.yml` | Form for sharing a keyboard report from another laptop | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
-| `docs/INSTALLATION_GUIDE.md` | Signing, installation and removal | All |
+| `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
+| `docs/releases/` | Introductions for the release notes, one file per version | All |
+| `docs/GALLERY.md` | Screenshots of every part of the app, for showing it off | All |
+| `docs/images/` | Screenshots used in this file and the gallery | All |
 | `docs/site/` | Pages for the website, [hemiipatu.github.io](https://hemiipatu.github.io/) | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
