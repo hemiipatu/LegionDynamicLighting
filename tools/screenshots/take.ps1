@@ -27,6 +27,8 @@ $built = Join-Path $repo 'dist\LegionLightingProfiles'
 $work = Join-Path $repo 'dist\screenshots'
 $images = Join-Path $repo 'docs\images'
 $gallery = Join-Path $images 'gallery'
+# Light versions of the dark pictures the website uses. It shows whichever matches the page.
+$light = Join-Path $images 'light'
 if (-not (Test-Path (Join-Path $built 'LegionLightingProfiles.exe'))) { throw "Build the app first: $built has no LegionLightingProfiles.exe." }
 
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
@@ -36,7 +38,7 @@ $profiles = Join-Path $work 'profiles'
 Copy-Item (Join-Path $PSScriptRoot 'profiles') $profiles -Recurse
 # No update check or backups from this copy.
 '{ "checkForUpdates": false, "backUpAutomatically": false }' | Set-Content (Join-Path $work 'editor-settings.json') -Encoding UTF8
-New-Item -ItemType Directory -Force $gallery | Out-Null
+New-Item -ItemType Directory -Force $gallery, (Join-Path $light 'gallery') | Out-Null
 
 $A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
@@ -100,6 +102,29 @@ function Start-Editor([string]$Theme, [string]$Profile) {
     Close-Popup $toggle
 }
 
+# Saves the picture without its outermost pixels and with see-through corners, because the desktop shows
+# behind a window's rounded corners.
+function Save-Rounded([System.Drawing.Bitmap]$Bitmap, [string]$Path, [int]$Radius = 14) {
+    $w = $Bitmap.Width - 2; $h = $Bitmap.Height - 2; $d = 2 * $Radius
+    $clean = New-Object System.Drawing.Bitmap($w, $h)
+    $graphics = [System.Drawing.Graphics]::FromImage($clean)
+    $brush = New-Object System.Drawing.TextureBrush($Bitmap)
+    $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
+    try {
+        $brush.TranslateTransform(-1, -1)
+        $graphics.SmoothingMode = 'AntiAlias'
+        $graphics.PixelOffsetMode = 'Half'
+        $shape.AddArc(0, 0, $d, $d, 180, 90)
+        $shape.AddArc($w - $d, 0, $d, $d, 270, 90)
+        $shape.AddArc($w - $d, $h - $d, $d, $d, 0, 90)
+        $shape.AddArc(0, $h - $d, $d, $d, 90, 90)
+        $shape.CloseFigure()
+        $graphics.FillPath($brush, $shape)
+        $clean.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    }
+    finally { $shape.Dispose(); $brush.Dispose(); $graphics.Dispose(); $clean.Dispose() }
+}
+
 function Save-Shot([string]$Path, [int]$Wait = 1500) {
     Start-Sleep -Milliseconds $Wait
     $outer = $script:win.Current.BoundingRectangle
@@ -113,7 +138,7 @@ function Save-Shot([string]$Path, [int]$Wait = 1500) {
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     try {
         $graphics.CopyFromScreen($x, $y, 0, 0, $bitmap.Size)
-        $bitmap.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+        Save-Rounded $bitmap $Path
     }
     finally { $graphics.Dispose(); $bitmap.Dispose() }
     Write-Output "$Path ($w x $h)"
@@ -154,6 +179,10 @@ try {
 
     Start-Editor light '3-shooter'
     Save-Shot (Join-Path $images 'game-layout.png')
+    Copy-Item (Join-Path $images 'game-layout.png') (Join-Path $light 'gallery\shooter-dark.png')
+
+    Start-Editor light '1-rainbow'
+    Save-Shot (Join-Path $light 'editor.png')
 
     Start-Editor light '2-racing'
     Invoke-Control (Find 'AddLayer')
