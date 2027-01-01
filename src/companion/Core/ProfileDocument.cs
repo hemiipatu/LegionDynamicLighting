@@ -180,13 +180,6 @@ public sealed class ProfileDocument
         }
     }
 
-    /// <summary>Deletes a group; its keys keep its colour.</summary>
-    public void DeleteGroup(NamedKeyGroup group)
-    {
-        RemoveFromGroup(group, [.. group.Keys]);
-        Groups.Remove(group);
-    }
-
     /// <summary>
     /// Colours keys as layers do. Keys that are exactly one layer recolour it. Other keys
     /// become a new layer on top, named for the colour, and leave the layers they were in;

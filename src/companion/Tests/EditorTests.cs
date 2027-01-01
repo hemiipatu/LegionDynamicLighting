@@ -71,15 +71,16 @@ public class KeyboardLayoutTests
     }
 
     [Fact]
-    public void HitTestFindsTheIsoEnterInBothRows()
+    public void TheIsoEnterCoversBothRows()
     {
+        static KeyCap? KeyAt(float x, float y) => KeyboardLayout.Uk.Keys.FirstOrDefault(k => k.Contains(x, y));
         var enter = KeyboardLayout.Uk.Keys.First(k => k.Key == "Enter" && k.Parts.Count == 2);
         var top = enter.Parts[0];
         var bottom = enter.Parts[1];
-        Assert.Same(enter, KeyboardLayout.Uk.HitTest(top.X + 0.1f, top.Y + 0.5f));
-        Assert.Same(enter, KeyboardLayout.Uk.HitTest(bottom.X + 0.5f, bottom.Y + 0.5f));
+        Assert.Same(enter, KeyAt(top.X + 0.1f, top.Y + 0.5f));
+        Assert.Same(enter, KeyAt(bottom.X + 0.5f, bottom.Y + 0.5f));
         // The # key sits under the overhanging top of Enter.
-        Assert.Equal("Oem7", KeyboardLayout.Uk.HitTest(top.X + 0.1f, bottom.Y + 0.5f)?.Key);
+        Assert.Equal("Oem7", KeyAt(top.X + 0.1f, bottom.Y + 0.5f)?.Key);
     }
 }
 
@@ -274,7 +275,7 @@ public class KeyGroupTests
     }
 
     [Fact]
-    public void RemovingOrDeletingKeepsTheColour()
+    public void RemovingKeysKeepsTheirColour()
     {
         var doc = new ProfileDocument { Base = Green };
         var group = doc.CreateGroup("G", ["W", "A", "S"]);
@@ -282,10 +283,8 @@ public class KeyGroupTests
         doc.RemoveFromGroup(group, ["W"]);
         Assert.Equal(Red, doc.ColourOf("W"));
         Assert.Null(doc.GroupOf("W"));
-        doc.DeleteGroup(group);
-        Assert.Empty(doc.Groups);
-        Assert.Equal(Red, doc.ColourOf("A"));
-        Assert.Equal(Red, doc.KeyColours["S"]);
+        Assert.Equal(Red, doc.KeyColours["W"]);
+        Assert.Equal(["A", "S"], group.Keys);
     }
 
     [Fact]

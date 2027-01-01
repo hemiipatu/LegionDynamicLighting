@@ -6,11 +6,11 @@ namespace LegionLightingProfiles.Core;
 /// games), if there is one. When several profiles list the focused game, the higher priority
 /// wins, then file order.
 /// </summary>
-public sealed class ProfileSelector
+public static class ProfileSelector
 {
     /// <param name="profiles">Profiles in file order.</param>
     /// <param name="focused">The process name of the window in focus, as Windows reports it (no ".exe"), or null.</param>
-    public LightingProfile? Select(IReadOnlyList<LightingProfile> profiles, string? focused)
+    public static LightingProfile? Select(IReadOnlyList<LightingProfile> profiles, string? focused)
     {
         if (!string.IsNullOrWhiteSpace(focused))
         {
