@@ -120,9 +120,31 @@ Turn off **Use Dynamic Lighting on my devices**. Within a second the keyboard re
 
 ## 🔄 Updating
 
-1. Download and extract the new package
-2. In an administrator PowerShell, run the **old** package's uninstaller, then the **new** package's installer
-3. The `Device Parameters` registry settings are removed with the device; set them again if you changed them
+The driver and the app are built together. If you use both, update both from the same CI run, the driver first.
+
+### Update the driver
+
+1. Download and extract the new driver package, as in [Step 1](#step-1-download-the-test-build).
+2. Right-click the Legion Lighting Profiles tray icon and choose **Exit**, if you use the app.
+3. In an **administrator** PowerShell in the new package folder, remove the old driver, then install the new one:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1
+   ```
+4. If you had changed the `Device Parameters` registry settings, set them again: they are removed with the device.
+5. If you use the app, register it again as below, even if the app itself has not changed. Removing the driver also removes the certificate that the app's registration relies on, and installing it makes a new one.
+
+### Update or re-register the app
+
+Your profiles, settings and keyboard backups are in the app's folder and are not part of the download, so they are kept.
+
+1. Right-click the tray icon and choose **Exit**.
+2. For a new version, extract the new download and copy everything in it into your existing app folder, replacing the files there. Do not delete the old folder first: it holds your profiles.
+3. In a normal PowerShell in your app folder, register it:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
+   ```
+4. Start it from the Start menu. Check that it is still picked under **Background light control** in Windows' Dynamic Lighting settings, and that **Start with Windows** in the tray menu is how you want it, as registering replaces the old registration.
 
 ---
 
@@ -183,6 +205,10 @@ The installer reports a problem code.
 
 ## 🗑️ Uninstallation
 
+If you use Legion Lighting Profiles, remove it first: in a normal PowerShell in its folder, run `powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionLightingProfiles.ps1`. Your profiles stay in that folder; delete it if you no longer want them.
+
+Then remove the driver, from its package folder:
+
 1. To see what would be removed, without removing anything (works in a normal PowerShell):
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Uninstall-LegionDynamicLighting.ps1 -CheckOnly
@@ -201,8 +227,9 @@ The installer reports a problem code.
 
 - **User-mode driver:** the driver runs inside `WUDFHost.exe`, not in the kernel. It opens only the keyboard's vendor HID collection.
 - **Certificate:** the installer adds a certificate to the machine's trusted roots, so anything signed with its private key would be trusted on this PC. The key is created on this PC, cannot be exported, and stays in your personal store; the uninstaller deletes it.
-- **No credentials:** nothing is asked for or stored apart from the optional registry settings.
-- **Network use:** none. The scripts do not download anything.
+- **No credentials:** no passwords or accounts are asked for or stored.
+- **Network use:** the driver and its scripts do not connect to the internet. `Install-LegionLightingProfiles.ps1` downloads Microsoft's Windows SDK build tools from nuget.org into a temporary folder, checks them against a fixed SHA-256, and deletes them when it finishes. The app only asks GitHub once a day whether there is a newer version, which you can turn off in **Settings**.
+- **App files:** Legion Lighting Profiles keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
 
 To report a vulnerability privately, see the [Security Policy](../SECURITY.md).
 
@@ -225,4 +252,4 @@ If you encounter issues not covered here:
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

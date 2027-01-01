@@ -76,6 +76,10 @@ The app's menu says why, and links to the steps to fix it.
 - **Pick this app under Dynamic Lighting:** Windows hasn't handed it the keyboard yet. Choose it under **Background light control**.
 - **The keyboard is not found:** the driver is not installed, not running or not listed by Dynamic Lighting. Choose the message for the steps.
 
+## Update the app
+
+Choose **Exit** in the app's menu, then copy the new version's files over the ones in your app folder and run `Install-LegionLightingProfiles.ps1` there again. Don't delete the old folder first, because your profiles are in it. See [Updating](../INSTALLATION_GUIDE.md#-updating).
+
 ## Remove the app
 
 ```powershell
