@@ -42,9 +42,15 @@ This installation will:
 
 ## 🚀 Installation
 
-### Step 1: Download the test build
+### Step 1: Download the driver
 
-Sign in to GitHub, open the latest successful [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and download **LegionDynamicLighting-x64-unsigned**. Extract it to `Downloads\LegionDynamicLighting-package`.
+Download `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases). Right-click it, choose **Extract All...** and extract it. The next steps use the `LegionDynamicLighting` folder inside it.
+
+To check the download first, compare this with the SHA-256 on the release page:
+
+```powershell
+Get-FileHash "$env:USERPROFILE\Downloads\LegionDynamicLighting-*-x64.zip"
+```
 
 ### Step 2: Check your PC
 
@@ -58,10 +64,10 @@ Every line should show `[ OK ]`, ending with **All checks passed**. If one shows
 
 ### Step 3: Run the installer
 
-In Start, type `PowerShell`, right-click **Windows PowerShell** and choose **Run as administrator**. Then run:
+In Start, type `PowerShell`, right-click **Windows PowerShell** and choose **Run as administrator**. Then run this, with the path changed if your folder is somewhere else:
 
 ```powershell
-cd "$env:USERPROFILE\Downloads\LegionDynamicLighting-package"
+cd "$env:USERPROFILE\Downloads\LegionDynamicLighting-0.1.0-x64\LegionDynamicLighting"
 powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1
 ```
 
@@ -120,11 +126,11 @@ Turn off **Use Dynamic Lighting on my devices**. Within a second the keyboard re
 
 ## 🔄 Updating
 
-The driver and the app are built together. If you use both, update both from the same CI run, the driver first.
+The driver and the app come in the same release. If you use both, update both, the driver first.
 
 ### Update the driver
 
-1. Download and extract the new driver package, as in [Step 1](#step-1-download-the-test-build).
+1. Download and extract the new driver package, as in [Step 1](#step-1-download-the-driver).
 2. Right-click the Legion Lighting Profiles tray icon and choose **Exit**, if you use the app.
 3. In an **administrator** PowerShell in the new package folder, remove the old driver, then install the new one:
    ```powershell
@@ -139,7 +145,7 @@ The driver and the app are built together. If you use both, update both from the
 Your profiles, settings and keyboard backups are in the app's folder and are not part of the download, so they are kept.
 
 1. Right-click the tray icon and choose **Exit**.
-2. For a new version, extract the new download and copy everything in it into your existing app folder, replacing the files there. Do not delete the old folder first: it holds your profiles.
+2. For a new version, extract the new zip and copy everything from its `LegionLightingProfiles` folder into your existing app folder, replacing the files there. Do not delete the old folder first: it holds your profiles.
 3. In a normal PowerShell in your app folder, register it:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1

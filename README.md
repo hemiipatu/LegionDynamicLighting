@@ -59,9 +59,9 @@ To check a laptop: in Device Manager, open **Human Interface Devices** and look 
 
 For the full steps and what each one changes, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
 
-1. **Download** the `LegionDynamicLighting-x64-unsigned` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it.
+1. **Download** `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it. The next steps use the `LegionDynamicLighting` folder inside it.
 
-2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in the extracted folder:
+2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1 -CheckOnly
    ```
@@ -96,7 +96,7 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 
 ### Install
 
-1. **Download** the `LegionLightingProfiles-x64` artifact from the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml) and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
+1. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver, extract it and move the `LegionLightingProfiles` folder inside it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
 2. **Register it** (no administrator rights needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
@@ -277,6 +277,7 @@ LegionDynamicLighting/
 │   │   └── light/                      (The same screenshots in the light theme)
 │   ├── site/                           (Pages for hemiipatu.github.io)
 │   ├── GALLERY.md                      (Screenshots of every part of the app)
+│   ├── releases/                       (Introductions for the release notes)
 │   └── INSTALLATION_GUIDE.md           (Signing, installation, updating and removal)
 ├── scripts/                          (Install and uninstall scripts for the driver and the app)
 ├── src/
@@ -488,6 +489,7 @@ The ones in the repository were taken at 150% display scale.
 | `.github/ISSUE_TEMPLATE/keyboard_report.yml` | Form for sharing a keyboard report from another laptop | All |
 | `.github/pull_request_template.md` | Pull request checklist | All |
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
+| `docs/releases/` | Introductions for the release notes, one file per version | All |
 | `docs/GALLERY.md` | Screenshots of every part of the app, for showing it off | All |
 | `docs/images/` | Screenshots used in this file, the gallery and the website, in both themes | All |
 | `docs/site/` | Pages for the website, [hemiipatu.github.io](https://hemiipatu.github.io/) | All |

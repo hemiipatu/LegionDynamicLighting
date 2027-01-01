@@ -10,7 +10,7 @@ body:
       value: |
         Thank you for helping with another laptop! So far only the Legion 7 16IAX7 has been tested.
 
-        1. Download the app and extract it; there is nothing to install. It is in the latest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases), or before the first release, the `LegionLightingProfiles-x64` artifact of the latest [CI run](https://github.com/hemiipatu/LegionDynamicLighting/actions/workflows/ci.yml?query=branch%3Amaster+is%3Asuccess).
+        1. Download `LegionLightingProfiles-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it; there is nothing to install.
         2. Start `LegionLightingProfiles.exe`, double-click its icon in the notification area to open the editor, and open **Settings**.
         3. At the end of the page, choose **Report...**, then **Copy**, and paste it below.
 
