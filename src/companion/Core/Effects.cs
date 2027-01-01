@@ -120,7 +120,7 @@ public sealed record LightingEffect(
         "down" => 90,
         "left" => 180,
         "up" => 270,
-        var text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) ? a
+        var text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && double.IsFinite(a) ? a
             : throw new FormatException($"direction '{direction}' is not right, left, up, down or an angle"),
     };
 
@@ -191,7 +191,7 @@ public sealed class EffectEngine
 {
     private readonly Rgb[] _base;
     private readonly (float X, float Y)[] _pos;
-    private readonly List<(LightingEffect Effect, int[] Lamps)> _effects = [];
+    private readonly List<(LightingEffect Effect, int[] Lamps, Line Line)> _effects = [];
     private readonly ILampLayout _layout;
     private readonly List<(int Lamp, double Time)> _presses = [];
     private readonly double[] _lastPress;
@@ -210,7 +210,7 @@ public sealed class EffectEngine
         {
             if (effect.CoversNothing)
                 continue;
-            _effects.Add((effect, LampsOf(effect, layout)));
+            _effects.Add((effect, LampsOf(effect, layout), LineOf(effect.Angle)));
         }
         IsAnimated = _effects.Any(e => EffectKinds.IsAnimated(e.Effect.Kind));
         UsesKeyPresses = _effects.Any(e => EffectKinds.UsesKeyPresses(e.Effect.Kind));
@@ -263,15 +263,15 @@ public sealed class EffectEngine
     public Rgb[] Frame(double time)
     {
         var frame = (Rgb[])_base.Clone();
-        foreach (var (effect, lamps) in _effects)
+        foreach (var (effect, lamps, line) in _effects)
         {
             foreach (var i in lamps)
-                frame[i] = Shade(effect, i, time, frame[i]);
+                frame[i] = Shade(effect, line, i, time, frame[i]);
         }
         return frame;
     }
 
-    private Rgb Shade(LightingEffect e, int i, double t, Rgb below)
+    private Rgb Shade(LightingEffect e, in Line line, int i, double t, Rgb below)
     {
         var (x, y) = _pos[i];
         var colours = e.Colours;
@@ -282,14 +282,14 @@ public sealed class EffectEngine
 
             case EffectKind.Gradient:
             {
-                var (lo, hi) = Extent(e.Angle);
-                var s = hi - lo < 1e-6 ? 0 : (Along(x, y, e.Angle) - lo) / (hi - lo);
+                var length = line.Hi - line.Lo;
+                var s = length < 1e-6 ? 0 : (line.Along(x, y) - line.Lo) / length;
                 return Sample(colours, s, wrap: false);
             }
 
             case EffectKind.Wave:
             {
-                var s = (Along(x, y, e.Angle) - t * e.Speed * 0.25) / Math.Max(e.Size, 0.05);
+                var s = (line.Along(x, y) - t * e.Speed * 0.25) / Math.Max(e.Size, 0.05);
                 return colours.Count == 0 ? Hue(s) : Sample(colours, Frac(s), wrap: true);
             }
 
@@ -376,22 +376,27 @@ public sealed class EffectEngine
         return below;
     }
 
-    private static double Along(double x, double y, double angle)
+    /// <summary>An effect's direction, and how far along it the first and last lamps are.</summary>
+    private readonly record struct Line(double Cos, double Sin, double Lo, double Hi)
     {
-        var a = angle * Math.PI / 180;
-        return x * Math.Cos(a) + y * Math.Sin(a);
+        public double Along(double x, double y) => x * Cos + y * Sin;
     }
 
-    private (double Lo, double Hi) Extent(double angle)
+    /// <summary>Worked out once for each effect rather than for each lamp in each frame.</summary>
+    private Line LineOf(double angle)
     {
+        var a = angle * Math.PI / 180;
+        var line = new Line(Math.Cos(a), Math.Sin(a), 0, 1);
+        if (_pos.Length == 0)
+            return line;
         double lo = double.MaxValue, hi = double.MinValue;
         foreach (var (x, y) in _pos)
         {
-            var s = Along(x, y, angle);
+            var s = line.Along(x, y);
             lo = Math.Min(lo, s);
             hi = Math.Max(hi, s);
         }
-        return _pos.Length == 0 ? (0, 1) : (lo, hi);
+        return line with { Lo = lo, Hi = hi };
     }
 
     private static double Frac(double v) => v - Math.Floor(v);

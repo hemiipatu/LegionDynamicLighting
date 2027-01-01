@@ -45,8 +45,6 @@ public sealed class KeyboardLayout
 
     public static KeyboardLayout For(WindowsKeyboardLayout layout) => layout == WindowsKeyboardLayout.Us ? Us : Uk;
 
-    public KeyCap? HitTest(float x, float y) => Keys.FirstOrDefault(k => k.Contains(x, y));
-
     private static KeyboardLayout Build(bool iso)
     {
         var keys = new List<KeyCap>();

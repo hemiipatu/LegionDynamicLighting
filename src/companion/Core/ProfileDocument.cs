@@ -180,13 +180,6 @@ public sealed class ProfileDocument
         }
     }
 
-    /// <summary>Deletes a group; its keys keep its colour.</summary>
-    public void DeleteGroup(NamedKeyGroup group)
-    {
-        RemoveFromGroup(group, [.. group.Keys]);
-        Groups.Remove(group);
-    }
-
     /// <summary>
     /// Colours keys as layers do. Keys that are exactly one layer recolour it. Other keys
     /// become a new layer on top, named for the colour, and leave the layers they were in;
@@ -369,8 +362,10 @@ public sealed class ProfileDocument
         return copy;
     }
 
+    /// <exception cref="ProfileException">A group, effect, key or zone in it is null.</exception>
     public static ProfileDocument FromFile(ProfileFile file, string fallbackName)
     {
+        file.CheckItems(fallbackName);
         var doc = new ProfileDocument
         {
             Name = string.IsNullOrWhiteSpace(file.Name) ? fallbackName : file.Name.Trim(),

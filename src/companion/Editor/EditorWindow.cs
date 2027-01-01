@@ -466,7 +466,11 @@ internal sealed partial class EditorWindow : Window
         _preview = new KeyboardPreview(DispatcherQueue, options.Keyboard);
         _preview.StateChanged += ShowKeyboardState;
         Activated += (_, e) => _preview.InFront(e.WindowActivationState != WindowActivationState.Deactivated);
-        Closed += (_, _) => _preview.Dispose();
+        Closed += (_, _) =>
+        {
+            ForgetTray();
+            _preview.Dispose();
+        };
         var live = Part<ToggleSwitch>("LiveOn");
         live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
         Part<Button>("LiveFix").Click += (_, _) =>
@@ -508,7 +512,7 @@ internal sealed partial class EditorWindow : Window
         }
     }
 
-    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    [System.Runtime.InteropServices.LibraryImport("user32.dll"), System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     private static partial uint GetDpiForWindow(nint window);
 
     private void Adapt(double width)

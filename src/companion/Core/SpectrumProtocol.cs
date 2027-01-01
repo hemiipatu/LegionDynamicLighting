@@ -435,9 +435,13 @@ public sealed class KeyboardBackup
 
     public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this, KeyboardBackupJsonContext.Default.KeyboardBackup) + Environment.NewLine;
 
-    public static KeyboardBackup FromJson(string json) =>
-        System.Text.Json.JsonSerializer.Deserialize(json, KeyboardBackupJsonContext.Default.KeyboardBackup)
-        ?? throw new ProfileException("Not a keyboard backup");
+    /// <exception cref="ProfileException">It is not a backup, or has a null where its contents should be.</exception>
+    public static KeyboardBackup FromJson(string json)
+    {
+        var backup = System.Text.Json.JsonSerializer.Deserialize(json, KeyboardBackupJsonContext.Default.KeyboardBackup);
+        return backup?.Effects is { } effects && effects.All(e => e is { Keys: not null, Colours: { } colours } && colours.All(c => c is not null))
+            ? backup : throw new ProfileException("Not a keyboard backup");
+    }
 }
 
 public sealed class KeyboardBackupEffect

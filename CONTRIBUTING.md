@@ -26,7 +26,7 @@ Types:
 | `ci` | GitHub workflows and repository automation (`.github/workflows/`, `dependabot.yml`) |
 | `chore` | everything else (version bumps, housekeeping) |
 
-Scopes: `core` (src/core), `driver` (src/driver), `tests`, `docs`.
+Scopes: `core` (src/core), `driver` (src/driver), `app` (src/companion), `editor` (src/companion/Editor), `tests`, `docs`.
 Keep the subject lowercase, under ~72 characters, without a trailing full stop.
 Write in British English (behaviour, colour, licence) and dates as 1 December 2026.
 
@@ -42,10 +42,11 @@ By opening a pull request you agree that your work is licensed under the GPL v3 
 
 ## Before committing
 
-Run the core unit tests (Linux or WSL):
+Run the driver's core tests (Linux or WSL) and the app's tests (needs the .NET 10 SDK or later):
 
 ```bash
 make -C tests
+dotnet test src/companion/Tests/Tests.csproj
 ```
 
 The driver itself only builds with the Windows Driver Kit; CI builds it on every push and pull request.

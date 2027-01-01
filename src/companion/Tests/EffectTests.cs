@@ -51,6 +51,42 @@ public class EffectTests
     }
 
     [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("-Infinity")]
+    [InlineData("1e999")]
+    public void ADirectionHasToBeARealAngle(string direction)
+    {
+        var e = Assert.Throws<ProfileException>(() => Engine($$"""[ { "type": "gradient", "colours": ["#FF0000", "#0000FF"], "direction": "{{direction}}" } ]"""));
+        Assert.Contains("direction", e.Message);
+    }
+
+    [Theory]
+    [InlineData(""" "keys": [null] """, "keys[0]")]
+    [InlineData(""" "keys": [{ "colour": "#FF0000", "keys": ["W", null] }] """, "keys[0].keys[1]")]
+    [InlineData(""" "effects": [null] """, "effects[0]")]
+    [InlineData(""" "effects": [{ "type": "wave", "colours": [null] }] """, "effects[0].colours[0]")]
+    [InlineData(""" "effects": [{ "type": "wave", "keys": [null] }] """, "effects[0].keys[0]")]
+    [InlineData(""" "effects": [{ "type": "wave", "zones": [null] }] """, "effects[0].zones[0]")]
+    public void AProfileWithAnEmptyItemIsReportedAndTheRestStillLoad(string json, string where)
+    {
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "bad.json"), $"{{ {json} }}");
+            File.WriteAllText(Path.Combine(folder, "good.json"), """{ "name": "Good" }""");
+            var problems = new List<string>();
+            Assert.Equal("Good", Assert.Single(ProfileLoader.LoadFolder(folder, problems)).Name);
+            Assert.Contains(where, Assert.Single(problems));
+            Assert.Throws<ProfileException>(() => ProfileDocument.Load(Path.Combine(folder, "bad.json"))); // as the editor does
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("ripple")]
     [InlineData("reactive")]
     public void EffectsThatWaitForAKeyRepeatTheSameFrameUntilOneIsPressed(string type)

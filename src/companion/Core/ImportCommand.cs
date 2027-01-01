@@ -63,8 +63,7 @@ public static class ImportCommand
         if (File.Exists(outPath) && !force)
             throw new ArgumentException($"{outPath} already exists; add --force to replace it");
 
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outPath))!);
-        File.WriteAllText(outPath, JsonSerializer.Serialize(profile, ProfileLoader.JsonOptions).ReplaceLineEndings("\n") + "\n");
+        AppFiles.Write(outPath, JsonSerializer.Serialize(profile, ProfileLoader.JsonOptions) + "\n");
 
         foreach (var w in warnings)
             error.WriteLine($"warning: {w}");

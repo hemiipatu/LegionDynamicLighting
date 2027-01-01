@@ -225,6 +225,7 @@ function Install-App {
         Get-Process -Name $PackageName -ErrorAction SilentlyContinue | Stop-Process -Force
         $old = Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue
         if ($old) {
+            $script:removedOld = $true
             Remove-AppxPackage -Package $old.PackageFullName
             Write-Pass 'Removed the previous registration'
         }
@@ -260,11 +261,14 @@ if (-not $Yes) {
     }
 }
 
+$removedOld = $false
 try {
     Install-App
 } catch {
     Write-Fail "Installation failed: $($_.Exception.Message)"
-    Write-Note 'Nothing was registered. The temporary files have been removed.'
+    if ($removedOld) { Write-Note 'The previous registration may have been removed. Run this script again to register the app.' }
+    else { Write-Note 'Nothing was registered.' }
+    Write-Note 'The temporary files have been removed. Your profiles and settings have not been touched.'
     exit 1
 }
 

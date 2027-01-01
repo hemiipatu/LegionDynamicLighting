@@ -31,7 +31,6 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ForegroundWatcher _foreground;
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
-    private readonly ProfileSelector _selector = new();
     private readonly bool _hasIdentity = HasPackageIdentity();
 
     private List<LightingProfile> _profiles = [];
@@ -210,7 +209,7 @@ internal sealed class TrayContext : ApplicationContext
         else if (!_pause.Checked)
         {
             // Only the game in focus: switching to another window shows the idle layout.
-            next = _selector.Select(_profiles, Foreground.ProcessName());
+            next = ProfileSelector.Select(_profiles, Foreground.ProcessName());
         }
 
         if (_first || !ReferenceEquals(next, _active))
@@ -547,7 +546,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private static void ShowEditorFailed()
     {
-        if (MessageBox.Show("The profile editor could not start. Restarting the app may help; LegionLightingProfiles.log, next to the app, says what went wrong.\n\nProfiles still work, and their files can be changed in a text editor. Open the profiles folder?",
+        if (MessageBox.Show("The profile editor could not start. Restarting the app may help; LegionLightingProfiles.log, in the app's data folder, says what went wrong.\n\nProfiles still work, and their files can be changed in a text editor. Open the profiles folder?",
                 "Legion Lighting Profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
             OpenProfilesFolder();
     }

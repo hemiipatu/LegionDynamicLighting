@@ -69,9 +69,9 @@ internal static class TaskbarIdentity
         void Commit();
     }
 
-    [DllImport("shell32.dll")]
+    [DllImport("shell32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? store);
 
-    [DllImport("ole32.dll")]
+    [DllImport("ole32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int PropVariantClear(ref PropVariant value);
 }

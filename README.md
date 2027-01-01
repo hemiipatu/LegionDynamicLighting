@@ -59,9 +59,9 @@ To check a laptop: in Device Manager, open **Human Interface Devices** and look 
 
 For the full steps and what each one changes, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
 
-1. **Download** `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it.
+1. **Download** `LegionDynamicLighting-<version>-x64.zip` from the newest [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) and extract it. The next steps use the `LegionDynamicLighting` folder inside it.
 
-2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in the extracted folder:
+2. **Check** that this PC can use it (changes nothing, no admin needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionDynamicLighting.ps1 -CheckOnly
    ```
@@ -82,7 +82,7 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 
 **Legion Lighting Profiles** is a small notification-area app that works with the driver: it shows your own per-key colour layout while a game is in focus, and goes back to an idle layout (or to Windows' own effect) when you switch away or it closes, much like per-game profiles in iCUE. Settings can only colour the whole keyboard, so this needs an app that sets individual lamps.
 
-![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange, and each colour listed as a layer on the right](docs/images/game-layout.png)
+![A layout for a shooter in the light theme: the movement, weapon, action and sprint keys each have their own colour on a dark purple keyboard, with the light bar, vents and logo in orange, and each colour listed as a layer on the right](docs/images/light/gallery/shooter-dark.png)
 
 - **Runs alongside Dynamic Lighting:** it is a Dynamic Lighting background controller, so Windows hands it the keyboard when you pick it under **Background light control**, and it only touches the LegionDynamicLighting keyboard.
 - **Profile editor:** double-click the tray icon (or tray menu > **Edit profiles...**) to colour keys, the light bar, vents and logo in layers on a drawn keyboard, set the games, base colour and brightness, and see each change on the real keyboard as you make it.
@@ -96,7 +96,7 @@ To update, see [Updating](docs/INSTALLATION_GUIDE.md#-updating). To remove every
 
 ### Install
 
-1. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver and extract it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
+1. **Download** `LegionLightingProfiles-<version>-x64.zip` from the same [release](https://github.com/hemiipatu/LegionDynamicLighting/releases) as the driver, extract it and move the `LegionLightingProfiles` folder inside it somewhere it can stay, for example `E:\Apps\LegionLightingProfiles`. The app runs from that folder, so do not move it after installing.
 2. **Register it** (no administrator rights needed), in PowerShell in that folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\Install-LegionLightingProfiles.ps1
@@ -139,7 +139,7 @@ Double-click the tray icon, or tray menu > **Edit profiles...**. Profiles are on
 - **Save** (Ctrl+S) rewrites the file, so comments in it are lost (the editor asks first). Key names it cannot show on a key, such as `Lamp:12`, are kept. **Delete profile** moves the file to the Recycle Bin.
 - **Backups:** each day the profiles or settings change, the tray app saves a copy of them all as a `.zip` in `backups` beside the profiles folder, or a folder you choose in **Settings** (if that folder can't be used, backups go beside the profiles and Settings says so). The editor also backs up before deleting a profile and before a restore. The newest 30 are kept (1 to 365 in Settings). **Restore...** lists them and backs up what you have first, so a restore can be undone; **Also restore settings** brings back the theme, layout, update and backup settings too. **Export...** and **Import...** move everything to another PC as one `.zip`.
 - **Without a mouse:** F6 moves between the profiles, the keyboard and the side panel. On the keyboard, the arrow keys move around, Space selects, Enter opens a key's layer and Delete takes it back to the base colour. Screen readers hear each key's name, colour and layer, and Windows contrast themes are followed. Small animations show what changed (keys selected, a layer added or moved, a locked key refusing, the keyboard's status); none loops, and with **Animation effects** off in Windows' accessibility settings they all happen at once.
-- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; **Keyboard profile for Windows**, which sets one of the keyboard's own profiles aside so it does not show through while Windows lights the keyboard (see `AuroraProfile` under [Configuration](#️-configuration)); the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see below); and **About**, with the version, links to the guide, issues, the log file and the licences, and **Report your keyboard** (see [Reporting your keyboard](#reporting-your-keyboard)). Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
+- **Settings** (Ctrl+,): the theme and the UK or US keyboard layout; **Start with Windows** and **Pause profile switching**, the same as in the tray menu (Start with Windows is greyed, with the reason, when Task Manager or your organisation has turned it off); a link to Dynamic Lighting settings; **Keyboard profile for Windows**, which sets one of the keyboard's own profiles aside so it does not show through while Windows lights the keyboard (see `AuroraProfile` under [Configuration](#️-configuration)); the profiles folder and **Import from Legion Toolkit**; **Updates** (what the last check found, **Check now**, **Check for updates automatically** and **Include pre-releases**, which is on while the app is a test version before 1.0); **Backups** (see above); and **About**, with the version, links to the guide, issues, the log file and the licences, and **Report your keyboard** (see [Reporting your keyboard](#reporting-your-keyboard)). Keyboard backups are put back from **Keyboard memory** (see [Saving to the keyboard](#saving-to-the-keyboard)). The punctuation keys are named for the Windows layout that types them (see [Profiles](#profiles)), so pick the one Windows uses. Kept in `data\settings.json` in the app folder (see [Where things are kept](#where-things-are-kept)).
 
 ### Profiles
 
@@ -274,7 +274,7 @@ LegionDynamicLighting/
 ├── docs/
 │   ├── images/                         (Screenshots for the README, the gallery and the website)
 │   │   ├── gallery/                    (Screenshots only shown in the gallery)
-│   │   └── light/                      (Light versions of dark screenshots, for the website)
+│   │   └── light/                      (The same screenshots in the light theme)
 │   ├── site/                           (Pages for hemiipatu.github.io)
 │   ├── GALLERY.md                      (Screenshots of every part of the app)
 │   ├── releases/                       (Introductions for the release notes)
@@ -381,18 +381,18 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 
 ## 🧪 What Still Needs Testing
 
-Tested on the Legion 7 16IAX7 (82TD), Windows 11 26H2, December 2026:
+Tested on the Legion 7 16IAX7 (82TD), Windows 11 26H2, up to January 2027:
 
 - The installer, and the driver opening the keyboard from `WUDFHost.exe`.
 - Dynamic Lighting setting the colours of the keys, logo, vents and light bar.
 - Colours show on any lighting profile; an Aurora Sync profile is not needed.
+- Windows taking control again after sleep, without the device being restarted.
 
 Not checked yet:
 
 - Key bindings: games or apps lighting individual keys (for example W, A, S and D). On Japanese keyboards four keys that sit in different places (codes `0x4C`, `0x4D`, `0x4E` and `0x60`) are left unbound, because the sources disagree on where they are.
 - Other Spectrum models and keyboard layouts. The tests run made-up US and Japanese key maps, and ones without the logo, light bar or vents; no real one but the Legion 7 16IAX7's (UK) has been seen.
 - Whether the keyboard leaves Aurora mode by itself if frames stop, which the 1-second keep-alive is there to prevent.
-- That Windows takes control again after sleep without the device being restarted.
 
 Legion Lighting Profiles, on the same laptop:
 
@@ -491,7 +491,7 @@ The ones in the repository were taken at 150% display scale.
 | `docs/INSTALLATION_GUIDE.md` | Signing, installation, updating and removal | All |
 | `docs/releases/` | Introductions for the release notes, one file per version | All |
 | `docs/GALLERY.md` | Screenshots of every part of the app, for showing it off | All |
-| `docs/images/` | Screenshots used in this file and the gallery | All |
+| `docs/images/` | Screenshots used in this file, the gallery and the website, in both themes | All |
 | `docs/site/` | Pages for the website, [hemiipatu.github.io](https://hemiipatu.github.io/) | All |
 | `CONTRIBUTING.md` | Commit message and release conventions | All |
 | `SECURITY.md` | How to report a vulnerability privately | All |
@@ -534,4 +534,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for commit message conventions.
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

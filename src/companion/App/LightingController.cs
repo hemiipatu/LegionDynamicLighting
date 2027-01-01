@@ -29,6 +29,8 @@ internal sealed class LightingController : IDisposable
         public string? LastUnmatched { get; set; }
         public EffectEngine? Engine { get; set; }
         public Rgb[]? Sent { get; set; } // the last frame, so the same one is not sent again
+        public WinColor[] Colours { get; set; } = []; // kept between frames, with the index of each
+        public int[] Indices { get; set; } = [];
         public TypedEventHandler<LampArray, object>? AvailabilityHandler { get; set; }
     }
 
@@ -114,7 +116,7 @@ internal sealed class LightingController : IDisposable
                 var frame = device.Engine.Frame(now);
                 if (frame.AsSpan().SequenceEqual(device.Sent))
                     continue;
-                Send(lamps, frame);
+                Send(device, lamps, frame);
                 device.Sent = frame;
             }
             catch (Exception e)
@@ -126,22 +128,23 @@ internal sealed class LightingController : IDisposable
         }
     }
 
-    private static void Send(LampArray lamps, Rgb[] frame)
+    private static void Send(Device device, LampArray lamps, Rgb[] frame)
     {
-        var colours = new WinColor[frame.Length];
-        var indices = new int[frame.Length];
-        for (var i = 0; i < frame.Length; i++)
+        if (device.Colours.Length != frame.Length)
         {
-            colours[i] = new WinColor { A = 255, R = frame[i].R, G = frame[i].G, B = frame[i].B };
-            indices[i] = i;
+            device.Colours = new WinColor[frame.Length];
+            device.Indices = [.. Enumerable.Range(0, frame.Length)];
         }
-        lamps.SetColorsForIndices(colours, indices);
+        for (var i = 0; i < frame.Length; i++)
+            device.Colours[i] = new WinColor { A = 255, R = frame[i].R, G = frame[i].G, B = frame[i].B };
+        lamps.SetColorsForIndices(device.Colours, device.Indices);
     }
 
     /// <summary>Raised on the UI thread when devices or their state change.</summary>
     public event Action? Changed;
 
-    public static bool BackgroundControlSupported =>
+    /// <summary>Asked once: it is read for every frame, and does not change while the app runs.</summary>
+    public static bool BackgroundControlSupported { get; } =
         ApiInformation.IsPropertyPresent("Windows.Devices.Lights.LampArray", "IsAvailable");
 
     public int DeviceCount => _devices.Count;
@@ -195,6 +198,7 @@ internal sealed class LightingController : IDisposable
         {
             Log.Write($"Ignoring LampArray {lamps.HardwareVendorId:X4}:{lamps.HardwareProductId:X4} (not the LegionDynamicLighting keyboard)");
             _ignored.Add(id);
+            Free(lamps);
             return;
         }
 
@@ -204,17 +208,23 @@ internal sealed class LightingController : IDisposable
         Changed?.Invoke();
 
         // Hold the keyboard only while there is a profile to show; ApplyAsync opens it again.
-        if (_profile is null)
+        // Changed can have shown a profile, or the keyboard can have gone, before this.
+        if (_profile is null || device.Lamps is not null || !_devices.ContainsKey(id))
+        {
+            Free(lamps);
             return;
+        }
         Attach(device, lamps);
         await ApplyAsync(device, _generation);
     }
 
     private void OnRemoved(string id)
     {
-        if (_devices.Remove(id))
+        if (_devices.Remove(id, out var device))
         {
             Log.Write($"Keyboard removed: {id}");
+            Detach(device);
+            UpdateAnimation(); // no frames or key hook for a keyboard that has gone
             Changed?.Invoke();
         }
         _ignored.Remove(id);
@@ -264,6 +274,20 @@ internal sealed class LightingController : IDisposable
         {
             if (device.AvailabilityHandler is { } handler)
                 lamps.AvailabilityChanged -= handler;
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Releasing the LampArray: {e.Message}");
+        }
+        device.AvailabilityHandler = null;
+        Free(lamps);
+    }
+
+    /// <summary>Releases the native object of a LampArray that is not used, or no longer.</summary>
+    private static void Free(LampArray lamps)
+    {
+        try
+        {
             if (lamps is WinRT.IWinRTObject winrt)
                 winrt.NativeObject.Dispose();
         }
@@ -271,7 +295,6 @@ internal sealed class LightingController : IDisposable
         {
             Log.Write($"Releasing the LampArray: {e.Message}");
         }
-        device.AvailabilityHandler = null;
     }
 
     private async Task ApplyAsync(Device device, int generation)
@@ -279,8 +302,15 @@ internal sealed class LightingController : IDisposable
         if (device.Lamps is null)
         {
             var lamps = await OpenAsync(device.Id);
-            if (lamps is null || generation != _generation || !_devices.ContainsKey(device.Id))
+            if (lamps is null)
                 return;
+            if (generation != _generation || device.Lamps is not null || !_devices.ContainsKey(device.Id))
+            {
+                // A later call shows the profile, or the keyboard has gone.
+                if (!ReferenceEquals(lamps, device.Lamps))
+                    Free(lamps);
+                return;
+            }
             Attach(device, lamps);
         }
 
@@ -295,7 +325,7 @@ internal sealed class LightingController : IDisposable
             device.Engine = engine;
             var frame = engine.Frame(Now);
             device.Lamps.BrightnessLevel = profile.Brightness ?? 1.0;
-            Send(device.Lamps, frame);
+            Send(device, device.Lamps, frame);
             device.Sent = frame;
 
             device.LastUnmatched = unmatched.Count == 0 ? null : $"{profile.Name}: {string.Join(", ", unmatched)}";

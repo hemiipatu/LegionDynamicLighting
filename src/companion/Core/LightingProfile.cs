@@ -74,6 +74,27 @@ public sealed class ProfileFile
             default: Logo = text; break;
         }
     }
+
+    /// <summary>Refuses a file with a null where a group, effect, key or zone should be, which JSON allows.</summary>
+    /// <exception cref="ProfileException">It has one.</exception>
+    internal void CheckItems(string where)
+    {
+        void Check<T>(List<T>? items, string field)
+        {
+            if (items?.FindIndex(x => x is null) is { } i and >= 0)
+                throw new ProfileException($"{where}: {field}[{i}] is empty");
+        }
+        Check(Keys, "keys");
+        Check(Effects, "effects");
+        for (var i = 0; i < (Keys?.Count ?? 0); i++)
+            Check(Keys![i].Keys, $"keys[{i}].keys");
+        for (var i = 0; i < (Effects?.Count ?? 0); i++)
+        {
+            Check(Effects![i].Colours, $"effects[{i}].colours");
+            Check(Effects[i].Keys, $"effects[{i}].keys");
+            Check(Effects[i].Zones, $"effects[{i}].zones");
+        }
+    }
 }
 
 public sealed class ProfileKeyGroup
@@ -125,6 +146,7 @@ public static class ProfileLoader
     public static LightingProfile FromFile(ProfileFile file, string path, List<string> warnings)
     {
         var where = Path.GetFileName(path);
+        file.CheckItems(where);
         Rgb ParseColour(string? text, string field)
         {
             if (!Rgb.TryParse(text, out var c))

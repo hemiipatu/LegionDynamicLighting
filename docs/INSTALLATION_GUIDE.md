@@ -234,7 +234,7 @@ Then remove the driver, from its package folder:
 - **User-mode driver:** the driver runs inside `WUDFHost.exe`, not in the kernel. It opens only the keyboard's vendor HID collection.
 - **Certificate:** the installer adds a certificate to the machine's trusted roots, so anything signed with its private key would be trusted on this PC. The key is created on this PC, cannot be exported, and stays in your personal store; the uninstaller deletes it.
 - **No credentials:** no passwords or accounts are asked for or stored.
-- **Network use:** the driver, its scripts and the app do not connect to the internet. The one exception is `Install-LegionLightingProfiles.ps1`, which downloads Microsoft's Windows SDK build tools from nuget.org into a temporary folder, checks them against a fixed SHA-256, and deletes them when it finishes.
+- **Network use:** the driver and its scripts do not connect to the internet. `Install-LegionLightingProfiles.ps1` downloads Microsoft's Windows SDK build tools from nuget.org into a temporary folder, checks them against a fixed SHA-256, and deletes them when it finishes. The app only asks GitHub once a day whether there is a newer version, which you can turn off in **Settings**.
 - **App files:** Legion Lighting Profiles keeps its profiles, settings, log and keyboard backups in its own folder, and unpacks its runtime files to `%TEMP%\.net`.
 
 To report a vulnerability privately, see the [Security Policy](../SECURITY.md).
@@ -258,4 +258,4 @@ If you encounter issues not covered here:
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

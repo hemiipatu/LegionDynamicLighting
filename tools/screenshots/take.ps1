@@ -8,7 +8,8 @@
     preview off and steps through the editor with UI Automation. It never moves the mouse or presses keys, and
     it changes nothing outside dist\screenshots.
 
-    Each screenshot is copied from the screen where the window is, so leave the screen alone while it runs.
+    Each screenshot is copied from the screen where the window is, so leave the screen alone while it runs;
+    it stops if another window covers the editor.
     The pictures in the repository were taken at 150% display scale.
 
 .EXAMPLE
@@ -20,15 +21,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $built = Join-Path $repo 'dist\LegionLightingProfiles'
 $work = Join-Path $repo 'dist\screenshots'
 $images = Join-Path $repo 'docs\images'
-$gallery = Join-Path $images 'gallery'
-# Light versions of the dark pictures the website uses. It shows whichever matches the page.
-$light = Join-Path $images 'light'
 if (-not (Test-Path (Join-Path $built 'LegionLightingProfiles.exe'))) { throw "Build the app first: $built has no LegionLightingProfiles.exe." }
 
 if (Test-Path $work) { Remove-Item $work -Recurse -Force }
@@ -37,8 +35,8 @@ Copy-Item $built $work -Recurse
 $profiles = Join-Path $work 'profiles'
 Copy-Item (Join-Path $PSScriptRoot 'profiles') $profiles -Recurse
 # No update check or backups from this copy.
-'{ "checkForUpdates": false, "backUpAutomatically": false }' | Set-Content (Join-Path $work 'editor-settings.json') -Encoding UTF8
-New-Item -ItemType Directory -Force $gallery, (Join-Path $light 'gallery') | Out-Null
+New-Item -ItemType Directory (Join-Path $work 'data') | Out-Null
+'{ "checkForUpdates": false, "backUpAutomatically": false }' | Set-Content (Join-Path $work 'data\settings.json') -Encoding UTF8
 
 $A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
@@ -73,8 +71,9 @@ function Stop-Editor {
     if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id; $script:app.WaitForExit() }
 }
 
-# Profile is the profile's file name without .json.
-function Start-Editor([string]$Theme, [string]$Profile) {
+# Profile is the profile's file name without .json. Taller adds to the window's height, so that the side panel
+# does not end part way through a button.
+function Start-Editor([string]$Theme, [string]$Profile, [int]$Taller = 0) {
     Stop-Editor
     $script:app = Start-Process (Join-Path $work 'LegionLightingProfiles.exe') -PassThru -ArgumentList @(
         'edit', '--profiles', "`"$profiles`"", '--theme', $Theme, '--select', $Profile)
@@ -90,7 +89,7 @@ function Start-Editor([string]$Theme, [string]$Profile) {
     $script:win.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal')
     $move = $script:win.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
     $move.Move(40, 40)
-    $move.Resize($Width, $Height)
+    $move.Resize($Width, $Height + $Taller)
     $null = (New-Object -ComObject WScript.Shell).AppActivate($script:app.Id)
     Start-Sleep -Seconds 3
 
@@ -125,6 +124,16 @@ function Save-Rounded([System.Drawing.Bitmap]$Bitmap, [string]$Path, [int]$Radiu
     finally { $shape.Dispose(); $brush.Dispose(); $graphics.Dispose(); $clean.Dispose() }
 }
 
+# Stops if another program's window is over any part of the editor. Its own menus and flyouts are fine.
+function Assert-Uncovered([int]$X, [int]$Y, [int]$W, [int]$H) {
+    foreach ($across in 0.02, 0.25, 0.5, 0.75, 0.98) {
+        foreach ($down in 0.02, 0.25, 0.5, 0.75, 0.98) {
+            $there = $A::FromPoint((New-Object System.Windows.Point(($X + $across * $W), ($Y + $down * $H))))
+            if ($there.Current.ProcessId -ne $script:app.Id) { throw "Another window covers the editor: $($there.Current.Name)" }
+        }
+    }
+}
+
 function Save-Shot([string]$Path, [int]$Wait = 1500) {
     Start-Sleep -Milliseconds $Wait
     $outer = $script:win.Current.BoundingRectangle
@@ -137,7 +146,9 @@ function Save-Shot([string]$Path, [int]$Wait = 1500) {
     $bitmap = New-Object System.Drawing.Bitmap($w, $h)
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     try {
+        Assert-Uncovered $x $y $w $h
         $graphics.CopyFromScreen($x, $y, 0, 0, $bitmap.Size)
+        Assert-Uncovered $x $y $w $h
         Save-Rounded $bitmap $Path
     }
     finally { $graphics.Dispose(); $bitmap.Dispose() }
@@ -156,41 +167,42 @@ function Select-Keys([string[]]$Names) {
     Start-Sleep -Milliseconds 800
 }
 
+# Every picture in both themes, from the same profiles and at the same size: the dark one in docs\images, the
+# light one under the same name in docs\images\light.
 try {
-    Start-Editor dark '1-rainbow'
-    Save-Shot (Join-Path $images 'editor.png')
-    Invoke-Control (Find 'Effect0')
-    # Opening the effect focuses its type, whose tooltip would cover the panel's heading; a text box shows none.
-    (Find 'ProfileNameBox').SetFocus()
-    Save-Shot (Join-Path $gallery 'effect.png')
+    foreach ($theme in 'dark', 'light') {
+        $to = if ($theme -eq 'dark') { $images } else { Join-Path $images 'light' }
+        $gallery = Join-Path $to 'gallery'
+        New-Item -ItemType Directory -Force $gallery | Out-Null
 
-    Start-Editor dark '3-shooter'
-    Save-Shot (Join-Path $gallery 'shooter-dark.png')
-    Select-Keys 'W', 'A', 'S', 'D'
-    Save-Shot (Join-Path $gallery 'selection.png')
+        Start-Editor $theme '1-rainbow' -Taller 150
+        Save-Shot (Join-Path $to 'editor.png')
+        Invoke-Control (Find 'Effect0')
+        # Opening the effect focuses its type, whose tooltip would cover the panel's heading; a text box shows none.
+        (Find 'ProfileNameBox').SetFocus()
+        Save-Shot (Join-Path $gallery 'effect.png')
 
-    Start-Editor dark '2-racing'
-    Invoke-Control (Find 'QuickSelect')
-    Save-Shot (Join-Path $gallery 'quick-select.png')
+        Start-Editor $theme '1-rainbow'
+        Invoke-Control (Find 'Settings')
+        Save-Shot (Join-Path $gallery 'settings.png')
 
-    Start-Editor dark '4-space'
-    Invoke-Control (Find 'KeyboardStatus')
-    Save-Shot (Join-Path $gallery 'keyboard-status.png')
+        Start-Editor $theme '3-shooter' -Taller 90
+        Save-Shot (Join-Path $gallery 'shooter-dark.png')
+        Select-Keys 'W', 'A', 'S', 'D'
+        Save-Shot (Join-Path $gallery 'selection.png')
 
-    Start-Editor light '3-shooter'
-    Save-Shot (Join-Path $images 'game-layout.png')
-    Copy-Item (Join-Path $images 'game-layout.png') (Join-Path $light 'gallery\shooter-dark.png')
+        Start-Editor $theme '2-racing'
+        Invoke-Control (Find 'QuickSelect')
+        Save-Shot (Join-Path $gallery 'quick-select.png')
 
-    Start-Editor light '1-rainbow'
-    Save-Shot (Join-Path $light 'editor.png')
+        Start-Editor $theme '2-racing'
+        Invoke-Control (Find 'AddLayer')
+        Save-Shot (Join-Path $gallery 'add-layer.png')
 
-    Start-Editor light '2-racing'
-    Invoke-Control (Find 'AddLayer')
-    Save-Shot (Join-Path $gallery 'add-layer.png')
-
-    Start-Editor dark '1-rainbow'
-    Invoke-Control (Find 'Settings')
-    Save-Shot (Join-Path $gallery 'settings.png')
+        Start-Editor $theme '4-space'
+        Invoke-Control (Find 'KeyboardStatus')
+        Save-Shot (Join-Path $gallery 'keyboard-status.png')
+    }
 }
 finally {
     Stop-Editor

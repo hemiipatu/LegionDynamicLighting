@@ -42,9 +42,9 @@ internal sealed class DisplayWatcher : IDisposable
         public nint Context;
     }
 
-    [DllImport("powrprof.dll")]
+    [DllImport("powrprof.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint PowerSettingRegisterNotification(in Guid setting, uint flags, in Subscription recipient, out nint registration);
 
-    [DllImport("powrprof.dll")]
+    [DllImport("powrprof.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint PowerSettingUnregisterNotification(nint registration);
 }

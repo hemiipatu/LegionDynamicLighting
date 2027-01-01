@@ -31,7 +31,7 @@ and logo included, and the profile's layers are listed on the right, upper ones 
 
 The editor follows Windows' theme, or the one chosen in Settings. The drawn keyboard stays dark, as the real one is.
 
-![The same shooter's layout in the light theme](images/game-layout.png)
+![The same shooter's layout in the light theme](images/light/gallery/shooter-dark.png)
 
 ### Is the keyboard showing it?
 
@@ -66,7 +66,7 @@ Every key at once, the light bar, vents and logo, or the keys not in any layer y
 **Add** above the layers offers a new base colour or an effect: gradient, wave, breathing, colour cycle, ripple,
 reactive, starlight or rain. Pointing at one plays it.
 
-![The Add menu in the light theme, with a picture of each of the eight effects](images/gallery/add-layer.png)
+![The Add menu, with a picture of each of the eight effects](images/gallery/add-layer.png)
 
 ### Each effect's own settings
 
@@ -87,4 +87,4 @@ profiles folder and the Lenovo Legion Toolkit import, the update check, and back
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027
