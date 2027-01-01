@@ -29,6 +29,8 @@ internal sealed class LightingController : IDisposable
         public string? LastUnmatched { get; set; }
         public EffectEngine? Engine { get; set; }
         public Rgb[]? Sent { get; set; } // the last frame, so the same one is not sent again
+        public WinColor[] Colours { get; set; } = []; // kept between frames, with the index of each
+        public int[] Indices { get; set; } = [];
         public TypedEventHandler<LampArray, object>? AvailabilityHandler { get; set; }
     }
 
@@ -114,7 +116,7 @@ internal sealed class LightingController : IDisposable
                 var frame = device.Engine.Frame(now);
                 if (frame.AsSpan().SequenceEqual(device.Sent))
                     continue;
-                Send(lamps, frame);
+                Send(device, lamps, frame);
                 device.Sent = frame;
             }
             catch (Exception e)
@@ -126,22 +128,23 @@ internal sealed class LightingController : IDisposable
         }
     }
 
-    private static void Send(LampArray lamps, Rgb[] frame)
+    private static void Send(Device device, LampArray lamps, Rgb[] frame)
     {
-        var colours = new WinColor[frame.Length];
-        var indices = new int[frame.Length];
-        for (var i = 0; i < frame.Length; i++)
+        if (device.Colours.Length != frame.Length)
         {
-            colours[i] = new WinColor { A = 255, R = frame[i].R, G = frame[i].G, B = frame[i].B };
-            indices[i] = i;
+            device.Colours = new WinColor[frame.Length];
+            device.Indices = [.. Enumerable.Range(0, frame.Length)];
         }
-        lamps.SetColorsForIndices(colours, indices);
+        for (var i = 0; i < frame.Length; i++)
+            device.Colours[i] = new WinColor { A = 255, R = frame[i].R, G = frame[i].G, B = frame[i].B };
+        lamps.SetColorsForIndices(device.Colours, device.Indices);
     }
 
     /// <summary>Raised on the UI thread when devices or their state change.</summary>
     public event Action? Changed;
 
-    public static bool BackgroundControlSupported =>
+    /// <summary>Asked once: it is read for every frame, and does not change while the app runs.</summary>
+    public static bool BackgroundControlSupported { get; } =
         ApiInformation.IsPropertyPresent("Windows.Devices.Lights.LampArray", "IsAvailable");
 
     public int DeviceCount => _devices.Count;
@@ -322,7 +325,7 @@ internal sealed class LightingController : IDisposable
             device.Engine = engine;
             var frame = engine.Frame(Now);
             device.Lamps.BrightnessLevel = profile.Brightness ?? 1.0;
-            Send(device.Lamps, frame);
+            Send(device, device.Lamps, frame);
             device.Sent = frame;
 
             device.LastUnmatched = unmatched.Count == 0 ? null : $"{profile.Name}: {string.Join(", ", unmatched)}";

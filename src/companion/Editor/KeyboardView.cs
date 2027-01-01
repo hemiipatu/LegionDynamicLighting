@@ -243,7 +243,7 @@ internal sealed partial class KeyboardView : UserControl
         Draw();
         Drawn?.Invoke(_document);
         // Animation follows Settings > Accessibility > Visual effects > Animation effects.
-        Animate(_engine is { IsAnimated: true } && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled);
+        Animate(_engine is { IsAnimated: true } && Motion.On);
     }
 
     /// <summary>
