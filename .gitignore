@@ -81,3 +81,7 @@ _ReSharper*/
 *.[Rr]e[Ss]harper
 *.DotSettings.user
 *.sln.iml
+
+# Python bytecode, which scripts leave behind in any project
+__pycache__/
+*.py[cod]
