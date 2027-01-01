@@ -466,7 +466,11 @@ internal sealed partial class EditorWindow : Window
         _preview = new KeyboardPreview(DispatcherQueue, options.Keyboard);
         _preview.StateChanged += ShowKeyboardState;
         Activated += (_, e) => _preview.InFront(e.WindowActivationState != WindowActivationState.Deactivated);
-        Closed += (_, _) => _preview.Dispose();
+        Closed += (_, _) =>
+        {
+            ForgetTray();
+            _preview.Dispose();
+        };
         var live = Part<ToggleSwitch>("LiveOn");
         live.Toggled += (_, _) => _preview.IsOn = live.IsOn;
         Part<Button>("LiveFix").Click += (_, _) =>

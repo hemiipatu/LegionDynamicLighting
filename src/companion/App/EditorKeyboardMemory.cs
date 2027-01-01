@@ -31,7 +31,7 @@ internal sealed class EditorKeyboardMemory(SynchronizationContext? ui) : IEditor
             {
                 await Run(() => KeyboardMemory.SaveForWindows(n));
             }
-            catch (Exception e) when (e is SpectrumException or IOException)
+            catch (Exception e) when (e is SpectrumException or IOException or UnauthorizedAccessException)
             {
                 return e.Message;
             }

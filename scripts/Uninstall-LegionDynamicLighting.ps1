@@ -113,17 +113,24 @@ if (-not $Yes) {
 
 $errors = 0
 
+# pnputil's codes for success: 0, and 3010 or 1641 when Windows has to restart to finish.
+$restart = $false
+function Test-PnpUtil([int]$Code) {
+    if ($Code -eq 3010 -or $Code -eq 1641) { $script:restart = $true }
+    return ($Code -eq 0 -or $Code -eq 3010 -or $Code -eq 1641)
+}
+
 Write-Step 'Removing devices'
 foreach ($device in $found.Devices) {
     $output = & pnputil.exe /remove-device $device.InstanceId 2>&1
-    if ($LASTEXITCODE -eq 0) { Write-Pass "Removed $($device.InstanceId)" }
+    if (Test-PnpUtil $LASTEXITCODE) { Write-Pass "Removed $($device.InstanceId)" }
     else { Write-Fail "Could not remove $($device.InstanceId): $($output -join ' ')"; $errors++ }
 }
 
 Write-Step 'Removing driver packages'
 foreach ($package in $found.Packages) {
     $output = & pnputil.exe /delete-driver $package.Name /uninstall /force 2>&1
-    if ($LASTEXITCODE -eq 0) { Write-Pass "Removed $($package.Name)" }
+    if (Test-PnpUtil $LASTEXITCODE) { Write-Pass "Removed $($package.Name)" }
     else { Write-Fail "Could not remove $($package.Name): $($output -join ' ')"; $errors++ }
 }
 
@@ -153,5 +160,6 @@ if ((Get-LeftoverCount $left) -eq 0) {
 }
 
 Write-Note 'If you added --force-disable-spectrumkb to Lenovo Legion Toolkit, remove it in its Arguments window.'
+if ($restart) { Write-Note 'Restart Windows to finish removing the driver, then run this again with -CheckOnly to check that nothing is left.' }
 if ($errors -gt 0) { exit 1 }
 exit 0

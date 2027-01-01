@@ -189,6 +189,16 @@ public class KeyboardMemoryTests
         Assert.Equal([7, 0xC5, 0xC0, 3, 8, 0], SpectrumProtocol.KeyPageRequest(0, extra: true)[..6]);
     }
 
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{ "slot": 1, "effects": null }""")]
+    [InlineData("""{ "slot": 1, "effects": [null] }""")]
+    [InlineData("""{ "slot": 1, "effects": [{ "type": 11, "colours": null, "keys": [1] }] }""")]
+    [InlineData("""{ "slot": 1, "effects": [{ "type": 11, "colours": [null], "keys": [1] }] }""")]
+    [InlineData("""{ "slot": 1, "effects": [{ "type": 11, "colours": [], "keys": null }] }""")]
+    public void ABackupWithNothingWhereItsContentsShouldBeIsRefused(string json) =>
+        Assert.Throws<ProfileException>(() => KeyboardBackup.FromJson(json));
+
     [Fact]
     public void BackupsRoundTrip()
     {

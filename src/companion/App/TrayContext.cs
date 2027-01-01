@@ -547,7 +547,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private static void ShowEditorFailed()
     {
-        if (MessageBox.Show("The profile editor could not start. Restarting the app may help; LegionLightingProfiles.log, next to the app, says what went wrong.\n\nProfiles still work, and their files can be changed in a text editor. Open the profiles folder?",
+        if (MessageBox.Show("The profile editor could not start. Restarting the app may help; LegionLightingProfiles.log, in the app's data folder, says what went wrong.\n\nProfiles still work, and their files can be changed in a text editor. Open the profiles folder?",
                 "Legion Lighting Profiles", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
             OpenProfilesFolder();
     }

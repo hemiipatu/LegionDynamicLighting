@@ -19,7 +19,11 @@ internal static class Themed
     private static Panel? _host;
 
     /// <summary>Gives the hidden panel the probes go in; it must be in the window, and stay collapsed.</summary>
-    public static void UseHost(Panel host) => _host = host;
+    public static void UseHost(Panel host)
+    {
+        _host = host;
+        Probes.Clear(); // those of a window closed before no longer follow the theme
+    }
 
     /// <summary>Sets a brush property from a theme resource, and again whenever the element's theme changes.</summary>
     public static void Set(FrameworkElement element, DependencyProperty property, string key)

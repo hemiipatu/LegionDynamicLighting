@@ -143,6 +143,41 @@ public sealed class BackupTests : IDisposable
     }
 
     [Fact]
+    public void TheBackupBeingRestoredIsNotPruned()
+    {
+        // Restoring the oldest: the backup made first would otherwise push it past the number kept.
+        var oldest = Backups.Create(Profiles, _app, Folder, BackupReason.Manual, now: Monday);
+        var middle = Backups.Create(Profiles, _app, Folder, BackupReason.Manual, now: Monday.AddDays(1));
+        File.Delete(Path.Combine(Profiles, "shooter.json"));
+        Backups.Create(Profiles, _app, Folder, BackupReason.BeforeRestore, now: Monday.AddDays(2));
+        Assert.Equal(1, Backups.Prune(Folder, 1, except: oldest));
+        Assert.False(File.Exists(middle));
+        Backups.Restore(oldest, Profiles, _app, settings: false);
+        Assert.True(File.Exists(Path.Combine(Profiles, "shooter.json")));
+        Assert.Equal(1, Backups.Prune(Folder, 1)); // afterwards it goes as usual
+        Assert.False(File.Exists(oldest));
+    }
+
+    [Fact]
+    public void AnExportCutShortDoesNotStopTheNext()
+    {
+        var file = Path.Combine(_app, "export.zip");
+        File.WriteAllText(file + ".tmp", "half of an earlier one");
+        Backups.Create(Profiles, _app, file, BackupReason.Export);
+        Assert.Equal(2, Backups.Read(file)!.Profiles);
+        Assert.False(File.Exists(file + ".tmp"));
+    }
+
+    [Fact]
+    public void AnExportThatFailsLeavesNothingBehind()
+    {
+        var file = Path.Combine(_app, "export.zip");
+        Directory.CreateDirectory(file); // in the way of the finished file
+        Assert.ThrowsAny<Exception>(() => Backups.Create(Profiles, _app, file, BackupReason.Export));
+        Assert.False(File.Exists(file + ".tmp"));
+    }
+
+    [Fact]
     public void ExportsGoToTheFileChosen()
     {
         var file = Path.Combine(_app, "move", "my-lighting.zip");

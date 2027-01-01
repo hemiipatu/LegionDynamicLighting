@@ -118,14 +118,31 @@ public static class Backups
             App = appVersion,
         };
         var temp = path + ".tmp";
-        using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
+        try
         {
-            foreach (var (name, source) in sources)
-                zip.CreateEntryFromFile(source, name, CompressionLevel.Optimal);
-            using var writer = new StreamWriter(zip.CreateEntry(Manifest).Open());
-            writer.Write(JsonSerializer.Serialize(manifest, BackupJsonContext.Default.BackupManifest));
+            // Replaces one left by a backup that was cut short.
+            using (var file = new FileStream(temp, FileMode.Create))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+            {
+                foreach (var (name, source) in sources)
+                    zip.CreateEntryFromFile(source, name, CompressionLevel.Optimal);
+                using var writer = new StreamWriter(zip.CreateEntry(Manifest).Open());
+                writer.Write(JsonSerializer.Serialize(manifest, BackupJsonContext.Default.BackupManifest));
+            }
+            File.Move(temp, path, overwrite: true);
         }
-        File.Move(temp, path, overwrite: true);
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception d) when (d is IOException or UnauthorizedAccessException)
+            {
+                // Left behind; the next one to this name replaces it.
+            }
+            throw;
+        }
         return path;
     }
 
@@ -161,11 +178,14 @@ public static class Backups
     }
 
     /// <summary>Deletes the oldest backups past the number to keep; only files named as backups.</summary>
-    public static int Prune(string folder, int keep)
+    /// <param name="except">A backup to leave whatever its age, as it is about to be restored.</param>
+    public static int Prune(string folder, int keep, string? except = null)
     {
         var removed = 0;
         foreach (var old in List(folder).Skip(Math.Clamp(keep, MinCopies, MaxCopies)))
         {
+            if (except is not null && string.Equals(Path.GetFullPath(old.Path), Path.GetFullPath(except), StringComparison.OrdinalIgnoreCase))
+                continue;
             try
             {
                 File.Delete(old.Path);

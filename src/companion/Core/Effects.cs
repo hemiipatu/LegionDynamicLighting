@@ -120,7 +120,7 @@ public sealed record LightingEffect(
         "down" => 90,
         "left" => 180,
         "up" => 270,
-        var text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) ? a
+        var text => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && double.IsFinite(a) ? a
             : throw new FormatException($"direction '{direction}' is not right, left, up, down or an angle"),
     };
 
