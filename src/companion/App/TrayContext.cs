@@ -31,7 +31,6 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ForegroundWatcher _foreground;
     private readonly FileSystemWatcher? _watcher;
     private readonly LightingController _lighting;
-    private readonly ProfileSelector _selector = new();
     private readonly bool _hasIdentity = HasPackageIdentity();
 
     private List<LightingProfile> _profiles = [];
@@ -210,7 +209,7 @@ internal sealed class TrayContext : ApplicationContext
         else if (!_pause.Checked)
         {
             // Only the game in focus: switching to another window shows the idle layout.
-            next = _selector.Select(_profiles, Foreground.ProcessName());
+            next = ProfileSelector.Select(_profiles, Foreground.ProcessName());
         }
 
         if (_first || !ReferenceEquals(next, _active))
