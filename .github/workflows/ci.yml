@@ -79,21 +79,6 @@ jobs:
             if ($found -ne $version) { throw "Expected version $version, found '$found'" }
           }
 
-      - name: Check the install scripts
-        shell: pwsh
-        run: |
-          $failed = 0
-          foreach ($script in Get-ChildItem scripts -Filter *.ps1) {
-            $tokens = $null; $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
-            foreach ($e in $errors) { Write-Host "$($script.Name):$($e.Extent.StartLineNumber): $($e.Message)"; $failed++ }
-            # Windows PowerShell 5.1 misreads UTF-8 without a BOM, so the scripts stay ASCII.
-            foreach ($line in Select-String -LiteralPath $script.FullName -Pattern '[^\x00-\x7F]') {
-              Write-Host "$($script.Name):$($line.LineNumber): non-ASCII character"; $failed++
-            }
-          }
-          if ($failed) { throw "$failed problem(s) in the install scripts" }
-
       - name: Collect driver package
         shell: pwsh
         run: |
@@ -151,6 +136,10 @@ jobs:
             $messages = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -match '^Write-(Step|Pass|Fail|Note|Warn)$' }, $true)
             foreach ($m in $messages | Where-Object { $_.CommandElements.Count -ne 2 }) {
               Write-Host "::error file=scripts/$($file.Name),line=$($m.Extent.StartLineNumber)::This message is read as $($m.CommandElements.Count - 1) arguments; check its quotes"; $failed = $true
+            }
+            # Windows PowerShell 5.1 misreads UTF-8 without a BOM, so the scripts stay ASCII.
+            foreach ($line in Select-String -LiteralPath $file.FullName -Pattern '[^\x00-\x7F]') {
+              Write-Host "::error file=scripts/$($file.Name),line=$($line.LineNumber)::Non-ASCII character"; $failed = $true
             }
             Write-Host "$($file.Name): $($errors.Count) syntax errors, $(@($messages).Count) messages checked"
           }
