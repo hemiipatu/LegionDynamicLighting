@@ -34,10 +34,10 @@ internal sealed class ForegroundWatcher : IDisposable
 
     private delegate void WinEventProc(nint hook, uint type, nint window, int objectId, int childId, uint thread, uint time);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint SetWinEventHook(uint first, uint last, nint module, WinEventProc proc, uint process, uint thread, uint flags);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool UnhookWinEvent(nint hook);
 }
