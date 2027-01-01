@@ -213,39 +213,39 @@ internal sealed class SpectrumDevice : IDisposable
         public ushort NumberFeatureDataIndices;
     }
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, nint security, uint creation, uint flags, nint template);
 
-    [DllImport("hid.dll")]
+    [DllImport("hid.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern void HidD_GetHidGuid(out Guid guid);
 
-    [DllImport("hid.dll", SetLastError = true)]
+    [DllImport("hid.dll", SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_GetAttributes(SafeFileHandle device, ref HiddAttributes attributes);
 
-    [DllImport("hid.dll", SetLastError = true)]
+    [DllImport("hid.dll", SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_GetPreparsedData(SafeFileHandle device, out nint preparsed);
 
-    [DllImport("hid.dll")]
+    [DllImport("hid.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_FreePreparsedData(nint preparsed);
 
-    [DllImport("hid.dll")]
+    [DllImport("hid.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int HidP_GetCaps(nint preparsed, out HidpCaps caps);
 
-    [DllImport("hid.dll", SetLastError = true)]
+    [DllImport("hid.dll", SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_SetFeature(SafeFileHandle device, byte[] buffer, int length);
 
-    [DllImport("hid.dll", SetLastError = true)]
+    [DllImport("hid.dll", SetLastError = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.U1)]
     private static extern bool HidD_GetFeature(SafeFileHandle device, byte[] buffer, int length);
 
-    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint CM_Get_Device_Interface_List_SizeW(out uint length, ref Guid interfaceClass, string? deviceId, uint flags);
 
-    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint CM_Get_Device_Interface_ListW(ref Guid interfaceClass, string? deviceId, [Out] char[] buffer, uint length, uint flags);
 }
 

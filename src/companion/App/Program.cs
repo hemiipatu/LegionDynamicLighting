@@ -61,7 +61,7 @@ internal static class Program
 
     private const int AttachParentProcess = -1;
 
-    [DllImport("kernel32.dll")]
+    [DllImport("kernel32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AttachConsole(int processId);
 }

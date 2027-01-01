@@ -512,7 +512,7 @@ internal sealed partial class EditorWindow : Window
         }
     }
 
-    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    [System.Runtime.InteropServices.LibraryImport("user32.dll"), System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
     private static partial uint GetDpiForWindow(nint window);
 
     private void Adapt(double width)
