@@ -195,6 +195,7 @@ internal sealed class LightingController : IDisposable
         {
             Log.Write($"Ignoring LampArray {lamps.HardwareVendorId:X4}:{lamps.HardwareProductId:X4} (not the LegionDynamicLighting keyboard)");
             _ignored.Add(id);
+            Free(lamps);
             return;
         }
 
@@ -204,17 +205,23 @@ internal sealed class LightingController : IDisposable
         Changed?.Invoke();
 
         // Hold the keyboard only while there is a profile to show; ApplyAsync opens it again.
-        if (_profile is null)
+        // Changed can have shown a profile, or the keyboard can have gone, before this.
+        if (_profile is null || device.Lamps is not null || !_devices.ContainsKey(id))
+        {
+            Free(lamps);
             return;
+        }
         Attach(device, lamps);
         await ApplyAsync(device, _generation);
     }
 
     private void OnRemoved(string id)
     {
-        if (_devices.Remove(id))
+        if (_devices.Remove(id, out var device))
         {
             Log.Write($"Keyboard removed: {id}");
+            Detach(device);
+            UpdateAnimation(); // no frames or key hook for a keyboard that has gone
             Changed?.Invoke();
         }
         _ignored.Remove(id);
@@ -264,6 +271,20 @@ internal sealed class LightingController : IDisposable
         {
             if (device.AvailabilityHandler is { } handler)
                 lamps.AvailabilityChanged -= handler;
+        }
+        catch (Exception e)
+        {
+            Log.Write($"Releasing the LampArray: {e.Message}");
+        }
+        device.AvailabilityHandler = null;
+        Free(lamps);
+    }
+
+    /// <summary>Releases the native object of a LampArray that is not used, or no longer.</summary>
+    private static void Free(LampArray lamps)
+    {
+        try
+        {
             if (lamps is WinRT.IWinRTObject winrt)
                 winrt.NativeObject.Dispose();
         }
@@ -271,7 +292,6 @@ internal sealed class LightingController : IDisposable
         {
             Log.Write($"Releasing the LampArray: {e.Message}");
         }
-        device.AvailabilityHandler = null;
     }
 
     private async Task ApplyAsync(Device device, int generation)
@@ -279,8 +299,15 @@ internal sealed class LightingController : IDisposable
         if (device.Lamps is null)
         {
             var lamps = await OpenAsync(device.Id);
-            if (lamps is null || generation != _generation || !_devices.ContainsKey(device.Id))
+            if (lamps is null)
                 return;
+            if (generation != _generation || device.Lamps is not null || !_devices.ContainsKey(device.Id))
+            {
+                // A later call shows the profile, or the keyboard has gone.
+                if (!ReferenceEquals(lamps, device.Lamps))
+                    Free(lamps);
+                return;
+            }
             Attach(device, lamps);
         }
 

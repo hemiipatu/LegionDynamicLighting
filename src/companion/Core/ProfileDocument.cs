@@ -369,8 +369,10 @@ public sealed class ProfileDocument
         return copy;
     }
 
+    /// <exception cref="ProfileException">A group, effect, key or zone in it is null.</exception>
     public static ProfileDocument FromFile(ProfileFile file, string fallbackName)
     {
+        file.CheckItems(fallbackName);
         var doc = new ProfileDocument
         {
             Name = string.IsNullOrWhiteSpace(file.Name) ? fallbackName : file.Name.Trim(),

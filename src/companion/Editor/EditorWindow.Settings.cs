@@ -140,7 +140,8 @@ internal sealed partial class EditorWindow
             var (_, pause) = Switch(group, "\uE769", "Pause profile switching", "Keeps the current lighting whatever is in focus.", "PauseSwitching");
             pause.IsOn = tray.Paused;
             pause.Toggled += (_, _) => tray.Paused = pause.IsOn;
-            tray.Changed += () => DispatcherQueue.TryEnqueue(() => pause.IsOn = tray.Paused);
+            _trayChanged = () => DispatcherQueue.TryEnqueue(() => pause.IsOn = tray.Paused);
+            tray.Changed += _trayChanged;
         }
         Row(group, "\uE781", "Dynamic Lighting", "Choose this app under Background light control.",
             Button("Open", "DynamicLighting", () => _ = Launcher.LaunchUriAsync(new Uri("ms-settings:personalization-lighting")), "\uE8A7"));
@@ -326,6 +327,15 @@ internal sealed partial class EditorWindow
     }
 
     private Action? _refreshStartup;
+    private Action? _trayChanged;
+
+    /// <summary>Stops following the tray, which outlives the window and would keep it, and this page, in memory.</summary>
+    private void ForgetTray()
+    {
+        if (_options.Tray is { } tray && _trayChanged is not null)
+            tray.Changed -= _trayChanged;
+        _trayChanged = null;
+    }
 
     /// <summary>
     /// Keyboard profile for Windows: while Windows lights the keyboard, the keyboard still runs one of

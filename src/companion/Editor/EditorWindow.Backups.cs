@@ -96,13 +96,14 @@ internal sealed partial class EditorWindow
     }
 
     /// <summary>Makes a backup now and removes the oldest past the number kept; tells the user and returns null if it failed.</summary>
-    private async Task<string?> MakeBackup(BackupReason reason, string? about = null)
+    /// <param name="restoring">The backup about to be restored, which stays even if it is the oldest.</param>
+    private async Task<string?> MakeBackup(BackupReason reason, string? restoring = null)
     {
         var (folder, _) = BackupFolder();
         try
         {
-            var path = Backups.Create(_options.ProfilesFolder, AppFiles.DataFolder, folder, reason, about, Version);
-            Backups.Prune(folder, _settings.CopiesToKeep);
+            var path = Backups.Create(_options.ProfilesFolder, AppFiles.DataFolder, folder, reason, appVersion: Version);
+            Backups.Prune(folder, _settings.CopiesToKeep, restoring);
             _options.Write($"Backed up the profiles to {path}");
             return path;
         }
@@ -235,14 +236,16 @@ internal sealed partial class EditorWindow
         if (Entries.Any(e => e.IsEdited)
             && await Ask("Restore over unsaved changes?", "Restoring replaces the profiles, so changes you have not saved are lost.", "Restore", loses: true) != ContentDialogResult.Primary)
             return;
-        if (await MakeBackup(BackupReason.BeforeRestore) is null)
+        if (await MakeBackup(BackupReason.BeforeRestore, path) is null)
             return;
+        var restored = true;
         try
         {
             Backups.Restore(path, _options.ProfilesFolder, AppFiles.DataFolder, settings);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            restored = false;
             _options.Write($"Could not restore {path}: {e.Message}");
             await Ask("Could not restore", $"{e.Message.TrimEnd('.')}. What you had is in the backup made just before.", "OK");
         }
@@ -256,7 +259,8 @@ internal sealed partial class EditorWindow
         }
         else
             _refreshBackups?.Invoke();
-        Announce("Restored. The backup made just before is listed under Restore if you want to undo it.");
+        if (restored)
+            Announce("Restored. The backup made just before is listed under Restore if you want to undo it.");
     }
 
     /// <summary>Reads the profiles folder again, as after a restore.</summary>
@@ -276,6 +280,7 @@ internal sealed partial class EditorWindow
         if (_settingsPage is null)
             return;
         var showing = _settingsPage.Visibility == Visibility.Visible;
+        ForgetTray();
         ((Grid)_root.FindName("Content")).Children.Remove(_settingsPage);
         _settingsPage = null;
         if (showing)
