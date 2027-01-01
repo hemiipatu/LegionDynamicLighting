@@ -1,0 +1,12 @@
+{
+  "name": "Rainbow wave",
+  "base": "#6500FF",
+  "effects": [
+    {
+      "type": "wave",
+      "speed": 0.5,
+      "direction": "right",
+      "size": 1
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "name": "Shooter",
+  "games": [
+    "shooter.exe"
+  ],
+  "base": "#1E0046",
+  "accent": "#FF3C00",
+  "keys": [
+    {
+      "name": "Movement",
+      "colour": "#FFFFFF",
+      "keys": [
+        "W",
+        "A",
+        "S",
+        "D"
+      ]
+    },
+    {
+      "name": "Weapons",
+      "colour": "#FF0000",
+      "keys": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    {
+      "name": "Actions",
+      "colour": "#FFAA00",
+      "keys": [
+        "Q",
+        "E",
+        "R",
+        "F",
+        "G",
+        "C",
+        "V"
+      ]
+    },
+    {
+      "name": "Sprint and jump",
+      "colour": "#00DCC8",
+      "keys": [
+        "LeftShift",
+        "LeftCtrl",
+        "Space"
+      ]
+    }
+  ]
+}
